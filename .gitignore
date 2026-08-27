@@ -1,0 +1,38 @@
+# .NET build output
+[Bb]in/
+[Oo]bj/
+artifacts/
+[Dd]ebug/
+[Rr]elease/
+publish/
+*.binlog
+*.nupkg
+*.snupkg
+
+# Test and benchmark output
+[Tt]est[Rr]esults*/
+BenchmarkDotNet.Artifacts/
+*.coverage
+*.coveragexml
+
+# IDE and user state
+.vs/
+.idea/
+*.suo
+*.user
+*.rsuser
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+
+# Local tooling state
+.env
+.env.*
+!.env.example
+_tmp/
+*.log
+*.tmp
+
+# Platform metadata
+**/.DS_Store
+Thumbs.db
