@@ -23,4 +23,4 @@ property=Content|String|Content|Text|Layout,Paint|false|
 property=Icon|String|ImageSource|None|None|false|
 property=Command|SemanticId|Command|None|None|true|
 property=Focusable|Boolean|Focusable|None|None|false|true
-property=Clickable|Boolean|Clickable|None|None|false|true
+property=Clickable|Boolean|Clickable|Enabled|State|false|true
