@@ -537,17 +537,6 @@ internal static partial class Program
             lock (_verified) _verified[package] = _verified.GetValueOrDefault(package) + 1;
         }
         public int VerificationCount(string package) { lock (_verified) return _verified.GetValueOrDefault(package); }
-        public async ValueTask DisposeAsync()
-        {
-            // Supervisor disposal has joined its children. Windows can still retain an
-            // executable image briefly after process exit; keep retries local to fixtures.
-            for (int attempt = 0; ; attempt++)
-            {
-                try { Directory.Delete(DirectoryPath, recursive: true); return; }
-                catch (Exception error) when (OperatingSystem.IsWindows() && attempt < 20
-                    && error is IOException or UnauthorizedAccessException)
-                { await Task.Delay(50); }
-            }
-        }
+        public ValueTask DisposeAsync() => DeleteSidecarFixtureAsync(DirectoryPath);
     }
 }

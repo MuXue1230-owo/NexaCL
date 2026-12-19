@@ -77,7 +77,19 @@ internal static partial class Program
             AssertEqual(0, supervisor.Sessions.Count);
             AssertEqual(0, session.Extensions.Entries.Count);
         }
-        finally { Directory.Delete(directory, recursive: true); }
+        finally { await DeleteSidecarFixtureAsync(directory); }
+    }
+
+    private static async ValueTask DeleteSidecarFixtureAsync(string directory)
+    {
+        // Windows can briefly retain a mapped image after the supervisor has joined its children.
+        for (int attempt = 0; ; attempt++)
+        {
+            try { Directory.Delete(directory, recursive: true); return; }
+            catch (Exception error) when (OperatingSystem.IsWindows() && attempt < 20
+                && error is IOException or UnauthorizedAccessException)
+            { await Task.Delay(50); }
+        }
     }
 
     private static async Task<int> RunSupervisorChildAsync(string endpoint)
