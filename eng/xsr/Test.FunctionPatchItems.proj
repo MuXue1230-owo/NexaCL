@@ -19,5 +19,11 @@
     <Error Condition="'@(Compile->Count())' != '2' Or '@(_Other->Count())' != '1' Or '@(_Generated->Count())' != '1'"
            Text="NXRP001: original source aliases survived compile-item replacement: @(Compile)." />
     <Message Importance="high" Text="PASS: Function Patch source aliases removed; unrelated source and one generated item retained." />
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="VerifyDesignTime" Properties="DesignTimeBuild=true" />
+  </Target>
+  <Target Name="VerifyDesignTime" DependsOnTargets="UseNexaFunctionPatches">
+    <Error Condition="'$(_NexaPatchedSource)' != '' Or '@(Compile->Count())' != '3'"
+           Text="Design-time analysis must retain the original sources without invoking the patch compiler." />
+    <Message Importance="high" Text="PASS: Design-time analysis retains original sources without a compiler build." />
   </Target>
 </Project>

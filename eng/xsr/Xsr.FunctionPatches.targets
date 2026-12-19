@@ -26,8 +26,10 @@
     <Error Condition="'@(NexaFunctionPatchSource->Count())' != '1'" Text="NXRP001: exactly one explicit Function Patch source file is required." />
     <Exec Command="&quot;$(_NexaPatchDotnet)&quot; &quot;$(_NexaPatchCompiler)&quot; --input &quot;@(NexaFunctionPatchSource)&quot; --output &quot;$(_NexaPatchedSource)&quot;" />
   </Target>
-  <!-- Item replacement must also execute when the incremental generator target is skipped. -->
-  <Target Name="UseNexaFunctionPatches" BeforeTargets="CoreCompile" DependsOnTargets="GenerateNexaFunctionPatches">
+  <!-- IDE and formatter workspaces read the original source without building the compiler.
+       Real builds still replace the source when incremental generation is up to date. -->
+  <Target Name="UseNexaFunctionPatches" BeforeTargets="CoreCompile" DependsOnTargets="GenerateNexaFunctionPatches"
+          Condition="'$(DesignTimeBuild)' != 'true'">
     <ItemGroup>
       <Compile Remove="@(NexaFunctionPatchSource)" MatchOnMetadata="FullPath" MatchOnMetadataOptions="PathLike" />
       <Compile Include="$(_NexaPatchedSource)" />
