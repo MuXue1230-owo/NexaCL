@@ -80,7 +80,7 @@ class InstallScopeTests(unittest.TestCase):
                                     path.unlink(missing_ok=True)
                     environment = {"ProgramW6432": str(root / "programs"), "ProgramFiles": str(root / "programs"),
                                    "PUBLIC": str(root / "public"), "ProgramData": str(root / "data")}
-                    with patch.dict(smoke_install.os.environ, environment), patch.object(smoke_install, "run", side_effect=run), \
+                    with patch.object(smoke_install.os, "environ", environment), patch.object(smoke_install, "run", side_effect=run), \
                             patch.object(smoke_install, "check_jvm_host"), \
                             patch.object(smoke_install, "check_windows_portable") as check_portable:
                         if leftover is None:

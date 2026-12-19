@@ -41,7 +41,7 @@ def verify():
                 if '*' not in relative and not (file.parent / relative).exists():
                     errors.append(f'{file.relative_to(ROOT)}: missing MSBuild source path {relative}')
     listed = {x.attrib['Path'] for x in ET.parse(ROOT / 'NexaCL.slnx').iter('Project')}
-    expected = {str(path.relative_to(ROOT)) for path in actual.values()}
+    expected = {path.relative_to(ROOT).as_posix() for path in actual.values()}
     if listed != expected:
         errors.append('Solution project locations do not match inventory')
     for page in [ROOT / 'README.md', ROOT / 'CHANGELOG.md', ROOT / 'CONTRIBUTER.md', ROOT / 'CONTRIBUTING.md', *(ROOT / 'docs').rglob('*.md')]:

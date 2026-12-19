@@ -151,7 +151,7 @@ class HistoryFetchTests(unittest.TestCase):
             imported = stack.enter_context(patch.object(history, "import_public"))
             stack.enter_context(patch.object(history, "gpg", return_value=self.signature_status, side_effect=self.signature_error))
             stack.enter_context(patch.object(history.urllib.request, "urlopen", side_effect=self.open))
-            stack.enter_context(patch.dict(history.os.environ, {"GH_TOKEN": "fixture-token"}))
+            stack.enter_context(patch.object(history.os, "environ", {"GH_TOKEN": "fixture-token"}))
             history.fetch(self.output, CURRENT)
             imported.assert_called_once_with(self.root / "keyring", b"public key fixture", history.FINGERPRINT)
 

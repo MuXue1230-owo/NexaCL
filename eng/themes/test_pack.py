@@ -39,7 +39,11 @@ class ThemePackTests(unittest.TestCase):
             pack.source_files(self.theme)
 
     def test_ambiguous_portable_paths_and_presentation_replacements_are_rejected(self):
-        for name in ("CON.png", "trailing. ", "page.nxml", "behavior.js"):
+        # Windows strips trailing dots and spaces and reserves device names.
+        for name in ("CON.png", "trailing. ", "folder. /icon.png"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "Ambiguous"):
+                pack.validate_portable_name(name)
+        for name in ("page.nxml", "behavior.js"):
             with self.subTest(name=name):
                 path = self.theme / name
                 path.write_bytes(b"fixture")
@@ -52,8 +56,9 @@ class ThemePackTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "declared style"):
             pack.source_files(self.theme)
         (self.theme / "main.nss").write_bytes(b"")
-        (self.theme / "ICON.png").write_bytes(b"first")
-        (self.theme / "icon.png").write_bytes(b"second")
+        # NTFS keeps these distinct while Unicode case folding maps both to strasse.png.
+        (self.theme / "Straße.png").write_bytes(b"first")
+        (self.theme / "STRASSE.png").write_bytes(b"second")
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             pack.source_files(self.theme)
 

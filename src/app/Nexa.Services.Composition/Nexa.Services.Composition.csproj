@@ -5,6 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Nexa.Services.Tests" />
     <Compile Include="../../sidecar/HostBusinessWire.cs" Link="Sidecars/HostBusinessWire.cs" />
     <ProjectReference Include="../Nexa.Services/Nexa.Services.csproj" />
     <ProjectReference Include="../../runtime/Nexa.Xsr.Runtime/Nexa.Xsr.Runtime.csproj" />

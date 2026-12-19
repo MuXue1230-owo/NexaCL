@@ -54,7 +54,7 @@ class ToolIntegrityTests(unittest.TestCase):
                     self.assertRegex(reference, r"^[\w-]+/[\w-]+@[0-9a-f]{40}$")
                     count += 1
         self.assertGreater(count, 0)
-        with patch.dict(os.environ, {}, clear=True):
+        with patch.object(os, "environ", {}):
             with self.assertRaises(KeyError):
                 package.required_tool("NEXA_ISCC")
         text = (root / "eng/release/package.py").read_text(encoding="utf-8")

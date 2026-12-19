@@ -25,6 +25,12 @@ FORBIDDEN_SUFFIXES = {
 WINDOWS_RESERVED = re.compile(r"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)", re.I)
 
 
+def validate_portable_name(name: str) -> None:
+    if any(part.endswith((".", " ")) or ":" in part or "\\" in part
+           or WINDOWS_RESERVED.match(part) for part in name.split("/")):
+        raise ValueError(f"Ambiguous cross-platform path: {name}")
+
+
 def source_files(directory: pathlib.Path) -> list[tuple[str, bytes]]:
     if directory.is_symlink():
         raise ValueError("The theme root cannot be a symbolic link.")
@@ -41,9 +47,7 @@ def source_files(directory: pathlib.Path) -> list[tuple[str, bytes]]:
         if not stat.S_ISREG(path.stat().st_mode):
             raise ValueError(f"Not a regular theme file: {path.name}")
         name = path.relative_to(directory).as_posix()
-        if any(part.endswith((".", " ")) or ":" in part or "\\" in part
-               or WINDOWS_RESERVED.match(part) for part in name.split("/")):
-            raise ValueError(f"Ambiguous cross-platform path: {name}")
+        validate_portable_name(name)
         canonical = name.casefold()
         if canonical in names:
             raise ValueError(f"Duplicate cross-platform path: {name}")

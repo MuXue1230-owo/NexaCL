@@ -41,6 +41,12 @@ public sealed class CloudflareApiClient : IDisposable
             path = Environment.GetEnvironmentVariable("NEXA_API_CLIENT_CERT_PATH", EnvironmentVariableTarget.User);
             password ??= Environment.GetEnvironmentVariable("NEXA_API_CLIENT_CERT_PASSWORD", EnvironmentVariableTarget.User);
         }
+        return TryCreateFromSources(path, password, embeddedCertificate, transport);
+    }
+
+    internal static CloudflareApiClient? TryCreateFromSources(
+        string? path, string? password, Func<Stream?>? embeddedCertificate, NetworkHttpClientPool? transport = null)
+    {
         X509Certificate2 certificate;
         // Windows Schannel cannot use ephemeral PFX private keys (SEC_E_NO_CREDENTIALS).
         // UserKeySet without PersistKeySet lets certificate disposal clean up imported keys.

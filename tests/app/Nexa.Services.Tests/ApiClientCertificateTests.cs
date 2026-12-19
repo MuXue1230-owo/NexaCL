@@ -9,8 +9,6 @@ internal static partial class Program
     private static void ApiClientCertificateImportsFileAndEmbeddedPrivateKeys()
     {
         string root = CreateTempDirectory();
-        string? originalPath = Environment.GetEnvironmentVariable("NEXA_API_CLIENT_CERT_PATH");
-        string? originalPassword = Environment.GetEnvironmentVariable("NEXA_API_CLIENT_CERT_PASSWORD");
         try
         {
             using var key = RSA.Create(2048);
@@ -20,26 +18,24 @@ internal static partial class Program
             byte[] pfx = certificate.Export(X509ContentType.Pkcs12, password);
             string path = Path.Combine(root, "client.pfx");
             File.WriteAllBytes(path, pfx);
-            Environment.SetEnvironmentVariable("NEXA_API_CLIENT_CERT_PASSWORD", password);
-            Environment.SetEnvironmentVariable("NEXA_API_CLIENT_CERT_PATH", path);
-            using (var fromFile = CloudflareApiClient.TryCreate())
+            // Never resolve a developer's Windows user certificate during the fixture.
+            using (var fromFile = CloudflareApiClient.TryCreateFromSources(path, password,
+                () => throw new InvalidOperationException("An explicit path must take precedence.")))
             {
                 AssertTrue(fromFile is not null);
                 AssertEqual(TimeSpan.FromSeconds(15), fromFile!.Client.Timeout);
             }
-            Environment.SetEnvironmentVariable("NEXA_API_CLIENT_CERT_PATH", null);
-            using (var embedded = CloudflareApiClient.TryCreate(() => new MemoryStream(pfx)))
+            using (var embedded = CloudflareApiClient.TryCreateFromSources(null, password, () => new MemoryStream(pfx)))
                 AssertTrue(embedded is not null);
 
             // A public-only PKCS12 must still fail identity admission after the platform fix.
             using var publicOnly = X509CertificateLoader.LoadCertificate(certificate.RawData);
             byte[] invalid = publicOnly.Export(X509ContentType.Pkcs12, password);
-            AssertThrows<InvalidOperationException>(() => CloudflareApiClient.TryCreate(() => new MemoryStream(invalid))?.Dispose());
+            AssertThrows<InvalidOperationException>(() =>
+                CloudflareApiClient.TryCreateFromSources(null, password, () => new MemoryStream(invalid))?.Dispose());
         }
         finally
         {
-            Environment.SetEnvironmentVariable("NEXA_API_CLIENT_CERT_PATH", originalPath);
-            Environment.SetEnvironmentVariable("NEXA_API_CLIENT_CERT_PASSWORD", originalPassword);
             Directory.Delete(root, recursive: true);
         }
     }

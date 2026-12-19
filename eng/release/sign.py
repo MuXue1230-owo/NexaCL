@@ -17,10 +17,12 @@ FINGERPRINT = "5701218D69B531E1A7ED35BB6E31F5974A273AEE"
 
 def tool_path(value, executable):
     """Git's MSYS GnuPG needs POSIX paths when called by native Python."""
+    if os.name != "nt" or not PureWindowsPath(value).is_absolute():
+        return str(value)
     resolved = shutil.which(executable)
-    if os.name == "nt" and resolved:
+    if resolved:
         directory = Path(resolved).parent
-        if (directory / "msys-2.0.dll").exists() and PureWindowsPath(value).is_absolute():
+        if (directory / "msys-2.0.dll").exists():
             return subprocess.check_output([str(directory / "cygpath.exe"), "-u", str(value)],
                                            text=True, timeout=10).strip()
     return str(value)

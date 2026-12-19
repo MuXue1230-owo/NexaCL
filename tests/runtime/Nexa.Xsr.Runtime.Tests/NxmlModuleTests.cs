@@ -31,6 +31,7 @@ internal static partial class Program
             await SnapshotAll(session, peer, (1, Encoding.UTF8.GetBytes("before READY")));
             AssertEqual(1, compilations); AssertFalse(store.Read<XsrNxmlModuleSnapshot>(state).HasValue);
             await session.ActivateAsync(); await DataPlaneReceiveAsync(peer);
+            await WaitUntil(() => store.Read<XsrNxmlModuleSnapshot>(state).Value?.Modules.Count == 1);
             var snapshot = store.Read<XsrNxmlModuleSnapshot>(state).Value!;
             AssertEqual("before READY", (string)snapshot.Modules.Single().Presentation.Artifact);
             var exposure = snapshot.Modules.Single().Exposure;
@@ -43,13 +44,23 @@ internal static partial class Program
             session.Mirror!.Store.Publish(session.Mirror.Store.Resolve(XsrSemanticId.Parse("plugin.title")), "after READY");
             await refreshed.Task.WaitAsync(TimeSpan.FromSeconds(5));
             AssertEqual(exposure, store.Read<XsrNxmlModuleSnapshot>(state).Value!.Modules.Single().Exposure);
+            var active = session.CapturePresentation(session.PresentationRevision);
+            AssertFalse(active.Retirement.IsCancellationRequested);
             await session.DeactivateAsync(); await DataPlaneReceiveAsync(peer);
-            AssertEqual(0, store.Read<XsrNxmlModuleSnapshot>(state).Value!.Modules.Count);
+            // Retirement is synchronous. A concurrent refresh may still own the snapshot publisher.
+            AssertTrue(active.Retirement.IsCancellationRequested);
+            await WaitUntil(() => store.Read<XsrNxmlModuleSnapshot>(state).Value?.Modules.Count == 0);
             await session.ActivateAsync(); await DataPlaneReceiveAsync(peer);
+            await WaitUntil(() => store.Read<XsrNxmlModuleSnapshot>(state).Value?.Modules.Count == 1);
             var restored = store.Read<XsrNxmlModuleSnapshot>(state).Value!.Modules.Single();
             AssertEqual("after READY", (string)restored.Presentation.Artifact);
             AssertFalse(exposure == restored.Exposure);
-            session.Dispose(); AssertEqual(0, store.Read<XsrNxmlModuleSnapshot>(state).Value!.Modules.Count);
+            var reactivated = session.CapturePresentation(session.PresentationRevision);
+            AssertEqual(restored.Exposure, reactivated.Documents.Single().Exposure);
+            AssertFalse(reactivated.Retirement.IsCancellationRequested);
+            session.Dispose();
+            AssertTrue(reactivated.Retirement.IsCancellationRequested);
+            await WaitUntil(() => store.Read<XsrNxmlModuleSnapshot>(state).Value?.Modules.Count == 0);
             AssertFalse((await runtime.DispatchAsync(exposure, XsrSemanticId.Parse("plugin.action"), "")).IsSuccess);
         }
     }
@@ -100,7 +111,9 @@ internal static partial class Program
         {
             await SnapshotAll(first, firstPeer); await first.ActivateAsync(); await DataPlaneReceiveAsync(firstPeer);
             await SnapshotAll(second, secondPeer); await second.ActivateAsync(); await DataPlaneReceiveAsync(secondPeer);
-            var modules = store.Read<XsrNxmlModuleSnapshot>(store.Resolve(NxmlModuleState)).Value!.Modules;
+            var state = store.Resolve(NxmlModuleState);
+            await WaitUntil(() => store.Read<XsrNxmlModuleSnapshot>(state).Value?.Modules.Count == 2);
+            var modules = store.Read<XsrNxmlModuleSnapshot>(state).Value!.Modules;
             var caller = modules.Single(module => module.Source.Target == "#First").Exposure;
             AssertTrue(runtime.TryResolvePage(caller, "#First", out var own)); AssertEqual(caller, own!.Exposure);
             AssertFalse(runtime.TryResolvePage(caller, "#Second", out _));
@@ -137,10 +150,15 @@ internal static partial class Program
         using (session) using (channel)
         {
             await SnapshotAll(session, channel); await session.ActivateAsync(); await DataPlaneReceiveAsync(channel);
+            await WaitUntil(() => store.Read<XsrNxmlModuleSnapshot>(state).Value?.Modules.Count == 1);
             var modal = store.Read<XsrNxmlModuleSnapshot>(state).Value!.Modules.Single();
             AssertEqual(SidecarNxmlOperation.Dialog, modal.Source.Operation);
             AssertFalse(runtime.TryResolvePage(modal.Exposure, "#Modal", out _));
-            session.Dispose(); AssertEqual(0, store.Read<XsrNxmlModuleSnapshot>(state).Value!.Modules.Count);
+            var active = session.CapturePresentation(session.PresentationRevision);
+            AssertFalse(active.Retirement.IsCancellationRequested);
+            session.Dispose();
+            AssertTrue(active.Retirement.IsCancellationRequested);
+            await WaitUntil(() => store.Read<XsrNxmlModuleSnapshot>(state).Value?.Modules.Count == 0);
         }
     }
 }
