@@ -106,7 +106,7 @@ def verify_record(record, case, commit, root, minimum):
 
 
 def coverage(policy, directory, commit):
-    require(re.fullmatch(r"[0-9a-f]{40}", commit), "pin a full Git commit SHA")
+    require(re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", commit), "pin a full Git commit SHA")
     require(directory.is_dir() and not directory.is_symlink(), "evidence directory required")
     cases = {case["id"]: case for case in policy["cases"]}
     results = {identity: "pending" for identity in cases}

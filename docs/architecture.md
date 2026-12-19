@@ -1,5 +1,14 @@
 # Architecture and dependencies
 
+## Source revision identity
+
+Launcher build provenance and acceptance evidence bind to a complete Git object ID
+of 64 lowercase hexadecimal digits (SHA-256) or 40 for historical SHA-1 sources.
+The six-digit CI product suffix stays unchanged. A source link must resolve to
+the complete revision in the checkout's repository. Provider file checksums,
+signing fingerprints, pinned external inputs and the signed update source keep
+their existing formats and trust rules. See [repository migration](repository-migration.md).
+
 Windows Explorer integration is optional. Its installer may import a dedicated, pinned, non-CA code-signing certificate into LocalMachine/TrustedPeople only after explicit selection. No private key ships. An administrator-owned registry journal records whether Nexa created the trust and which installation roots use it; rollback/removal drops that reference and deletes only Nexa-created trust after the final reference. This trust enables the sparse MSIX locally, not public publisher reputation. The elevated installer owns machine trust; user-context registration owns package identity. See `eng/release/windows.iss`, `windows.wxs`, and the native ShellRegistration helper.
 
 English | [简体中文](architecture.zh-CN.md)

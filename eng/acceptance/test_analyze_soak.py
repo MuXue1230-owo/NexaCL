@@ -37,9 +37,9 @@ class SoakObservationTests(unittest.TestCase):
 
     def write(self):
         (self.root / "run.json").write_text(json.dumps(self.run), encoding="utf-8")
-        raw = "".join(json.dumps(row) + "\n" for row in self.rows)
-        (self.root / "samples.jsonl").write_text(raw, encoding="utf-8")
-        return raw.encode()
+        raw = "".join(json.dumps(row) + "\n" for row in self.rows).encode("utf-8")
+        (self.root / "samples.jsonl").write_bytes(raw)
+        return raw
 
     def result(self):
         self.write()
@@ -198,6 +198,14 @@ class SoakObservationTests(unittest.TestCase):
         self.assertFalse(result["build"]["source_reproduction_verified"])
         self.assertEqual(receipt["build_identity"], result["build"]["build_identity"])
         self.assertFalse(analyze_soak.analyze(self.root)["build"]["binary_bytes_verified"])
+        receipt["base_commit"] = "a" * 64
+        path.write_text(json.dumps(receipt), encoding="utf-8")
+        self.assertEqual(receipt["base_commit"], analyze_soak.bind_receipt(self.root, binary)["base_commit"])
+        for field, size in (("base_commit", 63), ("binary_sha256", 40), ("source_input_manifest_sha256", 40)):
+            path.write_text(json.dumps({**receipt, field: "b" * size}), encoding="utf-8")
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "invalid receipt identity"):
+                analyze_soak.bind_receipt(self.root, None)
+        path.write_text(json.dumps(receipt), encoding="utf-8")
         binary.write_bytes(b"different bytes")
         with self.assertRaises(ValueError):
             analyze_soak.analyze(self.root, binary)

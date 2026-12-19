@@ -32,7 +32,7 @@ def source_lock(path=SOURCE_LOCK):
 def run_identity():
     run = os.environ.get('GITHUB_RUN_ID', '')
     host = os.environ.get('GITHUB_SHA', '')
-    if not re.fullmatch(r'[1-9][0-9]*', run) or not re.fullmatch(r'[0-9a-f]{40}', host):
+    if not re.fullmatch(r'[1-9][0-9]*', run) or not re.fullmatch(r'[0-9a-f]{40}(?:[0-9a-f]{24})?', host):
         raise ValueError('Market provenance requires a launcher CI run and commit')
     return {'buildRun': int(run), 'launcherCommit': host}
 

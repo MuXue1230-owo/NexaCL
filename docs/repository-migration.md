@@ -1,5 +1,22 @@
 # Source-directory migration
 
+## Git history and repository identity
+
+The `main` branch at [MuXue1230-owo/NexaCL](https://github.com/MuXue1230-owo/NexaCL)
+uses Git SHA-256 objects. Its root is the XSR clean-slate snapshot from
+[7100aa043](https://github.com/Nexa-MC/NexaCL/commit/7100aa043d17c24a711ff78a5b7444ce130676fc).
+The import through [196839060](https://github.com/Nexa-MC/NexaCL/commit/196839060761c08821ccc9592b1b552b8ccbc398)
+preserves 985 commits, including 13 merges, with their original files, authors,
+dates and messages. Commit IDs change. Signatures over the old objects remain
+verifiable only in the original repository. Historical tags, signed releases and
+independently pinned Sidecar inputs remain there or in their respective upstream repositories.
+
+Clone the SHA-256 repository into a new directory with Git 2.30 or newer.
+Use `git rev-parse --show-object-format` to check the local format. Keep uncommitted
+work in the original checkout until it can be ported and reviewed separately.
+
+## Source layout
+
 Sources formerly spread across the root and `native/` moved into `src/`, grouped by capability and protocol. Tests follow feature ownership; tools distinguish compilers, probes, and benchmarks. Current documentation was rebuilt, while Git history and public Releases retain historical material.
 
 The migration preserves the existing 101 C# project identities, assemblies, public contracts, native exports, and eleven-module distribution. It does not rewrite user configuration, installation layout, or published Alpha 19 bytes. The dependency baseline moved to `eng/architecture/project-references.json` without expanding permissions; `projects.json` records locations.

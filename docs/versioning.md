@@ -1,5 +1,9 @@
 # Versioning
 
+Full Git revisions in build and acceptance records are 64 hexadecimal digits for
+SHA-256 repositories and 40 for SHA-1. The CI product suffix always uses the
+first six digits. See [repository migration](repository-migration.md).
+
 Product versions use these exact forms:
 
 | Channel | Canonical form |

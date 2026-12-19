@@ -158,8 +158,9 @@ def bind_receipt(root, binary):
     receipt, digest = read_json(path)
     require(receipt.get("scope") == "desktop-composition-fixture"
             and receipt.get("real_desktop_acceptance") is False, "invalid receipt scope")
-    for key, length in (("base_commit", 40), ("binary_sha256", 64), ("source_input_manifest_sha256", 64)):
-        require(isinstance(receipt.get(key), str) and re.fullmatch(r"[0-9a-f]{" + str(length) + r"}", receipt[key]),
+    for key in ("base_commit", "binary_sha256", "source_input_manifest_sha256"):
+        lengths = (40, 64) if key == "base_commit" else (64,)
+        require(isinstance(receipt.get(key), str) and len(receipt[key]) in lengths and re.fullmatch(r"[0-9a-f]+", receipt[key]),
                 f"invalid receipt identity: {key}")
     identity = receipt.get("build_identity")
     require(isinstance(identity, str) and 0 < len(identity) <= 512, "build identity required")

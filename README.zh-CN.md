@@ -6,6 +6,8 @@
 
 普通用户下载安装包及阅读版本说明请访问 [Releases](https://github.com/Nexa-MC/NexaCL/releases)；这里的说明用于理解、构建和修改源码。
 
+当前[源码仓库](https://github.com/MuXue1230-owo/NexaCL)采用 Git SHA-256。请用 Git 2.30 或更新版本单独克隆。清仓提交及其后的历史保留在此，旧签名和发布标签可在上游查阅。详见[迁移记录](docs/repository-migration.md)。
+
 ## 从哪里开始
 
 | 目标 | 入口 |

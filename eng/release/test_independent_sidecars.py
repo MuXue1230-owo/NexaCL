@@ -1,10 +1,12 @@
 import copy
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 from independent_sidecars import ROOT, reviewed_locks
-from market_ci import RIDS, built_lock, image_identity, provenance_path, source_lock
+from market_ci import RIDS, built_lock, image_identity, provenance_path, run_identity, source_lock
 
 
 class ReviewedSidecarInputsTests(unittest.TestCase):
@@ -42,6 +44,16 @@ class ReviewedSidecarInputsTests(unittest.TestCase):
 
 
 class MarketSourceInputsTests(unittest.TestCase):
+    def test_launcher_provenance_preserves_full_git_ids(self):
+        with patch.object(os, "environ", {"GITHUB_RUN_ID": "321"}):
+            for length in (40, 64):
+                os.environ["GITHUB_SHA"] = "f" * length
+                self.assertEqual({"buildRun": 321, "launcherCommit": "f" * length}, run_identity())
+            for invalid in ("a" * 39, "b" * 41, "c" * 63, "d" * 65, "z" * 64):
+                os.environ["GITHUB_SHA"] = invalid
+                with self.subTest(commit=invalid), self.assertRaises(ValueError):
+                    run_identity()
+
     def test_current_run_provenance_binds_all_six_portable_inputs(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

@@ -18,9 +18,10 @@ internal sealed partial class SettingsPageController
         var nodes = CatalogNodes(root);
         if (OpenAboutLink is { } open)
         {
-            _managementActions[nodes[ProductPresentationText.Raw("settings.about.sourceKey")]] = () => open(new Uri(Nexa.Services.LauncherRepository.Url));
-            _managementActions[nodes[ProductPresentationText.Raw("settings.about.licenseKey")]] = () => open(new Uri(Nexa.Services.LauncherRepository.Url + "/blob/main/LICENSE"));
-            _managementActions[nodes[ProductPresentationText.Raw("settings.about.contributorsKey")]] = () => open(new Uri(Nexa.Services.LauncherRepository.Url + "/graphs/contributors"));
+            const string source = "https://github.com/MuXue1230-owo/NexaCL";
+            _managementActions[nodes[ProductPresentationText.Raw("settings.about.sourceKey")]] = () => open(new Uri(source));
+            _managementActions[nodes[ProductPresentationText.Raw("settings.about.licenseKey")]] = () => open(new Uri(source + "/blob/main/LICENSE"));
+            _managementActions[nodes[ProductPresentationText.Raw("settings.about.contributorsKey")]] = () => open(new Uri(source + "/graphs/contributors"));
         }
         if (ExportDiagnostics is not null) BuildDiagnosticExportControls(nodes["AboutDiagnosticActions"]);
         var scroll = _shell.Tree.GetComponent<XsrUiScroll>(_sections)!;

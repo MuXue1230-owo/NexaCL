@@ -53,6 +53,16 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check(self.record)
 
+    def test_evidence_requires_the_complete_git_object_id(self):
+        commit = "abc123" + "0" * 58
+        (self.root / "run.json").write_text(json.dumps({**self.record, "commit": commit}))
+        self.assertEqual("verified", verify.coverage(self.policy, self.root, commit)[self.case["id"]])
+        with self.assertRaisesRegex(ValueError, "another commit"):
+            verify.coverage(self.policy, self.root, commit[:40])
+        for invalid in (commit[:6], commit[:41], commit[:63], commit + "0", "g" * 64):
+            with self.subTest(commit=invalid), self.assertRaisesRegex(ValueError, "full Git"):
+                verify.coverage(self.policy, self.root, invalid)
+
     def test_missing_evidence_remains_pending(self):
         results = verify.coverage(self.policy, self.root, self.commit)
         self.assertEqual({"pending"}, set(results.values()))

@@ -26,7 +26,7 @@ def package_metadata(name, dependencies, commit):
                        'readme': 'README.md', 'requireLicenseAcceptance': 'false'}.items():
         ET.SubElement(metadata, key).text = value
     ET.SubElement(metadata, 'license', type='file').text = 'LICENSE'
-    ET.SubElement(metadata, 'repository', type='git', url='https://github.com/Nexa-MC/NexaCL', commit=commit)
+    ET.SubElement(metadata, 'repository', type='git', url='https://github.com/MuXue1230-owo/NexaCL', commit=commit)
     group = ET.SubElement(ET.SubElement(metadata, 'dependencies'), 'group', targetFramework='net10.0')
     for dep in dependencies:
         ET.SubElement(group, 'dependency', id=dep, version=f"[{SPEC['version']}]")
