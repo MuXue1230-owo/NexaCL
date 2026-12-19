@@ -161,7 +161,13 @@ internal static partial class Program
                 int prompts = 0, available = 0;
                 using var fixture = new InstallFixture(PackMetadata(), http: http, packagedCurseForgeApiKey: "fixture", connectionFactory: url =>
                 {
-                    if (url.EndsWith("/available.jar", StringComparison.Ordinal)) Interlocked.Increment(ref available);
+                    // The cache coalesces equal hash/length pairs, regardless of URL.
+                    // Keep this independent payload distinct during concurrent outage recovery.
+                    if (url.EndsWith("/available.jar", StringComparison.Ordinal))
+                    {
+                        Interlocked.Increment(ref available);
+                        return new ServingConnection("SECOND!!"u8.ToArray());
+                    }
                     if (!url.EndsWith(".jar", StringComparison.Ordinal) || !url.Contains("forgecdn", StringComparison.Ordinal))
                         Interlocked.Increment(ref handler.GameDownloads);
                     return new ServingConnection(PayloadFor(url));
@@ -220,7 +226,7 @@ internal static partial class Program
                 AssertEqual(1, available);
                 AssertFalse(Directory.Exists(Path.Combine(instance, "PCL")));
                 AssertTrue(File.Exists(Path.Combine(instance, "config", "PCL", "setting")));
-                AssertTrue(File.Exists(Path.Combine(instance, "mods", "available.jar")));
+                AssertEqual("SECOND!!", File.ReadAllText(Path.Combine(instance, "mods", "available.jar")));
                 AssertEqual(scenario != "unavailable", File.Exists(Path.Combine(instance, "mods", "example.jar")));
                 if (scenario == "unavailable")
                     AssertTrue(File.ReadAllText(Path.Combine(instance, "Nexa", "ModpackMissingFiles.txt")).Contains("example.jar", StringComparison.Ordinal));
@@ -236,11 +242,11 @@ internal static partial class Program
         private JsonObject FileRow(int project) => new()
         {
             ["id"] = project + 100, ["modId"] = scenario == "identity" && project == 1 ? 3 : project,
-            ["fileName"] = project == 1 ? "example.jar" : "available.jar", ["fileLength"] = 7,
+            ["fileName"] = project == 1 ? "example.jar" : "available.jar", ["fileLength"] = project == 1 ? 7 : 8,
             ["isAvailable"] = project == 2 || scenario != "unavailable",
             ["downloadUrl"] = project == 2 ? "https://edge.forgecdn.net/files/1/2/available.jar"
                 : BackOnline ? "https://edge.forgecdn.net/files/1/1/example.jar" : null,
-            ["hashes"] = new JsonArray(new JsonObject { ["algo"] = 1, ["value"] = Sha1Hex("MODJAR!") }),
+            ["hashes"] = new JsonArray(new JsonObject { ["algo"] = 1, ["value"] = Sha1Hex(project == 1 ? "MODJAR!" : "SECOND!!") }),
         };
         private static JsonObject Project(int id) => new() { ["id"] = id, ["slug"] = "example", ["classId"] = 6, ["allowModDistribution"] = false };
 
