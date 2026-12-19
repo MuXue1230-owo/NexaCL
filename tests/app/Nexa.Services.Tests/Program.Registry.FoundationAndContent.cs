@@ -346,6 +346,7 @@ internal static partial class Program
         ("resource mirror fallback protects credentials", ResourceMirrorFallbackDoesNotLeakCredentials),
         ("resource packaged API key respects environment and official origins", ResourcePackagedApiKeyRespectsEnvironmentAndOfficialOrigins),
         ("resource mirror timeout fallback preserves caller cancellation", ResourceMirrorTimeoutFallsBackAndCallerCancellationStops),
+        ("resource gateway errors retry once after alternate sources", ResourceMetadataRetriesGatewayOnce),
         ("foundation regional network policy rejects saved mirrors without changing preference", FoundationRegionalNetworkPolicyRejectsSavedMirrorsWithoutChangingPreference),
         ("resource translation current API and mainland cache authorization", ResourceTranslationsUseCurrentContractAndNeverReadOutsideMainland),
         ("resource icon mirror redirects fallbacks and country cache separation", ResourceIconsFollowSourcePolicyValidateEveryRedirectAndSeparateCountries),

@@ -132,7 +132,39 @@ explicit, bounded and reproducible; failures cannot produce a successful export.
 
 Online modpack inspection uses the existing Resources owner before installation;
 the confirmed archive SHA-256 and optional-file IDs travel in typed private
-contracts and are rechecked for installation and retry. Offline texture bytes use
+contracts and are rechecked for installation and retry. CurseForge exports may
+carry an empty string for the pack's display version. Preserve it as supplied.
+The archive digest identifies the installed pack. Minecraft and loader versions,
+file identities, distribution permissions and hash checks remain mandatory where
+applicable. Each validated override root may contain a player's local `PCL/`
+directory. Installation, update previews and original archive comparison ignore
+that directory case-insensitively. This exception applies only to bundled files.
+Archive path, link and size checks still cover all entries. Download destinations
+and other protected paths retain their restrictions.
+
+If an available CurseForge file has no permitted API download and no matching
+independent publication, the player can place the official download in
+`CurseForge/` under the selected game root. Minecraft.Install reads only the
+exact basename supplied by the file metadata. It validates the file and project
+IDs, destination class, size, published SHA-1 and link-free path before use.
+It verifies the staged bytes again before publication. Retries bind local
+sources to the same manifest entry. The installer never searches personal
+download folders or constructs an unofficial CDN URL.
+
+Minecraft.Install resolves CurseForge metadata in bounded batches keyed by
+project and file ID, with individual lookups for omitted rows. A new install
+continues work on other files when a source is missing or unreachable. It
+retains verified files in the private staging area. Before publishing with
+missing files the installer must receive an explicit decision from the player
+for the current list. Retry covers just the outstanding items. Closing the
+dialog, cancellation, headless operation or loss of the UI never grants consent.
+A partial install records its omissions for the player. Identity mismatches,
+unsafe paths, corrupt bytes, game or loader failures and update transactions
+remain blocking. The managed Host supplies an asynchronous decision port.
+The native Minecraft service uses a bounded, numeric Host callback with the
+same semantics. No UI types or credentials cross this boundary.
+
+Offline texture bytes use
 bounded binary fields rather than protocol strings. Accounts copies these bytes
 on ingress/egress; Minecraft.Launch owns the random-path, loopback-only texture
 endpoint, releases it with its runtime, and never redirects online identities to
@@ -425,6 +457,16 @@ preview and sends an idempotent end request after an uncertain result. It never
 retries activation automatically. Existing guest ABI and Host catalogs remain
 unchanged. Production worker composition is a separate migration step.
 
+## Installation of received modpacks
+
+An active publisher-verified Sidecar can request installation of an inbox item
+through [binary command 5120](sidecar-host-business.md#modpack-inbox). The
+Sidecar owns sharing, membership, per-friend permissions and the transfer. The
+Host resolves the GUID in its local inbox, checks the selected library root and
+dispatches the ordinary folder inspection and Minecraft.Install commands.
+It accepts no source path, remote URL or destination from the caller. Neither
+the transfer nor the import launches the game.
+
 ## General Sidecar notifications
 
 Notifications use a separate general Host catalog. The Host authenticates the
@@ -434,7 +476,8 @@ verified Sidecar package name; callers cannot replace that source label or reque
 markup, localization keys, native actions or arbitrary callbacks. A successful
 reply means the feedback owner accepted the notification, not that a frame has
 already displayed it. Existing expiry, duplicate handling and the 200-entry cap
-remain authoritative.
+remain authoritative. Desktop stacks Sidecar notifications at the lower right
+above task bubbles and keeps ordinary Host feedback at the lower left.
 
 The local notification binding is synchronous and must only submit to the feedback
 owner; IPC remains asynchronous. Cancellation, deactivation and binding retirement

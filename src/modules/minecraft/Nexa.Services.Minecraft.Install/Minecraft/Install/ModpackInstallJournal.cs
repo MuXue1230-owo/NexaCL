@@ -7,7 +7,7 @@ namespace Nexa.Services.Minecraft.Install;
 
 internal sealed record ModpackIntent(int Schema, MinecraftModpackCommand Command);
 internal sealed record ModpackPublishedFile(string Path, long Length, string Sha256);
-internal sealed class ModpackInstallJournal
+internal sealed partial class ModpackInstallJournal
 {
     internal const string DirectoryName = ".nexa-pack-jobs";
     internal string Stage { get; }

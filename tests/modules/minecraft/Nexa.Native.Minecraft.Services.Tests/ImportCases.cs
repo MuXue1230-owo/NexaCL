@@ -47,6 +47,7 @@ internal static class ImportCases
             throw new InvalidDataException("Native update did not commit the reviewed archive: " + applied.Error?.Message);
         if ((await client.UpdateModpackAsync(new(preview), token)).IsSuccess)
             throw new InvalidDataException("Native update accepted a stale preview.");
+        await MissingFileDecisionAsync(client, directory, packRoot, token);
         bool refused = false;
         try { await client.PrepareMigrationAsync(packRoot, token); }
         catch (InvalidDataException) { refused = true; }
@@ -58,6 +59,40 @@ internal static class ImportCases
         if (Directory.Exists(Path.Combine(migrationRoot, ".nexa-install-jobs")) || !File.Exists(Path.Combine(migration.Value!.InstanceDirectory, "1.20.1.jar")))
             throw new InvalidDataException("Migration cleanup removed committed content or retained completed receipts.");
         Console.WriteLine("Native installation ports preserved folder/jar conflicts, archive identity, reviewed updates and migration cleanup.");
+    }
+
+    internal const string MissingUrl = "https://cdn.modrinth.com/data/Native01/versions/Missing/missing.jar";
+
+    private static async Task MissingFileDecisionAsync(NativeMinecraftClient client, string directory, string root, CancellationToken token)
+    {
+        string archive = Path.Combine(directory, "native-missing.mrpack");
+        WriteZip(archive, ("modrinth.index.json", $$$"""
+            {"formatVersion":1,"game":"minecraft","name":"Missing","versionId":"1","dependencies":{"minecraft":"1.20.1"},
+             "files":[{"path":"mods/missing.jar","fileSize":5,"downloads":["{{{MissingUrl}}}"],
+                       "hashes":{"sha1":"aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d","sha512":"{{{new string('0', 128)}}}"}}]}
+            """), ("overrides/PCL/Setup.ini", "ignored"), ("overrides/config/native.txt", "kept"));
+        var pack = await client.InspectModpackAsync(archive, token);
+        string instance = Path.Combine(root, "versions", pack.InstanceId);
+        int prompts = 0;
+        client.ResolveMissingModpackFilesAsync = async (issues, cancellation) =>
+        {
+            await Task.Yield();
+            cancellation.ThrowIfCancellationRequested();
+            if (issues is not { PackName: "Missing", Total: 1, Files: [{ FileName: "mods/missing.jar" } issue] }
+                || !issue.Reason.Contains("404", StringComparison.Ordinal) || Directory.Exists(instance) || ++prompts != 1)
+                throw new InvalidDataException("Native missing-file decision lost the failed download or arrived after publication.");
+            return ModpackFileDecision.InstallAnyway;
+        };
+        try
+        {
+            var result = await client.InstallModpackAsync(new(pack, root), token);
+            if (!result.IsSuccess || prompts != 1 || Directory.Exists(Path.Combine(instance, "PCL"))
+                || File.Exists(Path.Combine(instance, "mods", "missing.jar"))
+                || await File.ReadAllTextAsync(Path.Combine(instance, "config", "native.txt"), token) != "kept"
+                || !(await File.ReadAllTextAsync(Path.Combine(instance, "Nexa", "ModpackMissingFiles.txt"), token)).Contains("mods/missing.jar", StringComparison.Ordinal))
+                throw new InvalidDataException("Native install did not honor the explicit missing-file decision: " + result.Error?.Message);
+        }
+        finally { client.ResolveMissingModpackFilesAsync = null; }
     }
 
     private static void WritePack(string path, string version, string value) => WriteZip(path,

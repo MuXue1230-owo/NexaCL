@@ -41,6 +41,16 @@ internal static partial class Program
         AssertEqual("C,B,A", string.Join(',', plan.Select(v => v.ProjectId)));
         plan = await new ResourceDependencyPlanner(catalog).PlanAsync(command, context with { Installed = [new(new(ResourceProvider.Modrinth, "B"), "B1", "b.jar", "", true)] }, default);
         AssertEqual("C,A", string.Join(',', plan.Select(v => v.ProjectId))); // Existing B still needs its missing C dependency.
+        try
+        {
+            await new ResourceDependencyPlanner(catalog).PlanAsync(command, context with
+            { Installed = [new(new(ResourceProvider.Modrinth, "B"), "B0", "older-b.jar", "", true)] }, default);
+            throw new InvalidOperationException("Conflicting dependency accepted.");
+        }
+        catch (InvalidDataException error)
+        {
+            AssertTrue(error.Message.Contains("B.jar", StringComparison.Ordinal) && error.Message.Contains("older-b.jar", StringComparison.Ordinal));
+        }
         async Task Reject(DependencyCatalog source, ResourceInstanceContext current)
         {
             bool rejected = false;

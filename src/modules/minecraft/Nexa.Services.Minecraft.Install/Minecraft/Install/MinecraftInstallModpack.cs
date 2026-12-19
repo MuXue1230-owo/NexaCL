@@ -48,9 +48,10 @@ public sealed partial class MinecraftInstallService
             {
                 ReadyExecution(execution, journal.Stage);
                 await journal.PublishAsync(token).ConfigureAwait(false);
-                if (!preparingUpdate) { task.Complete("整合包已安装"); Installed?.Invoke(root); }
+                if (!preparingUpdate) { task.Complete(PackCompletion(journal.Destination)); Installed?.Invoke(root); }
                 return XsrResult.Success(new MinecraftInstallResult(command.Pack.InstanceId, journal.Destination));
             }
+            task.Report(StagePlan[0], "正在核对整合包和安装记录", 0, 0, 0, 0);
             string archivePath = journal.Archive;
             if (!File.Exists(archivePath))
             {
@@ -72,116 +73,72 @@ public sealed partial class MinecraftInstallService
             string destination = Nexa.Core.PathIdentity.Contained(root, "versions/" + pack.InstanceId);
             if (Path.Exists(destination)) throw new IOException("此整合包版本已经存在，未覆盖任何文件。");
             string buildRoot = journal.Game;
-            await InstallRecoveredScratch.ResetAsync(buildRoot, token).ConfigureAwait(false);
+            var verifiedGame = await journal.VerifiedGameAsync(task, token).ConfigureAwait(false);
+            await InstallRecoveredScratch.ResetAsync(buildRoot, token, verifiedGame).ConfigureAwait(false);
             Directory.CreateDirectory(buildRoot);
-            var metadata = new PersistentInstallMetadataSource(buildRoot, _metadata, journal);
             var excluded = MinecraftModpackArchive.ValidateSelection(plan, command.ExcludedOptionalFiles);
-            var pinnedFiles = await journal.ReadFilesAsync(token).ConfigureAwait(false);
-            var files = pinnedFiles?.ToList() ?? plan.Files.Where(file => !file.Optional || (command.IncludeOptional && !excluded.Contains("path:" + file.Path))).ToList();
-            if (pinnedFiles is null)
-            {
-                foreach (var reference in plan.CurseFiles.Where(file => !file.Optional || (command.IncludeOptional && !excluded.Contains("cf:" + file.ProjectId))))
-                    files.Add(await ResolveCurseForgePackFileAsync(reference, token).ConfigureAwait(false));
-            }
-            if (files.Count > 100000 || files.Any(file => file.Size is < 0 or > MinecraftModpackArchive.MaxFile)) throw new InvalidDataException("整合包文件大小无效。");
-            if (files.Sum(file => file.Size) > MinecraftModpackArchive.MaxExpanded
-                || files.Select(file => file.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != files.Count)
-                throw new InvalidDataException("整合包包含重复文件或总大小超过限制。");
-            foreach (var file in files)
-            {
-                ValidatePackDestination(file.Path, pack.InstanceId);
-                MinecraftModpackArchive.RequireHash(file.Sha1, 40);
-                if (file.Sha512 is not null) MinecraftModpackArchive.RequireHash(file.Sha512, 128);
-                if (file.Urls is not { Length: > 0 and <= 16 }) throw new InvalidDataException("整合包下载源无效。");
-                foreach (string url in file.Urls) MinecraftModpackArchive.DownloadUrl(url);
-            }
-            if (pinnedFiles is null) await journal.SaveFilesAsync(files.ToArray(), token).ConfigureAwait(false);
-            // Reuse the same manifest, Java/loader installer, libraries, assets and download pipeline.
-            var installed = await RunAsync(new(buildRoot, pack.Game, pack.Loader, pack.Build, InstanceName: pack.InstanceId)
-            { PreparingEdit = true, ReuseRoot = baseReuseRoot ?? root, ModsRelativeDirectory = "versions/" + pack.InstanceId + "/mods" }, task, token,
-                metadata, deferCompletion: true, reuseClientPath: baseReuseClientPath).ConfigureAwait(false);
-            using var packHttp = HttpClientFactory?.Invoke(false) ?? Nexa.Services.Downloads.PooledHttpClient.Create(allowAutoRedirect: false);
-            packHttp.Timeout = TimeSpan.FromMinutes(5);
-            int completed = 0;
+            var decide = preparingUpdate ? null : ResolveMissingModpackFilesAsync;
+            var selection = await SelectPackFilesAsync(command, plan, excluded, journal, decide is not null, task, downloadPolicy.Concurrency, token).ConfigureAwait(false);
+            // If the metadata service is down, ask before spending minutes installing
+            // the base game and loader. A partial plan still installs all available files.
             var expandedBudget = new ArchiveReadBudget(MinecraftModpackArchive.MaxExpanded);
-            await FileBatchProgress.RunAsync(files.Count, async (fileIndex, token) =>
+            MinecraftModpackFileIssue[]? accepted = [];
+            if (selection.Files.Count == 0 && selection.Unresolved.Count > 0)
             {
-                var file = files[fileIndex];
-                token.ThrowIfCancellationRequested();
-                string target = Nexa.Core.PathIdentity.Contained(installed.InstanceDirectory, file.Path);
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                bool verified = File.Exists(target) && await VerifyPackFileAsync(target, file, token).ConfigureAwait(false);
-                for (int attempt = 0; !verified && attempt < (downloadPolicy.Retry ? 2 : 1); attempt++)
-                {
-                    if (attempt > 0) await Task.Delay(FileRetryDelay, token).ConfigureAwait(false);
-                    foreach (string url in file.Urls)
-                    {
-                        TryDelete(target);
-                        var request = new DownloadRequest
-                        {
-                            Sources = [url],
-                            CacheIdentity = new(file.Sha512 ?? file.Sha1, file.Size > 0 ? file.Size : null),
-                            DestinationPath = target,
-                            ConnectionFactory = source => new PackSizeConnection(_connectionFactory is { } factory ? factory(source) : new PackHttpConnection(packHttp, source), file.Size),
-                        };
-                        var transfer = await _downloads.DownloadAsync(request, cancellationToken: token).ConfigureAwait(false);
-                        if (transfer.Success && await VerifyPackFileAsync(target, file, token).ConfigureAwait(false)) { verified = true; break; }
-                    }
-                }
-                if (!verified) throw new IOException("整合包文件下载或校验失败：" + file.Path);
-                await RecoveryRecordAuthority.AuthorizeFileAsync(target, token).ConfigureAwait(false);
-                lock (expandedBudget) expandedBudget.Consume(new FileInfo(target).Length);
-                int done = Interlocked.Increment(ref completed);
-                task.Report("附加组件", file.Path, (double)done / Math.Max(1, files.Count), done, files.Count, 0);
-            }, token, downloadPolicy.Concurrency).ConfigureAwait(false);
+                accepted = await InstallPackFilesAsync(selection, plan, journal, journal.Instance, baseReuseRoot ?? root,
+                    expandedBudget, task, downloadPolicy, decide, token, reviewOnly: true).ConfigureAwait(false);
+                if (accepted is null) return await CancelMissingAsync().ConfigureAwait(false);
+            }
+            MinecraftInstallResult installed;
+            if (verifiedGame is not null)
+            {
+                installed = new(pack.InstanceId, journal.Instance);
+                task.Report(StagePlan[2], "游戏和加载器已校验，继续安装整合包", 1, verifiedGame.Count, verifiedGame.Count, 0);
+            }
+            else
+            {
+                var metadata = new PersistentInstallMetadataSource(buildRoot, _metadata, journal);
+                installed = await RunAsync(new(buildRoot, pack.Game, pack.Loader, pack.Build, InstanceName: pack.InstanceId)
+                { PreparingEdit = true, ReuseRoot = baseReuseRoot ?? root, ModsRelativeDirectory = "versions/" + pack.InstanceId + "/mods" }, task, token,
+                    metadata, deferCompletion: true, reuseClientPath: baseReuseClientPath).ConfigureAwait(false);
+                if (!preparingUpdate && pack.Loader is InstallLoader.Forge or InstallLoader.NeoForge)
+                    await journal.SaveGameAsync(task, token).ConfigureAwait(false);
+            }
+            var missing = accepted.Length > 0 ? accepted : await InstallPackFilesAsync(selection, plan, journal, installed.InstanceDirectory, baseReuseRoot ?? root,
+                expandedBudget, task, downloadPolicy, decide, token).ConfigureAwait(false);
+            if (missing is null) return await CancelMissingAsync().ConfigureAwait(false);
+            async Task<XsrResult<MinecraftInstallResult>> CancelMissingAsync()
+            {
+                await journal.CancelAsync().ConfigureAwait(false);
+                task.Canceled();
+                return XsrResult.Failure<MinecraftInstallResult>(XsrRuntimeErrors.Cancelled());
+            }
+            int total = selection.Files.Count + selection.Unresolved.Count;
+            task.Report("附加组件", missing.Length == 0 ? "正在写入整合包配置" : $"已跳过 {missing.Length} 个缺项，正在写入配置和缺项清单",
+                1, total - missing.Length, total, 0);
             using (var archive = ZipFile.OpenRead(archivePath))
-                foreach (string prefix in plan.OverrideRoots)
-                    foreach (var entry in archive.Entries.Where(entry => entry.Name.Length > 0 && entry.FullName.StartsWith(prefix, StringComparison.Ordinal)))
-                    {
-                        token.ThrowIfCancellationRequested();
-                        string relative = entry.FullName[prefix.Length..];
-                        if (plan.Preview.OptionalEntries.Any(f => f.Id == "path:" + relative) && (!command.IncludeOptional || excluded.Contains("path:" + relative))) continue;
-                        ValidatePackDestination(relative, pack.InstanceId);
-                        string target = Nexa.Core.PathIdentity.Contained(installed.InstanceDirectory, relative);
-                        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                        await using var output = File.Create(target);
-                        await ArchiveReadBudget.CopyEntryAsync(entry, output, MinecraftModpackArchive.MaxFile,
-                            expandedBudget, token).ConfigureAwait(false);
-                    }
+                foreach (var (entry, relative) in plan.Overrides(archive))
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (plan.Preview.OptionalEntries.Any(f => f.Id == "path:" + relative) && (!command.IncludeOptional || excluded.Contains("path:" + relative))) continue;
+                    ValidatePackDestination(relative, pack.InstanceId);
+                    string target = Nexa.Core.PathIdentity.Contained(installed.InstanceDirectory, relative);
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    await using var output = File.Create(target);
+                    await ArchiveReadBudget.CopyEntryAsync(entry, output, MinecraftModpackArchive.MaxFile,
+                        expandedBudget, token).ConfigureAwait(false);
+                }
             await new MinecraftInstanceMetadataStore().SaveAsync(installed.InstanceDirectory, new()
             { InstanceIsolation = true, Description = pack.Name, ModpackVersion = pack.Version }, token).ConfigureAwait(false);
             await ModpackManagedManifestStore.WriteAsync(installed.InstanceDirectory,
                 (await ModpackManagedManifestStore.CaptureAsync(installed.InstanceDirectory, pack, token).ConfigureAwait(false)) with
                 { ExcludedOptionalFiles = plan.Preview.OptionalEntries.Where(f => !command.IncludeOptional || excluded.Contains(f.Id)).Select(f => f.Id).ToArray() }, token).ConfigureAwait(false);
-            // Shared cache additions are safe to keep on failure; the new instance commits last.
-            foreach (string file in Directory.EnumerateFiles(buildRoot, "*", SearchOption.AllDirectories))
-            {
-                token.ThrowIfCancellationRequested();
-                if (file.StartsWith(installed.InstanceDirectory + Path.DirectorySeparatorChar, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) continue;
-                string relative = Path.GetRelativePath(buildRoot, file);
-                if (relative.Replace('\\', '/').Split('/').Any(part => part is ".task" or ".nexa-install" or ".nexa-java-jobs" or ".nexa-java.lock")) continue;
-                string target = Nexa.Core.PathIdentity.Contained(root, relative);
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                MinecraftModpackArchive.CheckPath(Path.GetDirectoryName(target)!);
-                if (File.Exists(target))
-                {
-                    MinecraftModpackArchive.CheckPath(target);
-                    if (!await SameFileAsync(file, target, token).ConfigureAwait(false)) throw new IOException("共享文件与整合包依赖冲突，未覆盖：" + relative);
-                    continue;
-                }
-                string temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                try
-                {
-                    await using (var input = File.OpenRead(file))
-                    await using (var output = File.Create(temporary)) await input.CopyToAsync(output, token).ConfigureAwait(false);
-                    token.ThrowIfCancellationRequested();
-                    File.Move(temporary, target);
-                }
-                finally { TryDelete(temporary); }
-            }
+            if (missing.Length > 0) await WriteMissingFilesAsync(installed.InstanceDirectory, missing, token).ConfigureAwait(false);
+            await PublishPackCacheAsync(journal, root, task, downloadPolicy.Concurrency, token).ConfigureAwait(false);
+            task.Report(StagePlan[3], "正在校验并保存版本", 1, total - missing.Length, total, 0);
             await journal.PrepareAsync(token).ConfigureAwait(false);
             await journal.PublishAsync(token).ConfigureAwait(false);
-            if (!preparingUpdate) { task.Complete("整合包已安装"); Installed?.Invoke(root); }
+            if (!preparingUpdate) { task.Complete(missing.Length == 0 ? "整合包已安装" : $"整合包已安装，缺少 {missing.Length} 个文件。清单见 Nexa/ModpackMissingFiles.txt。"); Installed?.Invoke(root); }
             return XsrResult.Success(new MinecraftInstallResult(pack.InstanceId, destination));
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested || execution.PolicyToken.IsCancellationRequested)
@@ -209,27 +166,32 @@ public sealed partial class MinecraftInstallService
         }
     }
 
-    private async Task<JsonNode> ReadCurseForgePackDataAsync(string path, CancellationToken token)
+    private async Task<JsonNode> ReadCurseForgePackDataAsync(string path, CancellationToken token, JsonObject? query = null)
     {
         string? key = CurseForgeCredentials.ResolveApiKey(CurseForgeApiKey);
         JsonObject? document = null;
+        System.Net.HttpStatusCode? status = null;
         if (!CountryPolicy.IsMainlandChina && string.IsNullOrWhiteSpace(key))
-            throw new IOException("此地区使用 CurseForge 官方接口，需要配置 CurseForge API Key。");
+            throw new PackSourceUnavailableException("此地区使用 CurseForge 官方接口，需要配置 CurseForge API Key。");
         string[] endpoints = !CountryPolicy.IsMainlandChina ? ["https://api.curseforge.com/v1"]
             : string.IsNullOrWhiteSpace(key) ? ["https://mod.mcimirror.top/curseforge/v1"] : ["https://api.curseforge.com/v1", "https://mod.mcimirror.top/curseforge/v1"];
         foreach (string endpoint in endpoints)
         {
             try
             {
-                using var request = new HttpRequestMessage(HttpMethod.Get, endpoint + path);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(query is null ? 12 : 7));
+                using var request = new HttpRequestMessage(query is null ? HttpMethod.Get : HttpMethod.Post, endpoint + path);
+                if (query is not null) request.Content = new StringContent(query.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
+                request.Headers.UserAgent.ParseAdd("NexaCL/2.0 (https://github.com/Nexa-MC/NexaCL)");
                 if (endpoint == "https://api.curseforge.com/v1") request.Headers.Add("x-api-key", key);
-                using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+                using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();
-                await using var source = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+                await using var source = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
                 using var buffer = new MemoryStream();
                 byte[] bytes = new byte[8192];
                 int read;
-                while ((read = await source.ReadAsync(bytes, token).ConfigureAwait(false)) > 0)
+                while ((read = await source.ReadAsync(bytes, timeout.Token).ConfigureAwait(false)) > 0)
                 {
                     if (buffer.Length + read > 4 * 1024 * 1024) throw new InvalidDataException("CurseForge 响应过大。");
                     buffer.Write(bytes, 0, read);
@@ -237,14 +199,22 @@ public sealed partial class MinecraftInstallService
                 document = JsonNode.Parse(buffer.ToArray()) as JsonObject;
                 break;
             }
-            catch (Exception error) when (error is HttpRequestException or IOException || (error is OperationCanceledException && !token.IsCancellationRequested)) { }
+            catch (Exception error) when (error is HttpRequestException or IOException or System.Text.Json.JsonException
+                || error is OperationCanceledException && !token.IsCancellationRequested)
+            {
+                status = (error as HttpRequestException)?.StatusCode;
+            }
         }
-        return document?["data"] ?? throw new InvalidDataException("无法获取 CurseForge 文件信息。");
+        token.ThrowIfCancellationRequested();
+        return document?["data"] ?? throw new PackSourceUnavailableException(status is { } code
+            ? $"无法获取 CurseForge 文件信息（HTTP {(int)code}）。" : "无法获取 CurseForge 文件信息。",
+            transient: status is null or System.Net.HttpStatusCode.RequestTimeout or System.Net.HttpStatusCode.TooManyRequests || (int)status >= 500);
     }
 
-    private async Task<ModpackFile> ResolveCurseForgePackFileAsync(CurseForgePackFile reference, CancellationToken token)
+    private async Task<ModpackFile> ResolveCurseForgePackFileAsync(CurseForgePackFile reference, CancellationToken token,
+        JsonNode? file = null, JsonNode? project = null, JsonObject? publications = null)
     {
-        var file = await ReadCurseForgePackDataAsync($"/mods/{reference.ProjectId}/files/{reference.FileId}", token).ConfigureAwait(false);
+        file ??= await ReadCurseForgePackDataAsync($"/mods/{reference.ProjectId}/files/{reference.FileId}", token).ConfigureAwait(false);
         if (file?["id"]?.GetValue<long>() != reference.FileId || file?["modId"]?.GetValue<long>() != reference.ProjectId)
             throw new InvalidDataException("无法获取对应的 CurseForge 文件信息。");
         string name = MinecraftModpackArchive.SafeRelative(file["fileName"]?.GetValue<string>() ?? "");
@@ -253,9 +223,12 @@ public sealed partial class MinecraftInstallService
         long size = file["fileLength"]?.GetValue<long>() ?? -1;
         if (size < 0 || size > MinecraftModpackArchive.MaxFile) throw new InvalidDataException("CurseForge 文件大小无效。");
         string? sha = (file["hashes"] as JsonArray ?? []).FirstOrDefault(item => item?["algo"]?.GetValue<int>() == 1)?["value"]?.GetValue<string>();
-        var project = await ReadCurseForgePackDataAsync($"/mods/{reference.ProjectId}", token).ConfigureAwait(false);
-        if (project["id"]?.GetValue<long>() != reference.ProjectId || file["isAvailable"]?.GetValue<bool>() == false)
-            throw new InvalidDataException("CurseForge 项目不匹配或文件不可用。");
+        project ??= await ReadCurseForgePackDataAsync($"/mods/{reference.ProjectId}", token).ConfigureAwait(false);
+        if (project["id"]?.GetValue<long>() != reference.ProjectId)
+            throw new InvalidDataException($"CurseForge 项目不匹配（项目 {reference.ProjectId}，文件 {reference.FileId}）。");
+        if (file["isAvailable"]?.GetValue<bool>() == false)
+            throw new PackSourceUnavailableException("CurseForge 已将此文件标记为不可用，暂时无法补充此文件。", name);
+        string? page = CurseForgeProjectPage(project, reference.FileId);
         sha = MinecraftModpackArchive.RequireHash(sha, 40);
         if (string.IsNullOrWhiteSpace(rawUrl) && project["allowModDistribution"]?.GetValue<bool>() != false)
         {
@@ -264,16 +237,26 @@ public sealed partial class MinecraftInstallService
                 var download = await ReadCurseForgePackDataAsync($"/mods/{reference.ProjectId}/files/{reference.FileId}/download-url", token).ConfigureAwait(false);
                 if (download is JsonValue value && value.TryGetValue<string>(out var resolved)) rawUrl = resolved;
             }
-            catch (InvalidDataException error) when (error.Message == "无法获取 CurseForge 文件信息。")
+            catch (PackSourceUnavailableException)
             {
                 // A denied/missing URL is not permission to manufacture a CDN address.
                 // Continue with the independently published identical file on Modrinth.
             }
         }
         if (string.IsNullOrWhiteSpace(rawUrl))
-            rawUrl = await ResolvePackHashDownloadAsync(sha, size, token).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(rawUrl)) throw new InvalidDataException("CurseForge 未提供下载地址，Modrinth 也未找到相同文件。请在 CurseForge 获取此文件：" + name);
-        string url = MinecraftModpackArchive.DownloadUrl(rawUrl);
+        {
+            try
+            {
+                rawUrl = publications is null
+                    ? await ResolvePackHashDownloadAsync(sha, size, token).ConfigureAwait(false)
+                    : MatchingPackDownload(publications[sha.ToLowerInvariant()], sha, size);
+            }
+            catch (Exception error) when (error is HttpRequestException or IOException or System.Text.Json.JsonException
+                || error is OperationCanceledException && !token.IsCancellationRequested)
+            {
+                // An unavailable alternative must not prevent verifying a player-supplied file.
+            }
+        }
         string folder = project["classId"]?.GetValue<int>() switch
         {
             6 => "mods",
@@ -281,12 +264,47 @@ public sealed partial class MinecraftInstallService
             6552 => "shaderpacks",
             _ => throw new InvalidDataException("整合包引用了尚不支持的 CurseForge 内容类型。"),
         };
-        return new(folder + "/" + name, [url], size, MinecraftModpackArchive.RequireHash(sha, 40), null, reference.Optional);
+        string[] urls = string.IsNullOrWhiteSpace(rawUrl) ? [] : [MinecraftModpackArchive.DownloadUrl(rawUrl)];
+        return new(folder + "/" + name, urls, size, sha, null, reference.Optional) { CurseSource = reference, ProjectPage = page };
+    }
+
+    private static async Task<string?> FindManualPackFileAsync(string root, ModpackFile file, CurseForgePackFile reference, CancellationToken token)
+    {
+        // Resolve only a known filename under this game root. Neither an archive nor a journal
+        // supplies a local source path. Never search personal folders for matching files.
+        if (file.Path.Split('/') is not ["mods" or "resourcepacks" or "shaderpacks", { Length: > 0 } name])
+            throw new InvalidDataException("CurseForge 本地文件名无效。");
+        string source = Nexa.Core.PathIdentity.Contained(root, "CurseForge/" + name);
+        RecoveryBlobStore.CheckLinks(source);
+        if (!File.Exists(source)) return null;
+        if (!await VerifyPackFileAsync(source, file, token).ConfigureAwait(false))
+            throw new InvalidDataException($"CurseForge 文件夹中的 {name} 与整合包要求的文件 {reference.FileId} 不一致。");
+        return source;
+    }
+
+    private static async Task CopyManualPackFileAsync(string source, string target, ModpackFile file, CancellationToken token)
+    {
+        RecoveryBlobStore.CheckLinks(source);
+        RecoveryBlobStore.CheckLinks(target);
+        await using var input = File.OpenRead(source);
+        await using var output = File.Create(target);
+        await ArchiveReadBudget.CopyAsync(input, output, file.Size, MinecraftModpackArchive.MaxFile,
+            new ArchiveReadBudget(file.Size), token).ConfigureAwait(false);
     }
 
     private async Task<string?> ResolvePackHashDownloadAsync(string sha1, long size, CancellationToken token)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.modrinth.com/v2/version_file/" + sha1 + "?algorithm=sha1");
+        var version = await ReadPackPublicationAsync("version_file/" + sha1 + "?algorithm=sha1", null, token).ConfigureAwait(false);
+        return MatchingPackDownload(version, sha1, size);
+    }
+
+    private async Task<JsonObject?> ReadPackPublicationAsync(string path, JsonObject? query, CancellationToken token)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(12));
+        token = timeout.Token;
+        using var request = new HttpRequestMessage(query is null ? HttpMethod.Get : HttpMethod.Post, "https://api.modrinth.com/v2/" + path);
+        if (query is not null) request.Content = new StringContent(query.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
         request.Headers.UserAgent.ParseAdd("NexaCL/2.0 (https://github.com/Nexa-MC/NexaCL)");
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
@@ -300,7 +318,11 @@ public sealed partial class MinecraftInstallService
             if (buffer.Length + read > 4 * 1024 * 1024) throw new InvalidDataException("Modrinth 响应过大。");
             buffer.Write(bytes, 0, read);
         }
-        var document = JsonNode.Parse(buffer.ToArray());
+        return JsonNode.Parse(buffer.ToArray()) as JsonObject;
+    }
+
+    private static string? MatchingPackDownload(JsonNode? document, string sha1, long size)
+    {
         foreach (var candidate in document?["files"] as JsonArray ?? [])
         {
             if (!string.Equals(candidate?["hashes"]?["sha1"]?.GetValue<string>(), sha1, StringComparison.OrdinalIgnoreCase)

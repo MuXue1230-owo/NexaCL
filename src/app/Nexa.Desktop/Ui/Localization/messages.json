@@ -1,4 +1,17 @@
 [
+  {"source": "另有 {data count} 项未显示，选择仍然安装会一并跳过。", "en": "{data count} more items are hidden. Install anyway also skips those items.", "zh-Hant": "另有 {data count} 項未顯示，選擇仍然安裝會一併略過。"},
+  {"source": "整合包缺少 {data count} 个文件", "en": "Missing files in this modpack ({data count})", "zh-Hant": "整合包缺少 {data count} 個檔案"},
+  {"source": "仍然安装可能导致游戏无法启动、功能异常或存档内容缺失。缺项清单会保存在实例的 Nexa/ModpackMissingFiles.txt。", "en": "Installing with missing files may prevent the game from starting, break features, or remove content from your worlds. See Nexa/ModpackMissingFiles.txt in the instance folder for the missing files.", "zh-Hant": "繼續安裝可能導致遊戲無法啟動、功能異常或存檔內容缺失。缺項清單會儲存在實例的 Nexa/ModpackMissingFiles.txt。"},
+  {"source": "可从官网获取原文件，保留文件名并放入游戏目录下的 CurseForge 文件夹，再点击「重试缺项」。", "en": "Download the original files from the official website. Keep their names and put them in the CurseForge folder under your game directory, then select “Retry missing files”.", "zh-Hant": "可從官網取得原始檔案，保留檔名並放入遊戲目錄下的 CurseForge 資料夾，再按「重試缺項」。"},
+  {"source": "重试缺项", "en": "Retry missing files", "zh-Hant": "重試缺項"},
+  {"source": "仍然安装", "en": "Install anyway", "zh-Hant": "仍然安裝"},
+  {"source": "官网", "en": "Official website", "zh-Hant": "官網"},
+  {"source": "等待安装", "en": "Queued", "zh-Hant": "等待安裝"},
+  {"source": "正在检查依赖…", "en": "Checking dependencies…", "zh-Hant": "正在檢查相依項目…"},
+  {"source": "正在下载并安装…", "en": "Downloading and installing…", "zh-Hant": "正在下載並安裝…"},
+  {"source": "安装失败 · 查看原因", "en": "Failed · Show details", "zh-Hant": "安裝失敗 · 查看原因"},
+  {"source": "模组安装失败", "en": "Mod installation failed", "zh-Hant": "模組安裝失敗"},
+
   {"source": "保存并启用", "en": "Save and enable", "zh-Hant": "儲存並啟用"},
   {"source": "仅本次加载", "en": "Load once", "zh-Hant": "僅本次載入"},
   {"source": "保存后将在开发模式启动时离线恢复此包和本次批准的权限。停用将移除自动恢复授权。", "en": "Saving restores this package and these approved permissions offline when starting in developer mode. Disabling removes automatic restore approval.", "zh-Hant": "儲存後將在開發模式啟動時離線恢復此套件和本次批准的權限。停用將移除自動恢復授權。"},

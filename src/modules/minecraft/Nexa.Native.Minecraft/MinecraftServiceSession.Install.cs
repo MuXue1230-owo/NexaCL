@@ -49,6 +49,7 @@ internal sealed partial class MinecraftServiceSession
                 _installation = new(_tasks, _sessionDownloads, new InstallationCatalogSource(this),
                     _installationHttp, loaderInstaller: new ForgeInstallService(_sessionDownloads, _installationHttp, regionalPolicy: region), hostStore: _store)
                 { SettingsPolicies = _settings, SettingsTransactions = _settings, HttpClientFactory = CreateInstallationHttp, CountryPolicy = region, CurseForgeApiKey = apiKey };
+                _installation.ResolveMissingModpackFilesAsync = AskAboutMissingFilesAsync;
                 Remediations.BindInstall(_installation);
                 _localJars = new(_tasks, _store, _installation); _folderImports = new(_tasks);
                 _installation.Installed += root => PublishInstallEvent(root);

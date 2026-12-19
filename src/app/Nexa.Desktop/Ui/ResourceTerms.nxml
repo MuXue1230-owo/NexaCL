@@ -1,6 +1,12 @@
 <nxml-page>
   <Page>
     <Node Recipe="Text" Kind="ResourceTerm" Key="list-end" Content="没有啦~" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="pack-missing.warning" Content="仍然安装可能导致游戏无法启动、功能异常或存档内容缺失。缺项清单会保存在实例的 Nexa/ModpackMissingFiles.txt。" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="pack-missing.manual" Content="可从官网获取原文件，保留文件名并放入游戏目录下的 CurseForge 文件夹，再点击「重试缺项」。" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="pack-missing.retry" Content="重试缺项" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="pack-missing.anyway" Content="仍然安装" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="pack-missing.cancel" Content="取消安装" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="pack-missing.website" Content="官网" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="alpha-style" Content="resource-base resource-version-type resource-version-alpha" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="beta-style" Content="resource-base resource-version-type resource-version-beta" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="checked-marker" Content="✓" />
@@ -69,5 +75,13 @@
     <Node Recipe="Text" Kind="ResourceTerm" Key="modpack.install" Content="安装整合包" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="modpack.select-root" Content="请先选择游戏目录，再安装整合包。" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="modpack.failed" Content="整合包安装失败。" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="mod.queued" Content="等待安装" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="mod.planning" Content="正在检查依赖…" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="mod.selecting" Content="选择可选依赖" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="mod.installing" Content="正在下载并安装…" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="mod.installed" Content="已安装" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="mod.failed" Content="安装失败 · 查看原因" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="mod.error" Content="模组安装失败" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="mod.close" Content="关闭" />
   </Page>
 </nxml-page>

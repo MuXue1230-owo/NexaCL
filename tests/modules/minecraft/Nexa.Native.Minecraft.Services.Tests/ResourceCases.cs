@@ -12,6 +12,13 @@ internal static class ResourceCases
     {
         public Task<DownloadTransferResult> DownloadAsync(NativeDownloadRequest request, Action<DownloadProgress>? progress = null, CancellationToken token = default)
         {
+            if (request.Sources is [{ Address: ImportCases.MissingUrl } source])
+            {
+                if (!source.ModpackHostsOnly || source.MaximumLength != 5 || source.MaximumRedirects != 5)
+                    throw new InvalidDataException("Native modpack download lost its host, length or redirect restrictions.");
+                return Task.FromResult(new DownloadTransferResult(false, request.DestinationPath, null, 0, TimeSpan.Zero,
+                    [new DownloadAttemptError(source.Address, "missing", new HttpRequestException("missing", null, System.Net.HttpStatusCode.NotFound))]));
+            }
             var sources = request.Sources.Select(source =>
             {
                 if (!source.ResourceHostsOnly) return source;

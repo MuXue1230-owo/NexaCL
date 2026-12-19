@@ -10,17 +10,26 @@ internal static partial class Program
     private static async ValueTask InternationalResourceTransportUsesOnlyOfficial()
     {
         List<string> requests = [];
+        var status = HttpStatusCode.ServiceUnavailable;
         using var http = new HttpClient(new ResourceHttp(request =>
         {
             requests.Add(request.RequestUri!.Host);
-            return new(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{}") };
+            return new(status) { Content = new StringContent("{}") };
         }));
         var source = new ResourceProviderHttp(http, "") { CountryPolicy = new("US") };
         bool failed = false;
         try { using var response = await source.ReadAsync(ResourceProvider.Modrinth, "search", true, default); }
         catch (IOException) { failed = true; }
         AssertTrue(failed);
+        AssertTrue(requests.SequenceEqual(["api.modrinth.com", "api.modrinth.com"]));
+        requests.Clear();
+        status = HttpStatusCode.NotFound;
+        failed = false;
+        try { using var response = await source.ReadAsync(ResourceProvider.Modrinth, "project/missing", true, default); }
+        catch (IOException) { failed = true; }
+        AssertTrue(failed);
         AssertEqual("api.modrinth.com", requests.Single());
+        status = HttpStatusCode.ServiceUnavailable;
         requests.Clear();
         failed = false;
         try { using var response = await source.ReadAsync(ResourceProvider.CurseForge, "mods/search", true, default); }

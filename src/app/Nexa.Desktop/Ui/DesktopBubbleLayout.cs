@@ -59,6 +59,19 @@ internal static class DesktopBubbleLayout
         shell.Tree.MarkDirty(entity, XsrUiDirtyKinds.Layout | XsrUiDirtyKinds.Paint);
     }
 
+    public static double OccupiedHeight(XsrUiShell shell)
+    {
+        if (shell.Tree.GetComponent<Registry>(shell.Stage.Root) is not { } registry) return 0;
+        double height = 0;
+        foreach (var entity in registry.Entries)
+        {
+            if (!shell.Tree.IsAlive(entity) || shell.Tree.GetComponent<XsrUiElement>(entity) is not { IsVisible: true } item
+                || shell.Tree.GetComponent<XsrUiOverlayMotion>(entity) is { IsClosing: true }) continue;
+            height += item.Height.GetValueOrDefault() + shell.Tree.GetComponent<Slot>(entity)!.BaseMargin.Top;
+        }
+        return height;
+    }
+
     public static void Arrange(XsrUiShell shell)
     {
         var registry = shell.Tree.GetComponent<Registry>(shell.Stage.Root);

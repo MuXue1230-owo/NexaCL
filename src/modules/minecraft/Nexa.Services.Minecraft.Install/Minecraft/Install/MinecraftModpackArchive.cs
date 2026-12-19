@@ -4,10 +4,31 @@ using System.Text.Json.Nodes;
 
 namespace Nexa.Services.Minecraft.Install;
 
-internal sealed record ModpackFile(string Path, string[] Urls, long Size, string Sha1, string? Sha512, bool Optional);
+internal sealed record ModpackFile(string Path, string[] Urls, long Size, string Sha1, string? Sha512, bool Optional)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CurseForgePackFile? CurseSource { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ProjectPage { get; init; }
+}
 internal sealed record CurseForgePackFile(long ProjectId, long FileId, bool Optional);
 internal sealed record ModpackPlan(MinecraftModpackPreview Preview, IReadOnlyList<ModpackFile> Files,
-    IReadOnlyList<CurseForgePackFile> CurseFiles, string[] OverrideRoots);
+    IReadOnlyList<CurseForgePackFile> CurseFiles, string[] OverrideRoots)
+{
+    internal IEnumerable<(ZipArchiveEntry Entry, string Relative)> Overrides(ZipArchive archive)
+    {
+        foreach (string prefix in OverrideRoots)
+            foreach (var entry in archive.Entries)
+            {
+                if (entry.Name.Length == 0 || !entry.FullName.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                string relative = entry.FullName[prefix.Length..];
+                // Some exports bundle the player's launcher data. ValidateArchive has already
+                // checked every entry, including the ones we never extract or track.
+                if (relative.StartsWith("PCL/", StringComparison.OrdinalIgnoreCase)) continue;
+                yield return (entry, relative);
+            }
+    }
+}
 
 public static partial class MinecraftModpackArchive
 {
@@ -42,7 +63,9 @@ public static partial class MinecraftModpackArchive
         var entry = archive.GetEntry(prefix + (mr ? "modrinth.index.json" : "manifest.json")) ?? throw new InvalidDataException("未找到 Modrinth 或 CurseForge 整合包清单。");
         if (entry.Length > 16 * 1024 * 1024) throw new InvalidDataException("整合包清单过大。");
         var manifest = await ReadObjectAsync(entry, token).ConfigureAwait(false);
-        string name = Text(manifest, "name"), version = Text(manifest, mr ? "versionId" : "version"), game;
+        string name = Text(manifest, "name"), game;
+        // CurseForge can export an empty display version. Archive identity uses the digest.
+        string version = mr ? Text(manifest, "versionId") : Text(manifest, "version", allowEmpty: true);
         InstallLoader? loader = null;
         string? build = null;
         List<ModpackFile> files = [];
@@ -156,5 +179,8 @@ public static partial class MinecraftModpackArchive
         "quilt-loader" or "quilt" => InstallLoader.Quilt,
         _ => throw new InvalidDataException("整合包声明了尚不支持的依赖：" + name),
     };
-    private static string Text(JsonObject value, string name) => value[name]?.GetValue<string>() is { Length: > 0 and <= 1024 } text ? text : throw new InvalidDataException("整合包清单字段无效：" + name);
+    private static string Text(JsonObject value, string name, bool allowEmpty = false) =>
+        value[name] is JsonValue field && field.TryGetValue<string>(out var text)
+        && text is { Length: <= 1024 } && (allowEmpty || text.Length > 0)
+            ? text : throw new InvalidDataException("整合包清单字段无效：" + name);
 }

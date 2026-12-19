@@ -160,7 +160,7 @@ internal sealed partial class ResourcesPageController : IDisposable
             else
             {
                 PauseContinuousList();
-                Cancel(); CancelTranslations(); _planStop.Cancel(); _planning = null; _installDraft = null; _contextStop.Cancel(); _contextRequest = null; _contextReading = null;
+                Cancel(); CancelTranslations(); ResetModPlans(); _contextStop.Cancel(); _contextRequest = null; _contextReading = null;
             }
             _visible = visible; _shell.Tree.MarkDirty(_shell.Content, XsrUiDirtyKinds.Layout);
         }
@@ -183,8 +183,10 @@ internal sealed partial class ResourcesPageController : IDisposable
         ProjectSidecarModules();
         UpdateSegmentWidths();
         if (_optionalVisible && _shell.Stage.Navigation.Current != DetailPage)
-        { _optionalVisible = false; _planStop.Cancel(); _planning = null; _installDraft = null; }
+        { _optionalVisible = false; ResetModPlans(); }
+        SyncModTarget();
         while (_presentation.TryDequeue(out var publish)) publish();
+        StartNextMod();
         if (_hideInstalled) ReadContext();
         if (_contextReading is { IsCompleted: true } contextRead)
         {
@@ -213,10 +215,18 @@ internal sealed partial class ResourcesPageController : IDisposable
                 else
                 {
                     if (_shell.Stage.Navigation.Current != DetailPage) _shell.Stage.Navigation.Push(DetailPage);
+                    SetModStatus(draft, new("mod.selecting", true));
                     ShowOptionalDependencies(plan);
                 }
             }
-            else _feedback?.Error(planned.IsCompletedSuccessfully ? planned.Result.Error?.Message ?? DesktopResourcesText.Raw("copy.41a78f1cca57") : DesktopResourcesText.Raw("copy.41a78f1cca57"));
+            else if (_installDraft is { } failed)
+            {
+                string message = planned.IsCompletedSuccessfully ? planned.Result.Error?.Message ?? L(DesktopResourcesText.Raw("copy.41a78f1cca57")) : L(DesktopResourcesText.Raw("copy.41a78f1cca57"));
+                if (_optionalVisible) CloseOptionalPage();
+                _installDraft = null;
+                SetModStatus(failed, new("mod.failed", false, message));
+                StartNextMod();
+            }
         }
         for (int i = _translations.Count - 1; i >= 0; i--)
         {
@@ -540,15 +550,23 @@ internal sealed partial class ResourcesPageController : IDisposable
     {
         var instance = CurrentInstance();
         if (instance is null) { _feedback?.Error(DesktopResourcesText.Raw("copy.4953eb4500a9")); return Task.CompletedTask; }
+        SyncModTarget();
         var command = new ResourceModInstallCommand(source, version, instance);
-        if (!_queries.TryResolve(ResourceCatalogContract.PlanMod, out _)) return RunInstallAsync(command);
-        _optionalSelection.Clear(); _installReturnDetail = _shell.Stage.Navigation.Current == DetailPage;
-        StartInstallPlan(command); return Task.CompletedTask;
+        if (_modStatus.TryGetValue(source, out var existing) && existing.Busy)
+        {
+            if (_shell.Stage.Navigation.Current == DetailPage) _feedback?.Info(DesktopResourcesText.Raw(existing.Term));
+            return Task.CompletedTask;
+        }
+        _modQueue.Enqueue(command);
+        SetModStatus(command, new("mod.queued", true));
+        StartNextMod();
+        return Task.CompletedTask;
     }
     private void StartInstallPlan(ResourceModInstallCommand command)
     {
         Cancel();
         _planStop.Cancel(); _planStop.Dispose(); _planStop = new(); _installDraft = command;
+        SetModStatus(command, new("mod.planning", true));
         if (_optionalInstall.IsAssigned && _shell.Tree.IsAlive(_optionalInstall))
             ReloadResource(_optionalActions, ("enabled", "false"));
         if (!_queries.TryResolve(ResourceCatalogContract.PlanMod, out var route)) return;
@@ -580,7 +598,12 @@ internal sealed partial class ResourcesPageController : IDisposable
             }, _detailActions);
         }
         _optionalActions = AppendResource(_detailBody, "ResourceOptionalActions.d.nxml", new() { ["enabled"] = "true" });
-        BindResource("ResourceOptionalCancel", () => { _planStop.Cancel(); _planning = null; _installDraft = null; CloseOptionalPage(); }, _detailActions);
+        BindResource("ResourceOptionalCancel", () =>
+        {
+            _planStop.Cancel(); _planning = null;
+            if (_installDraft is { } draft) SetModStatus(draft, null);
+            _installDraft = null; CloseOptionalPage(); StartNextMod();
+        }, _detailActions);
         _optionalInstall = BindResource("ResourceOptionalInstall", () =>
         {
             if (_planning is not null || _installDraft is null) return;
@@ -592,15 +615,16 @@ internal sealed partial class ResourcesPageController : IDisposable
     private async Task RunInstallAsync(ResourceModInstallCommand command)
     {
         if (_commands is null || !_commands.TryResolve(ResourceCatalogContract.InstallMod, out var route)) return;
+        _runningMod = command;
+        SetModStatus(command, new("mod.installing", true));
         try
         {
             var result = await _commands.Dispatch(route, command, cancellationToken: _downloadsStop.Token).Completion.ConfigureAwait(false);
-            if (_disposed) return;
-            if (!result.IsSuccess && result.Error?.Code != XsrRuntimeErrors.Cancelled().Code) _feedback?.Error(result.Error?.Message ?? DesktopResourcesText.Raw("copy.8a899b4fa4e8"));
-            _presentation.Enqueue(() => { _contextRequest = null; _context = null; ReadContext(); }); Wake(Task.CompletedTask);
+            CompleteMod(command, result.IsSuccess ? null : result.Error?.Message ?? DesktopResourcesText.Raw("copy.8a899b4fa4e8"),
+                result.Error?.Code == XsrRuntimeErrors.Cancelled().Code);
         }
-        catch (OperationCanceledException) { }
-        catch (Exception e) when (e is not OutOfMemoryException and not AccessViolationException) { if (!_disposed) _feedback?.Error(e.Message); }
+        catch (OperationCanceledException) { CompleteMod(command, null, true); }
+        catch (Exception e) when (e is not OutOfMemoryException and not AccessViolationException) { CompleteMod(command, e.Message, false); }
     }
     internal static string FormatDownloads(long value)
     {

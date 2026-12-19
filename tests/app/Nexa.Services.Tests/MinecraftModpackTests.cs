@@ -155,6 +155,8 @@ internal static partial class Program
         {
             string source = Path.Combine(temporary, "pack.mrpack");
             WriteLocalJar(source, ("modrinth.index.json", MrpackIndex().ToJsonString()), ("overrides/config/test.txt", "base"),
+                ("overrides/PCL/Setup.ini", "other player"), ("client-overrides/pCl/Cache/account.json", "private"),
+                ("overrides/config/PCL/test.txt", "ordinary config"), ("overrides/PCL-tools/preset.txt", "preset"),
                 ("client-overrides/config/test.txt", "client"), ("server-overrides/server.txt", "server"));
             var preview = await MinecraftModpackArchive.InspectAsync(source);
             AssertEqual(1, preview.RequiredFiles); AssertEqual(1, preview.OptionalFiles);
@@ -182,6 +184,10 @@ internal static partial class Program
                 AssertEqual(optional, File.Exists(Path.Combine(instance, "mods", "optional.jar")));
                 AssertFalse(File.Exists(Path.Combine(instance, "mods", "server.jar")));
                 AssertFalse(File.Exists(Path.Combine(instance, "server.txt")));
+                AssertFalse(File.Exists(Path.Combine(instance, "PCL", "Setup.ini")));
+                AssertFalse(File.Exists(Path.Combine(instance, "pCl", "Cache", "account.json")));
+                AssertEqual("ordinary config", await File.ReadAllTextAsync(Path.Combine(instance, "config", "PCL", "test.txt")));
+                AssertEqual("preset", await File.ReadAllTextAsync(Path.Combine(instance, "PCL-tools", "preset.txt")));
                 AssertEqual("client", await File.ReadAllTextAsync(Path.Combine(instance, "config", "test.txt")));
                 AssertTrue((await new MinecraftInstanceMetadataStore().LoadAsync(instance)).InstanceIsolation);
                 AssertEqual(0, Directory.GetDirectories(root, ".nexa-pack-*").Count(path => Path.GetFileName(path) != ".nexa-pack-jobs"));
@@ -214,6 +220,15 @@ internal static partial class Program
             string future = Path.Combine(temporary, "future.zip"); WriteLocalJar(future, ("modrinth.index.json", unknown.ToJsonString()));
             try { await MinecraftModpackArchive.InspectAsync(future); throw new InvalidOperationException("Unknown dependency accepted."); }
             catch (InvalidDataException) { }
+            string unsafePcl = Path.Combine(temporary, "unsafe-pcl.zip");
+            WriteLocalJar(unsafePcl, ("modrinth.index.json", MrpackIndex().ToJsonString()), ("overrides/PCL/../config/escape.txt", "bad"));
+            try { await MinecraftModpackArchive.InspectAsync(unsafePcl); throw new InvalidOperationException("Unchecked PCL traversal."); }
+            catch (InvalidDataException) { }
+            var emptyMr = MrpackIndex(); emptyMr["versionId"] = "";
+            string unversioned = Path.Combine(temporary, "empty-mr.mrpack");
+            WriteLocalJar(unversioned, ("modrinth.index.json", emptyMr.ToJsonString()));
+            try { await MinecraftModpackArchive.InspectAsync(unversioned); throw new InvalidOperationException("Empty Modrinth version accepted."); }
+            catch (InvalidDataException) { }
         }
         finally { Directory.Delete(temporary, true); }
     }
@@ -232,14 +247,24 @@ internal static partial class Program
                 ["manifestVersion"] = 1,
                 ["manifestType"] = "minecraftModpack",
                 ["name"] = "CF Pack",
-                ["version"] = "1",
+                ["version"] = "",
                 ["minecraft"] = new JsonObject { ["version"] = "1.20.1", ["modLoaders"] = new JsonArray(new JsonObject { ["id"] = "fabric-0.16.9", ["primary"] = true }) },
                 ["files"] = new JsonArray(new JsonObject { ["projectID"] = 123, ["fileID"] = 456, ["required"] = true }),
                 ["overrides"] = "overrides",
             };
-            string source = Path.Combine(temporary, "pack.zip"); WriteLocalJar(source, ("manifest.json", manifest.ToJsonString()), ("overrides/options.txt", "options"));
+            string source = Path.Combine(temporary, "pack.zip");
+            WriteLocalJar(source, ("manifest.json", manifest.ToJsonString()), ("overrides/options.txt", "options"), ("overrides/PCL/Setup.ini", "foreign"));
             var preview = await MinecraftModpackArchive.InspectAsync(source);
-            foreach (string mode in new[] { "allowed", "download-url", "blocked", "hash", "wrong-hash", "wrong-size" })
+            AssertEqual("", preview.Version);
+            foreach (var invalid in new JsonNode?[] { null, 42, new string('x', 1025) })
+            {
+                manifest["version"] = invalid;
+                string invalidPack = Path.Combine(temporary, Guid.NewGuid() + ".zip");
+                WriteLocalJar(invalidPack, ("manifest.json", manifest.ToJsonString()));
+                try { await MinecraftModpackArchive.InspectAsync(invalidPack); throw new InvalidOperationException("Invalid pack version accepted."); }
+                catch (InvalidDataException) { }
+            }
+            foreach (string mode in new[] { "allowed", "download-url", "blocked", "hash", "wrong-hash", "wrong-size", "unavailable" })
             {
                 bool allowed = mode is "allowed" or "download-url" or "hash";
                 using var http = new HttpClient(new PackCurseHandler(mode, packagedKey));
@@ -248,10 +273,18 @@ internal static partial class Program
                 string root = Path.Combine(temporary, mode); Directory.CreateDirectory(root);
                 var result = await fixture.Install.InstallModpackAsync(new(preview, root));
                 AssertEqual(allowed, result.IsSuccess);
+                if (mode == "unavailable")
+                {
+                    string message = result.Error!.Message;
+                    AssertTrue(message.Contains("textures.zip", StringComparison.Ordinal)
+                        && message.Contains("123", StringComparison.Ordinal) && message.Contains("456", StringComparison.Ordinal));
+                }
                 string instance = Path.Combine(root, "versions", preview.InstanceId);
                 if (allowed)
                 {
                     AssertTrue(File.Exists(Path.Combine(instance, "resourcepacks", "textures.zip")));
+                    AssertFalse(File.Exists(Path.Combine(instance, "PCL", "Setup.ini")));
+                    AssertEqual("options", await File.ReadAllTextAsync(Path.Combine(instance, "options.txt")));
                     AssertFalse(File.Exists(Path.Combine(instance, "mods", "textures.zip")));
                 }
                 else AssertFalse(Directory.Exists(instance));
@@ -304,7 +337,8 @@ internal static partial class Program
                     ["modId"] = 123,
                     ["fileName"] = "textures.zip",
                     ["fileLength"] = 7,
-                    ["downloadUrl"] = mode == "allowed" ? "https://edge.forgecdn.net/files/1/1/textures.zip" : null,
+                    ["isAvailable"] = mode != "unavailable",
+                    ["downloadUrl"] = mode is "allowed" or "unavailable" ? "https://edge.forgecdn.net/files/1/1/textures.zip" : null,
                     ["hashes"] = new JsonArray(new JsonObject { ["algo"] = 1, ["value"] = Sha1Hex("MODJAR!") })
                 }
                 : new JsonObject { ["id"] = 123, ["classId"] = 12 };

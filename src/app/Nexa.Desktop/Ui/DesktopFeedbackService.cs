@@ -15,7 +15,10 @@ internal enum DesktopNotificationLevel
 internal sealed record DesktopNotification(Guid Id, DesktopNotificationLevel Level, string Message, bool LocalizeMessage = true)
 {
     public bool IsSuccess { get; init; }
+    public bool AlignRight { get; init; }
 }
+
+internal sealed record DesktopDialogLink(string Label, Action Open);
 
 /// <summary>One immutable modal decision request. The callback never runs under the service lock.</summary>
 internal sealed record DesktopDialog(
@@ -32,6 +35,7 @@ internal sealed record DesktopDialog(
     bool LocalizeTitle = true)
 {
     public bool IsLoading { get; init; }
+    public IReadOnlyList<DesktopDialogLink> Links { get; init; } = [];
 }
 
 /// <summary>Thread-safe point-in-time feedback state consumed at the render boundary.</summary>
@@ -62,8 +66,12 @@ internal sealed class DesktopFeedbackService : IDisposable
     private DesktopDialog? _dialog;
     private bool _disposed;
 
+    private readonly CancellationTokenSource _shutdown = new();
+    internal CancellationToken Stopping { get; }
+
     public DesktopFeedbackService(TimeProvider? timeProvider = null)
     {
+        Stopping = _shutdown.Token;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -83,7 +91,7 @@ internal sealed class DesktopFeedbackService : IDisposable
 
     public Guid Notify(DesktopNotificationLevel level, string message) => Notify(level, message, true);
 
-    public Guid Notify(DesktopNotificationLevel level, string message, bool localizeMessage, bool success = false)
+    public Guid Notify(DesktopNotificationLevel level, string message, bool localizeMessage, bool success = false, bool alignRight = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
         if (!Enum.IsDefined(level))
@@ -92,7 +100,7 @@ internal sealed class DesktopFeedbackService : IDisposable
         }
 
         Guid id = Guid.NewGuid();
-        NotificationEntry entry = new(new DesktopNotification(id, level, message, localizeMessage) { IsSuccess = success });
+        NotificationEntry entry = new(new DesktopNotification(id, level, message, localizeMessage) { IsSuccess = success, AlignRight = alignRight });
         List<ITimer> evicted = [];
         lock (_gate)
         {
@@ -102,7 +110,8 @@ internal sealed class DesktopFeedbackService : IDisposable
             // entry is evicted — display scroll limits visibility, never memory.
             NotificationEntry? duplicate = _notifications.FirstOrDefault(candidate =>
                 candidate.Notification.Level == level && candidate.Notification.Message == message
-                && candidate.Notification.LocalizeMessage == localizeMessage && candidate.Notification.IsSuccess == success);
+                && candidate.Notification.LocalizeMessage == localizeMessage && candidate.Notification.IsSuccess == success
+                && candidate.Notification.AlignRight == alignRight);
             if (duplicate is not null)
             {
                 duplicate.Timer?.Dispose();
@@ -213,7 +222,8 @@ internal sealed class DesktopFeedbackService : IDisposable
 
     /// <summary>Admits a decision only when no modal is active; existing Host decisions are never displaced.</summary>
     public bool TryShowDecisionDialog(string key, string title, string message, string acceptLabel,
-        string cancelLabel, Action<bool> resolve, out Guid dialogId, bool localizeMessage = true, bool localizeTitle = true)
+        string cancelLabel, Action<bool> resolve, out Guid dialogId, bool localizeMessage = true, bool localizeTitle = true,
+        string? alternateLabel = null, Action? alternate = null, IReadOnlyList<DesktopDialogLink>? links = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
@@ -227,7 +237,7 @@ internal sealed class DesktopFeedbackService : IDisposable
             if (_disposed || _dialog is not null) return false;
             dialogId = Guid.NewGuid();
             _dialog = new DesktopDialog(dialogId, key, title, message, acceptLabel, cancelLabel, resolve,
-                LocalizeMessage: localizeMessage, LocalizeTitle: localizeTitle);
+                alternateLabel, alternate, localizeMessage, localizeTitle) { Links = links ?? [] };
         }
         RaiseChanged();
         return true;
@@ -348,6 +358,18 @@ internal sealed class DesktopFeedbackService : IDisposable
         return true;
     }
 
+    public bool InvokeDialogLink(Guid id, int index)
+    {
+        Action open;
+        lock (_gate)
+        {
+            if (_disposed || _dialog?.Id != id || (uint)index >= (uint)_dialog.Links.Count) return false;
+            open = _dialog.Links[index].Open;
+        }
+        open();
+        return true;
+    }
+
     public bool InvokeDialogAlternate(Guid id)
     {
         Action? action;
@@ -407,6 +429,8 @@ internal sealed class DesktopFeedbackService : IDisposable
             _dialog = null;
         }
 
+        _shutdown.Cancel();
+        _shutdown.Dispose();
         foreach (NotificationEntry entry in entries)
         {
             entry.Timer?.Dispose();

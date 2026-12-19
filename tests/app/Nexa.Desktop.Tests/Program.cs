@@ -466,6 +466,8 @@ internal static partial class Program
         ("settings transfer uses instance scope and discards changed identity", SettingsTransferUsesInstanceScopeAndDiscardsChangedIdentity),
         ("installed content online info preserves local details and rejects stale results", InstalledContentOnlineInfoKeepsLocalDetailsAndDiscardsStaleResults),
         ("resource optional dependencies wait for user choice", ResourceOptionalDependenciesWaitForUserChoice),
+        ("resource modpack missing files require an explicit choice", ResourceModpackMissingFilesRequireExplicitChoice),
+        ("resource mod queue shows progress and instance-scoped errors", ResourceModQueueShowsProgressAndScopedErrors),
         ("resources page downloads by identity and projects Chinese text", ResourcesPageDownloadsByIdentityAndProjectsChineseText),
         ("resource primitive function patch changes presentation only", ResourcePrimitiveFunctionPatchChangesPresentationOnly),
         ("resource interactive module presents live state and cancels retired source", ResourceInteractiveModulePresentsLiveStateAndCancelsRetiredSource),

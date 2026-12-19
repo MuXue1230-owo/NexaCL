@@ -52,7 +52,9 @@ internal static partial class Program
                 AssertFalse(notification.LocalizeMessage);
                 AssertEqual("Sidecar · " + session.PluginName + "\n" + title + "\n" + body, notification.Message);
                 fixture.Shell.Renderer.ReducedMotion = true;
-                AssertEqual(notification.Message, FindByKey(fixture.Shell, fixture.Shell.Render(new(800, 600)), "NotificationMessage").Text);
+                var bubble = FindByKey(fixture.Shell, fixture.Shell.Render(new(800, 600)), "NotificationMessage");
+                AssertEqual(notification.Message, bubble.Text);
+                AssertTrue(notification.AlignRight && bubble.Rect.X > 400 && bubble.Rect.Y > 300);
                 feedback.DismissNotification(notification.Id);
                 foreach (var level in Enum.GetValues<Notice.HostNotificationLevel>())
                     AssertTrue((await Send(level.ToString(), level: level)).IsSuccess);

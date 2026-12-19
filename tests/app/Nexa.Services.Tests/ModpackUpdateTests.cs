@@ -53,6 +53,7 @@ internal static partial class Program
             ("config/default.txt", Encoding.UTF8.GetBytes(next ? "new-default" : "old-default")),
             ("config/local.txt", Encoding.UTF8.GetBytes(next ? "new-local" : "old-local")),
             ("config/Nexa/managed.txt", Encoding.UTF8.GetBytes(next ? "new-nested" : "old-nested")),
+            ("PCL/Setup.ini", Encoding.UTF8.GetBytes(next ? "foreign-new" : "foreign-old")),
         })
         { using var output = zip.CreateEntry("overrides/" + name).Open(); output.Write(bytes); }
         if (!next) { using var output = zip.CreateEntry("overrides/mods/obsolete.jar").Open(); output.Write(ResourceJar("obsolete")); }
@@ -82,6 +83,10 @@ internal static partial class Program
                 var installed = await fixture.Install.InstallModpackAsync(new(original, root)); AssertTrue(installed.IsSuccess);
                 string instance = installed.Value!.InstanceDirectory;
                 Directory.CreateDirectory(Path.Combine(instance, "saves", "world"));
+                string localSetting = Path.Combine(instance, "PCL", "Setup.ini");
+                AssertFalse(File.Exists(localSetting));
+                Directory.CreateDirectory(Path.GetDirectoryName(localSetting)!);
+                await File.WriteAllTextAsync(localSetting, "local-only");
                 await File.WriteAllTextAsync(Path.Combine(instance, "saves", "world", "level.dat"), "user-world");
                 await File.WriteAllTextAsync(Path.Combine(instance, "options.txt"), "user-options");
                 await File.WriteAllTextAsync(Path.Combine(instance, "config", "local.txt"), "user-local");
@@ -94,6 +99,8 @@ internal static partial class Program
                     ReplaceModifiedMods: scenario == "replace-modified");
                 var preview = await fixture.Install.PreviewModpackUpdateAsync(query);
                 AssertTrue(preview.Preserved.Contains("config/local.txt"));
+                AssertFalse(preview.Added.Concat(preview.Updated).Concat(preview.Removed).Concat(preview.Conflicts)
+                    .Any(path => path.StartsWith("PCL/", StringComparison.OrdinalIgnoreCase)));
                 if (scenario == "modified") AssertTrue(preview.Conflicts.Contains("mods/main-1.jar"));
                 if (scenario == "stale") await File.WriteAllTextAsync(Path.Combine(instance, "config", "default.txt"), "changed-after-preview");
                 if (scenario == "archive-change") await File.AppendAllTextAsync(newPack, "changed-after-preview");
@@ -111,6 +118,7 @@ internal static partial class Program
                 AssertEqual("user-world", await File.ReadAllTextAsync(Path.Combine(instance, "saves", "world", "level.dat")));
                 AssertEqual("user-options", await File.ReadAllTextAsync(Path.Combine(instance, "options.txt")));
                 AssertEqual("user-local", await File.ReadAllTextAsync(Path.Combine(instance, "config", "local.txt")));
+                AssertEqual("local-only", await File.ReadAllTextAsync(localSetting));
                 AssertEqual(success ? "new-nested" : "old-nested", await File.ReadAllTextAsync(Path.Combine(instance, "config", "Nexa", "managed.txt")));
                 AssertTrue(File.Exists(Path.Combine(instance, "mods", "extra.jar")));
                 AssertEqual(success, File.Exists(Path.Combine(instance, "mods", "main-2.jar")));

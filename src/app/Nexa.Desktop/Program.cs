@@ -416,6 +416,8 @@ internal static partial class Program
             admittedSidecars is not null && admittedSidecars.TryGetSession(caller.PackageName, out var active)
                 && active!.SessionId == caller.SessionId;
         var sidecarBusiness = new Nexa.Services.Composition.Sidecars.SidecarBusinessApi(AuthorizeHost);
+        var packInbox = new Nexa.Services.Composition.Sidecars.SidecarModpackInbox(
+            caller => AuthorizeHost(caller, "minecraft.modpack.inbox.install"), host.StateStore);
         var sidecarEffects = new Nexa.Services.Composition.Sidecars.SidecarEffectsApi(AuthorizeHost);
         var sidecarPresentation = new Nexa.Services.Composition.Sidecars.SidecarPresentationApi(caller =>
             admittedSidecars is not null && admittedSidecars.TryGetSession(caller.PackageName, out var active)
@@ -475,7 +477,7 @@ internal static partial class Program
                 && active!.SessionId == caller.SessionId ? active : null, dispatchObservation,
             error => host.Logging.Warn("Themes", error.Message));
         sidecarBusiness.BindState(host.StateStore);
-        await using var sidecars = SidecarStartup.Create(host.Logging, functionPatches.Admission, sidecarSignals.Admission, sidecarUi.Admission, sidecarUi.ModuleAdmission, sidecarNxml.Runtime, sidecarOverrides, new Nexa.Xsr.Runtime.SidecarHostRequestRouter(sidecarBusiness.Routes.Concat(sidecarEffects.Routes).Concat(sidecarPresentation.Routes).Concat(sidecarViewState.Routes).Concat(sidecarViewReconcile.Routes).Concat(sidecarPages.Routes).Concat(sidecarShortcuts.Routes).Concat(sidecarRasters.Routes).Concat(sidecarHttp.Routes).Concat(sidecarPeers.Routes).Concat(sidecarDialogs.Routes).Concat(sidecarDecisions.Routes).Concat(sidecarShell.Routes).Concat(sidecarThemeOptions.Routes).Concat(sidecarThemeActivation.Routes).Concat(sidecarNotifications.Routes).Concat(sidecarFilePicker.Routes).Concat(sidecarClipboard.Routes).Concat(sidecarContext.Routes)));
+        await using var sidecars = SidecarStartup.Create(host.Logging, functionPatches.Admission, sidecarSignals.Admission, sidecarUi.Admission, sidecarUi.ModuleAdmission, sidecarNxml.Runtime, sidecarOverrides, new Nexa.Xsr.Runtime.SidecarHostRequestRouter(sidecarBusiness.Routes.Concat(sidecarEffects.Routes).Concat(sidecarPresentation.Routes).Concat(sidecarViewState.Routes).Concat(sidecarViewReconcile.Routes).Concat(sidecarPages.Routes).Concat(sidecarShortcuts.Routes).Concat(sidecarRasters.Routes).Concat(sidecarHttp.Routes).Concat(sidecarPeers.Routes).Concat(sidecarDialogs.Routes).Concat(sidecarDecisions.Routes).Concat(sidecarShell.Routes).Concat(sidecarThemeOptions.Routes).Concat(sidecarThemeActivation.Routes).Concat(sidecarNotifications.Routes).Concat(sidecarFilePicker.Routes).Concat(sidecarClipboard.Routes).Concat(sidecarContext.Routes).Append(packInbox.Route)));
         admittedSidecars = sidecars;
         await using var sidecarNetwork = new DesktopSidecarNetwork(sidecars, host.StateStore);
         SidecarHostApi sidecarApi = new(sidecars, dispatchObservation);
@@ -744,6 +746,8 @@ internal static partial class Program
         await installRun.Initialization.ConfigureAwait(false);
 #endif
         migrationInstaller = installRun.Service;
+        installRun.Service.ResolveMissingModpackFilesAsync = (missing, token) =>
+            ModpackMissingSelection.ChooseAsync(feedback, missing, platformActions.OpenHttpsUri, shell.Renderer.LocalizeText, token);
         var folderImports = MinecraftFolderImportRuntimeComposer.Compose(host, library.Service, installRun.Service, dispatchObservation);
         using MinecraftDropController dropController = new(platformActions, folderImports, library.Commands, host.StateStore, feedback);
         // A committed install grows the version library immediately: rescan the active root.
@@ -851,6 +855,7 @@ internal static partial class Program
         sidecarBusiness.Bind("library", library.Commands, null);
         sidecarBusiness.Bind("catalog", resourcesRuntime.Commands, resourcesRuntime.Queries);
         sidecarBusiness.Bind("folders", folderImports.Commands, folderImports.Queries);
+        packInbox.Bind(folderImports);
         sidecarBusiness.Bind("install.catalog", installCatalog.Commands, installCatalog.Queries);
         sidecarBusiness.Bind("install.edit", installCatalog.Commands, installCatalog.Queries);
         sidecarBusiness.Bind("install.run", installRun.Commands, installRun.Queries);

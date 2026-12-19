@@ -44,6 +44,39 @@ internal static partial class Program
         AssertTrue(canceled); AssertEqual(1, canceledCalls);
     }
 
+    private static async ValueTask ResourceMetadataRetriesGatewayOnce()
+    {
+        foreach (var status in new[] { HttpStatusCode.BadGateway, HttpStatusCode.ServiceUnavailable, HttpStatusCode.GatewayTimeout,
+            (HttpStatusCode)522, (HttpStatusCode)524, HttpStatusCode.Forbidden })
+        {
+            int calls = 0;
+            using var http = new HttpClient(new ResourceHttp(request =>
+            {
+                AssertEqual("mod.mcimirror.top", request.RequestUri!.Host);
+                AssertFalse(request.Headers.Contains("x-api-key"));
+                return ++calls == 1 ? new(status) : new(HttpStatusCode.OK) { Content = new StringContent("{}") };
+            }));
+            var transport = new ResourceProviderHttp(http, "") { CountryPolicy = new("CN") };
+            try
+            {
+                using var data = await transport.ReadAsync(ResourceProvider.CurseForge, "mods/1", true, default);
+                AssertTrue(status != HttpStatusCode.Forbidden);
+            }
+            catch (IOException) when (status == HttpStatusCode.Forbidden) { }
+            AssertEqual(status == HttpStatusCode.Forbidden ? 1 : 2, calls);
+        }
+        List<string> hosts = [];
+        using var fallback = new HttpClient(new ResourceHttp(request =>
+        {
+            hosts.Add(request.RequestUri!.Host);
+            AssertEqual(request.RequestUri.Host == "api.curseforge.com", request.Headers.Contains("x-api-key"));
+            return hosts.Count == 1 ? new(HttpStatusCode.BadGateway) : new(HttpStatusCode.OK) { Content = new StringContent("{}") };
+        }));
+        var lookup = new ResourceProviderHttp(fallback, "fixture") { CountryPolicy = new("CN") };
+        using var result = await lookup.ReadAsync(ResourceProvider.CurseForge, "mods/1", true, default);
+        AssertEqual("mod.mcimirror.top,api.curseforge.com", string.Join(',', hosts));
+    }
+
     private static async ValueTask ResourceTranslationsUseCurrentContractAndNeverReadOutsideMainland()
     {
         int calls = 0;

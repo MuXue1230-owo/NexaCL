@@ -33,11 +33,10 @@ public sealed partial class MinecraftInstallService
         var newPaths = (await ResolvePackFilesAsync(pack, query.IncludeOptional, token, query.ExcludedOptionalFiles).ConfigureAwait(false)).Select(file => file.Path)
             .ToHashSet(Nexa.Core.PathIdentity.Comparer);
         using (var archive = ZipFile.OpenRead(pack.Preview.Path))
-            foreach (string prefix in pack.OverrideRoots)
-                foreach (var entry in archive.Entries.Where(entry => entry.Name.Length > 0 && entry.FullName.StartsWith(prefix, StringComparison.Ordinal)))
-                    if (!pack.Preview.OptionalEntries.Any(f => f.Id == "path:" + entry.FullName[prefix.Length..])
-                        || (query.IncludeOptional && !query.ExcludedOptionalFiles.Contains("path:" + entry.FullName[prefix.Length..], StringComparer.Ordinal)))
-                        newPaths.Add(entry.FullName[prefix.Length..]);
+            foreach (var (_, relative) in pack.Overrides(archive))
+                if (!pack.Preview.OptionalEntries.Any(f => f.Id == "path:" + relative)
+                    || (query.IncludeOptional && !query.ExcludedOptionalFiles.Contains("path:" + relative, StringComparer.Ordinal)))
+                    newPaths.Add(relative);
         foreach (string path in newPaths)
         {
             ValidatePackDestination(path, pack.Preview.InstanceId);
@@ -228,8 +227,8 @@ public sealed partial class MinecraftInstallService
     {
         var excluded = MinecraftModpackArchive.ValidateSelection(plan, excludedFiles ?? []);
         var result = plan.Files.Where(file => !file.Optional || (optional && !excluded.Contains("path:" + file.Path))).ToList();
-        foreach (var file in plan.CurseFiles.Where(file => !file.Optional || (optional && !excluded.Contains("cf:" + file.ProjectId))))
-            result.Add(await ResolveCurseForgePackFileAsync(file, token).ConfigureAwait(false));
+        var references = plan.CurseFiles.Where(file => !file.Optional || (optional && !excluded.Contains("cf:" + file.ProjectId)));
+        result.AddRange(await ResolveCurseForgePackFilesAsync(references, token).ConfigureAwait(false));
         return result;
     }
 
@@ -248,16 +247,15 @@ public sealed partial class MinecraftInstallService
             files[file.Path] = new(file.Path, file.Size, hash);
         }
         using var archive = ZipFile.OpenRead(plan.Preview.Path);
-        foreach (string prefix in plan.OverrideRoots)
-            foreach (var entry in archive.Entries.Where(entry => entry.Name.Length > 0 && entry.FullName.StartsWith(prefix, StringComparison.Ordinal)))
-            {
-                string path = entry.FullName[prefix.Length..]; ValidatePackDestination(path, plan.Preview.InstanceId);
-                if (ModpackManagedManifestStore.IsUserOwned(path)) continue;
-                await using var input = entry.Open();
-                string hash = await RecoveryBlobStore.CopyAndHashAsync(input, Stream.Null, entry.Length,
-                    new(RecoveryBlobStore.MaxFileBytes), token).ConfigureAwait(false);
-                files[path] = new(path, entry.Length, hash);
-            }
+        foreach (var (entry, path) in plan.Overrides(archive))
+        {
+            ValidatePackDestination(path, plan.Preview.InstanceId);
+            if (ModpackManagedManifestStore.IsUserOwned(path)) continue;
+            await using var input = entry.Open();
+            string hash = await RecoveryBlobStore.CopyAndHashAsync(input, Stream.Null, entry.Length,
+                new(RecoveryBlobStore.MaxFileBytes), token).ConfigureAwait(false);
+            files[path] = new(path, entry.Length, hash);
+        }
         return new(1, plan.Preview.Name, plan.Preview.Version, plan.Preview.Sha256, files.Values.ToArray());
     }
 

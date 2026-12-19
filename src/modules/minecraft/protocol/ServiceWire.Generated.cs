@@ -425,6 +425,13 @@ internal sealed partial class ServiceWireWriter
         Count(value.Count);
         foreach (var item in value) MinecraftLibraryToken(item);
     }
+    internal void IReadOnlyList_MinecraftModpackFileIssue(global::System.Collections.Generic.IReadOnlyList<global::Nexa.Services.Minecraft.Install.MinecraftModpackFileIssue>? value)
+    {
+        if (value is null) { Int32(-1); return; }
+        using var scope = EnterValue();
+        Count(value.Count);
+        foreach (var item in value) MinecraftModpackFileIssue(item);
+    }
     internal void IReadOnlyList_MinecraftModpackOptionalFile(global::System.Collections.Generic.IReadOnlyList<global::Nexa.Services.Minecraft.Install.MinecraftModpackOptionalFile>? value)
     {
         if (value is null) { Int32(-1); return; }
@@ -2470,6 +2477,16 @@ internal sealed partial class ServiceWireWriter
         Boolean(value.IncludeOptional);
         IReadOnlyList_String(value.ExcludedOptionalFiles);
     }
+    internal void MinecraftModpackFileIssue(global::Nexa.Services.Minecraft.Install.MinecraftModpackFileIssue? value)
+    {
+        Boolean(value is not null); if (value is null) return;
+        using var scope = EnterValue();
+        String(value.FileName);
+        String(value.Reason);
+        Int64(value.ProjectId);
+        Int64(value.FileId);
+        String(value.ProjectPage);
+    }
     internal void MinecraftModpackIdentity(global::Nexa.Services.Minecraft.Install.MinecraftModpackIdentity? value)
     {
         Boolean(value is not null); if (value is null) return;
@@ -2485,6 +2502,14 @@ internal sealed partial class ServiceWireWriter
         using var scope = EnterValue();
         String(value.InstanceDirectory);
         String(value.OriginalArchivePath);
+    }
+    internal void MinecraftModpackIssues(global::Nexa.Services.Minecraft.Install.MinecraftModpackIssues? value)
+    {
+        Boolean(value is not null); if (value is null) return;
+        using var scope = EnterValue();
+        String(value.PackName);
+        Int32(value.Total);
+        IReadOnlyList_MinecraftModpackFileIssue(value.Files);
     }
     internal void MinecraftModpackOptionalFile(global::Nexa.Services.Minecraft.Install.MinecraftModpackOptionalFile? value)
     {
@@ -3838,6 +3863,14 @@ internal sealed partial class ServiceWireReader
         using var scope = EnterValue();
         var value = new global::Nexa.Services.Minecraft.Libraries.MinecraftLibraryToken[count];
         for (int index = 0; index < count; index++) value[index] = MinecraftLibraryToken() ?? throw new global::System.IO.InvalidDataException("Missing service item.");
+        return value;
+    }
+    internal global::System.Collections.Generic.IReadOnlyList<global::Nexa.Services.Minecraft.Install.MinecraftModpackFileIssue>? IReadOnlyList_MinecraftModpackFileIssue()
+    {
+        int count = Count(); if (count == -1) return null;
+        using var scope = EnterValue();
+        var value = new global::Nexa.Services.Minecraft.Install.MinecraftModpackFileIssue[count];
+        for (int index = 0; index < count; index++) value[index] = MinecraftModpackFileIssue() ?? throw new global::System.IO.InvalidDataException("Missing service item.");
         return value;
     }
     internal global::System.Collections.Generic.IReadOnlyList<global::Nexa.Services.Minecraft.Install.MinecraftModpackOptionalFile>? IReadOnlyList_MinecraftModpackOptionalFile()
@@ -6085,6 +6118,17 @@ internal sealed partial class ServiceWireReader
         var p3 = IReadOnlyList_String() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
         return new global::Nexa.Services.Minecraft.Install.MinecraftModpackCommand(p0!, p1!, p2) { ExcludedOptionalFiles = p3! };
     }
+    internal global::Nexa.Services.Minecraft.Install.MinecraftModpackFileIssue? MinecraftModpackFileIssue()
+    {
+        if (!Boolean()) return null;
+        using var scope = EnterValue();
+        var p0 = String() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
+        var p1 = String() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
+        var p2 = Int64();
+        var p3 = Int64();
+        var p4 = String();
+        return new global::Nexa.Services.Minecraft.Install.MinecraftModpackFileIssue(p0!, p1!, p2, p3, p4!);
+    }
     internal global::Nexa.Services.Minecraft.Install.MinecraftModpackIdentity? MinecraftModpackIdentity()
     {
         if (!Boolean()) return null;
@@ -6102,6 +6146,15 @@ internal sealed partial class ServiceWireReader
         var p0 = String() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
         var p1 = String();
         return new global::Nexa.Services.Minecraft.Install.MinecraftModpackIdentityQuery(p0!, p1!);
+    }
+    internal global::Nexa.Services.Minecraft.Install.MinecraftModpackIssues? MinecraftModpackIssues()
+    {
+        if (!Boolean()) return null;
+        using var scope = EnterValue();
+        var p0 = String() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
+        var p1 = Int32();
+        var p2 = IReadOnlyList_MinecraftModpackFileIssue() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
+        return new global::Nexa.Services.Minecraft.Install.MinecraftModpackIssues(p0!, p1, p2!);
     }
     internal global::Nexa.Services.Minecraft.Install.MinecraftModpackOptionalFile? MinecraftModpackOptionalFile()
     {
@@ -7048,5 +7101,5 @@ internal sealed partial class ServiceWireReader
 
 internal static class ServiceWireSchema
 {
-    internal const string Fingerprint = "8F905E113EFEE3AFE1DE404BDEDBE02D15BDE64977655087CCC0FF6525649847";
+    internal const string Fingerprint = "443FA9BE46C5C7272DB6D3AF57727ED5145AF4BCFC58F9835ECC4FFE002422AC";
 }

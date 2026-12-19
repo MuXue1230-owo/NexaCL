@@ -41,16 +41,29 @@ public sealed class ResourceProviderHttp(HttpClient http, string? curseForgeKey 
             Array.AsReadOnly(candidates.Select(candidate => new Uri(candidate).IdnHost).ToArray()), null);
         Volatile.Write(ref _lastResolution, resolution);
         Exception? last = null;
-        foreach (string root in candidates)
+        // Try the other eligible provider first. A transient gateway failure gets one
+        // final metadata lookup, including when a regional mirror is the only provider.
+        string? retry = null;
+        for (int index = 0; index < candidates.Length || index == candidates.Length && retry is not null; index++)
         {
+            if (index == candidates.Length) await Task.Delay(TimeSpan.FromMilliseconds(450), token).ConfigureAwait(false);
+            string root = index < candidates.Length ? candidates[index] : retry!;
             try
             {
                 JsonDocument document = await GetAsync(root + path, token, root == official && provider == ResourceProvider.CurseForge ? _key : null, json).ConfigureAwait(false);
                 Volatile.Write(ref _lastResolution, resolution with { ObservedAt = DateTimeOffset.UtcNow, SelectedHost = new Uri(root).IdnHost });
                 return document;
             }
-            catch (Exception error) when (error is HttpRequestException or IOException or InvalidDataException or JsonException || error is OperationCanceledException && !token.IsCancellationRequested) { last = error; }
+            catch (Exception error) when (error is HttpRequestException or IOException or InvalidDataException or JsonException
+                || error is OperationCanceledException && !token.IsCancellationRequested)
+            {
+                last = error;
+                if (error is HttpRequestException { StatusCode: System.Net.HttpStatusCode.BadGateway or System.Net.HttpStatusCode.ServiceUnavailable
+                    or System.Net.HttpStatusCode.GatewayTimeout or (System.Net.HttpStatusCode)522 or (System.Net.HttpStatusCode)524 })
+                    retry ??= root;
+            }
         }
+        token.ThrowIfCancellationRequested();
         throw new IOException("资源站暂时无法访问。", last);
     }
     internal async Task<JsonDocument> GetAsync(string url, CancellationToken token, string? key = null, string? json = null)

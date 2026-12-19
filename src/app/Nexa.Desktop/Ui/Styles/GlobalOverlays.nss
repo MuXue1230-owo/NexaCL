@@ -1,5 +1,6 @@
 /* Global overlays retain the existing physical layout and palettes. */
 .feedback-notification-host { Width: 360; MaxHeight: 440; Margin: 18; HorizontalAlignment: Start; VerticalAlignment: End; Spacing: 10; }
+.feedback-notification-trailing { HorizontalAlignment: End; }
 .feedback-notification-message { Surface: None; Foreground: #343D4A; FontSize: 13; WrapText: true; }
 .feedback-dialog-scrim { Surface: Solid; Background: #141C285C; Foreground: #343D4A; }
 .feedback-dialog-card { Surface: Solid; Background: #FFFFFFFC; Foreground: #343D4A; Border: #DAE1EB; BorderWidth: 1; CornerRadius: 12; }

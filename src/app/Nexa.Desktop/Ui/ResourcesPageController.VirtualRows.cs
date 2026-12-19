@@ -89,6 +89,7 @@ internal sealed partial class ResourcesPageController
         internal XsrUiEntityId Metadata { get; } = metadata;
         internal XsrUiEntityId Details { get; set; }
         internal XsrUiEntityId Download { get; set; }
+        internal XsrUiEntityId Error { get; set; }
         internal string? Language { get; set; }
         internal bool Attached { get; set; }
         internal CancellationTokenSource? Media { get; set; }
@@ -239,7 +240,10 @@ internal sealed partial class ResourcesPageController
             ["icon"] = project.Kind switch { ResourceKind.Mod => DesktopResourcesText.Raw("icon-mod"), ResourceKind.Shader => DesktopResourcesText.Raw("icon-shader"), _ => DesktopResourcesText.Raw("icon-package") },
             ["details"] = "ResourceDetails." + name,
             ["downloadCaption"] = L(project.Kind == ResourceKind.Modpack ? DesktopResourcesText.Raw("modpack.install") : DesktopResourcesText.Raw("copy.4673a2306165")),
-            ["download"] = "ResourceQuickDownload." + name
+            ["download"] = "ResourceQuickDownload." + name,
+            ["installError"] = "ResourceInstallError." + name,
+            ["installStatus"] = "", ["installReady"] = "true", ["installFailed"] = "false",
+            ["installFailureCaption"] = L(DesktopResourcesText.Raw("mod.failed"))
         });
         _shell.Renderer.ProtectVirtualGeometry(row);
         var view = new CatalogRowView(key, project, row, _entities["ResourceProjectIcon"], _entities["ResourceProjectTitle"],
@@ -253,6 +257,11 @@ internal sealed partial class ResourcesPageController
         }, _listActions);
         view.Download = BindResource("ResourceQuickDownload." + name, () =>
         { if (view.Attached && _shell.Stage.Navigation.Current == Page) _ = DownloadProjectAsync(view.Project); }, _listActions);
+        view.Error = BindResource("ResourceInstallError." + name, () =>
+        {
+            if (view.Attached && _shell.Stage.Navigation.Current == Page && StatusFor(view.Project)?.Error is { } error)
+                _feedback?.ShowMessageDialog("resource.mod.error", DesktopResourcesText.Raw("mod.error"), error, DesktopResourcesText.Raw("mod.close"), localizeMessage: false);
+        }, _listActions);
         return view;
     }
 
@@ -261,6 +270,7 @@ internal sealed partial class ResourcesPageController
         string language = DesktopResourceText.Language(_store);
         if (row.Language == language && CatalogFactsEqual(row.Project, project)) return;
         DeactivateRowMedia(row); row.Project = project; row.Language = language;
+        ProjectModStatus(row);
         string count = FormatDownloads(Math.Max(0, ResourceCaptions.DownloadCount(_functionPatches.Runtime, _functionPatches.DownloadCount, project.Downloads)));
         ReloadResource(row.Row, ("downloadCaption", L(project.Kind == ResourceKind.Modpack ? DesktopResourcesText.Raw("modpack.install") : DesktopResourcesText.Raw("copy.4673a2306165"))), ("title", ProjectTitle(DesktopResourceText.Name(project, _store))), ("description", DesktopResourceText.Description(project, _store)),
             ("metadata", ResourceFormat("ProjectMetadata", ("source", project.SourceLabel), ("author", project.Author), ("downloads", count))));
@@ -300,7 +310,7 @@ internal sealed partial class ResourcesPageController
         DeactivateRowMedia(row); row.Attached = false;
         _attachedRows.Remove(row); _catalogRows.Remove(row.Key);
         foreach (var name in _catalogRowNames.Where(pair => pair.Value == row.Key).Select(pair => pair.Key).ToArray()) _catalogRowNames.Remove(name);
-        foreach (var action in new[] { row.Details, row.Download })
+        foreach (var action in new[] { row.Details, row.Download, row.Error })
         {
             _actions.Remove(action); _listActions.Remove(action);
             foreach (var name in _entities.Where(item => item.Value == action).Select(item => item.Key).ToArray()) _entities.Remove(name);

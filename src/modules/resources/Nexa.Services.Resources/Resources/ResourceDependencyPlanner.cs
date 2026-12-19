@@ -52,7 +52,11 @@ public sealed class ResourceDependencyPlanner(IResourceCatalogSource catalog)
                         var existing = await fileSource.ReadVersionAsync(new(reference.Provider, reference.ProjectId, file.VersionId, "", command.Instance.MirrorFirst), token).ConfigureAwait(false);
                         if (existing is not null && existing.Games.Contains(context.Game) && existing.Loaders.Contains(context.Loader, StringComparer.OrdinalIgnoreCase)) { version = existing; present = true; break; }
                     }
-                if (!present) throw new InvalidDataException("已有同一项目的其他版本或已禁用模组，请先在版本管理中处理。");
+                if (!present)
+                {
+                    string requiredFile = version.File?.Name ?? version.Name;
+                    throw new InvalidDataException($"需要 {requiredFile}，当前已有 {installed[0].FileName}。版本不匹配或模组已禁用，请先在版本管理中处理。");
+                }
             }
             if (required && !present && !AutoInstallDependencies) throw new InvalidDataException("自动安装依赖已关闭，请先手动安装缺失的必需依赖。");
             if (!present && (version.File is null || !version.File.Name.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))) throw new InvalidDataException("模组依赖未开放直接下载。");

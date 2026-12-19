@@ -17,6 +17,6 @@ internal static class DesktopSidecarNotifications
             HostNotificationLevel.Warning => DesktopNotificationLevel.Warn,
             HostNotificationLevel.Error => DesktopNotificationLevel.Error,
             _ => throw new ArgumentOutOfRangeException(nameof(notification))
-        }, source + "\n" + notification.Title + "\n" + notification.Body, localizeMessage: false);
+        }, source + "\n" + notification.Title + "\n" + notification.Body, localizeMessage: false, alignRight: true);
     }
 }

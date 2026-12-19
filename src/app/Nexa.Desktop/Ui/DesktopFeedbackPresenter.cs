@@ -69,10 +69,10 @@ internal sealed class DesktopFeedbackPresenter : IDisposable
     private readonly NxmlDynamicContent _dynamic;
     private readonly XsrUiEntityId _notificationLayer, _dialogLayer;
     private readonly XsrUiThickness _notificationBaseMargin;
-    private (XsrUiThickness Margin, bool Visible)? _hostProjection;
+    private (XsrUiThickness Margin, bool Visible)? _hostProjection, _trailingProjection;
     private string _copyStamp = "";
     private bool _copyChanged;
-    private readonly XsrUiEntityId _notificationHost;
+    private readonly XsrUiEntityId _notificationHost, _trailingHost;
     private readonly Dictionary<Guid, PresentedNotification> _notifications = [];
     private readonly Dictionary<XsrUiEntityId, Guid> _notificationRoots = [];
     private readonly ConcurrentQueue<Guid> _notificationCleanup = new();
@@ -99,6 +99,7 @@ internal sealed class DesktopFeedbackPresenter : IDisposable
         _dialogLayer = NxmlUiLoader.LoadDetached(DesktopMarkup.Load("FeedbackDialogs.nxml"), shell.Tree, store);
         _notificationBaseMargin = DesktopMarkup.Load("FeedbackHostLayout.nxml").Root.Margin;
         _notificationHost = _dynamic.Append(_notificationLayer, HostFragment(_notificationBaseMargin, visible: false));
+        _trailingHost = _dynamic.Append(_notificationLayer, HostFragment(_notificationBaseMargin, visible: false, trailing: true));
         _wakeState = store.Resolve(DesktopFeedbackState.Revision);
         shell.Stage.Show(_notificationLayer);
 
@@ -144,28 +145,41 @@ internal sealed class DesktopFeedbackPresenter : IDisposable
         string stamp = _shell.Renderer.LocalizeText(DesktopOverlayText.Raw("common.close"));
         _copyChanged = stamp != _copyStamp; _copyStamp = stamp;
         DrainCleanup();
-        UpdateNotificationPlacement();
         DesktopFeedbackSnapshot snapshot = _service.Snapshot();
         ReconcileNotifications(snapshot.Notifications);
         ReconcileDialog(snapshot.Dialog);
     }
 
-    private void UpdateNotificationPlacement() => SetNotificationHostVisible(_notifications.Count > 0);
-
-    private static NxmlHostIr HostFragment(XsrUiThickness margin, bool visible) => DesktopMarkup.Dynamic("FeedbackNotificationHost.d.nxml",
+    private static NxmlHostIr HostFragment(XsrUiThickness margin, bool visible, bool trailing = false) => DesktopMarkup.Dynamic("FeedbackNotificationHost.d.nxml",
         new Dictionary<string, string>
         {
             ["margin"] = string.Join(',', new[] { margin.Left, margin.Top, margin.Right, margin.Bottom }
             .Select(value => value.ToString(System.Globalization.CultureInfo.InvariantCulture))),
+            ["style"] = trailing ? "feedback-notification-host feedback-notification-trailing" : "feedback-notification-host",
             ["visible"] = Flag(visible)
         });
 
-    private void SetNotificationHostVisible(bool visible)
+    private void UpdateNotificationPlacement()
     {
-        var margin = _notificationBaseMargin with { Left = XsrUiShell.RailWidthFor(_shell.RailPresentationProgress) + _notificationBaseMargin.Left };
-        if (_hostProjection == (margin, visible)) return;
-        _dynamic.Reload(_notificationHost, HostFragment(margin, visible));
-        _hostProjection = (margin, visible);
+        bool start = false, end = false;
+        foreach (var item in _notifications.Values)
+        {
+            if (item.Value.AlignRight) end = true;
+            else start = true;
+            if (start && end) break;
+        }
+        var left = _notificationBaseMargin with { Left = XsrUiShell.RailWidthFor(_shell.RailPresentationProgress) + _notificationBaseMargin.Left };
+        var right = _notificationBaseMargin with { Bottom = _notificationBaseMargin.Bottom + (end ? DesktopBubbleLayout.OccupiedHeight(_shell) : 0) };
+        if (_hostProjection != (left, start))
+        {
+            _dynamic.Reload(_notificationHost, HostFragment(left, start));
+            _hostProjection = (left, start);
+        }
+        if (_trailingProjection != (right, end))
+        {
+            _dynamic.Reload(_trailingHost, HostFragment(right, end, trailing: true));
+            _trailingProjection = (right, end);
+        }
     }
 
     private void ReconcileNotifications(IReadOnlyList<DesktopNotification> requested)
@@ -179,7 +193,7 @@ internal sealed class DesktopFeedbackPresenter : IDisposable
             }
         }
 
-        bool added = false;
+        bool added = false, trailing = false;
         foreach (DesktopNotification notification in requested)
         {
             if (_notifications.TryGetValue(notification.Id, out var current))
@@ -191,17 +205,24 @@ internal sealed class DesktopFeedbackPresenter : IDisposable
             PresentedNotification presented = CreateNotification(notification);
             _notifications.Add(notification.Id, presented);
             _notificationRoots.Add(presented.Root, notification.Id);
-            added = true;
+            if (notification.AlignRight) trailing = true;
+            else added = true;
         }
 
-        SetNotificationHostVisible(_notifications.Count > 0);
+        UpdateNotificationPlacement();
 
-        if (added && _shell.Tree.GetComponent<XsrUiScroll>(_notificationHost) is { } scroll)
+        if (added) StickToBottom(_notificationHost);
+        if (trailing) StickToBottom(_trailingHost);
+    }
+
+    private void StickToBottom(XsrUiEntityId host)
+    {
+        if (_shell.Tree.GetComponent<XsrUiScroll>(host) is { } scroll)
         {
             // New notifications belong at the visible bottom edge; users can still wheel back
             // through older permanent errors when the bounded stack overflows.
             scroll.OffsetY = double.PositiveInfinity;
-            _shell.Tree.MarkDirty(_notificationHost, XsrUiDirtyKinds.Layout);
+            _shell.Tree.MarkDirty(host, XsrUiDirtyKinds.Layout);
         }
     }
 
@@ -236,7 +257,7 @@ internal sealed class DesktopFeedbackPresenter : IDisposable
 
     private PresentedNotification CreateNotification(DesktopNotification notification)
     {
-        var root = _dynamic.Append(_notificationHost, NotificationFragment(notification, enabled: true));
+        var root = _dynamic.Append(notification.AlignRight ? _trailingHost : _notificationHost, NotificationFragment(notification, enabled: true));
         var entities = Index(root);
         return new(notification, root, entities["NotificationClose"], _shell.Tree.GetComponent<XsrUiOverlayMotion>(root)!);
     }
@@ -279,7 +300,7 @@ internal sealed class DesktopFeedbackPresenter : IDisposable
         {
             _dynamic.Remove(notification.Root);
         }
-        SetNotificationHostVisible(_notifications.Count > 0);
+        UpdateNotificationPlacement();
     }
 
     private void ReconcileDialog(DesktopDialog? requested)
@@ -339,6 +360,12 @@ internal sealed class DesktopFeedbackPresenter : IDisposable
     {
         var root = _dynamic.Append(_dialogLayer, DialogFragment(dialog, enabled: true));
         var entities = Index(root);
+        for (int i = 0; i < dialog.Links.Count; i++)
+            _dynamic.Append(entities["DialogLinks"], DesktopMarkup.Dynamic("FeedbackDialogLink.d.nxml", new Dictionary<string, string>
+            {
+                ["key"] = "DialogLink." + i,
+                ["label"] = dialog.Links[i].Label,
+            }));
         var previousFocus = _shell.Renderer.Focused;
         bool focusVisible = _shell.Tree.IsAlive(previousFocus)
             && _shell.Tree.GetComponent<XsrUiInput>(previousFocus)?.IsFocusVisible == true;
@@ -444,6 +471,16 @@ internal sealed class DesktopFeedbackPresenter : IDisposable
         {
             if (!_shell.Tree.IsAlive(e.Intent.Source)) return;
             var entities = Index(dialog.Root);
+            if (e.Intent.Command.Value == "ui.feedback.dialog.link" && IsEnabledCommand(e.Intent.Source, e.Intent.Command))
+            {
+                for (int i = 0; i < dialog.Value.Links.Count; i++)
+                    if (entities.TryGetValue("DialogLink." + i, out var link) && link == e.Intent.Source)
+                    {
+                        _service.InvokeDialogLink(dialog.Value.Id, i);
+                        return;
+                    }
+                return;
+            }
             if (e.Intent.Command.Value == "ui.feedback.dialog.alternate"
                 && IsEnabledCommand(e.Intent.Source, e.Intent.Command) && e.Intent.Source == entities["DialogAlternate"] && dialog.Value.Alternate is not null
                 && _shell.Tree.GetComponent<XsrUiElement>(e.Intent.Source)?.IsVisible != false)
@@ -543,6 +580,7 @@ internal sealed class DesktopFeedbackPresenter : IDisposable
         if (_shell.Tree.IsAlive(_notificationHost))
         {
             _dynamic.Clear(_notificationHost);
+            _dynamic.Clear(_trailingHost);
             _shell.Stage.Dismiss(_notificationLayer);
             _shell.Tree.Destroy(_notificationLayer);
         }

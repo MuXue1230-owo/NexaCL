@@ -503,7 +503,8 @@ to 4096 and 8192 UTF-16 code units respectively. Empty strings are allowed. Cont
 characters other than newline, carriage return and tab are rejected. The generated
 wire also requires valid UTF-8 and bounded frames.
 
-Desktop adds the authenticated Sidecar package name above the title and body.
+Desktop shows these notifications in the lower right above any task bubbles.
+It adds the authenticated Sidecar package name above the title and body.
 Text is not interpreted as NXML, a localization key or a Host state binding. The
 request cannot carry a callback or native action. Guest-specific attribution and
 permissions belong to the Sidecar, so the Host never receives a plugin identity
@@ -1042,3 +1043,32 @@ nothing happened. Rebind only after deciding how the service reconciles its
 operation ID. A status-only request may be retried if that service explicitly
 supports it. An installation service should verify its own signed data and keep
 its offline cache independent of the source Sidecar's lifetime.
+
+## Modpack inbox
+
+Command 5120 uses the generated DTO codec and a five-minute deadline. Its
+64-byte input contains these little-endian fields in order.
+
+| Bytes | Meaning |
+| --- | --- |
+| 0–3 | Version 1 |
+| 4–7 | GUID byte count, always 16 |
+| 8–23 | Nonempty GUID in .NET byte order |
+| 24–27 | Archive length from 1 byte through 1 GiB |
+| 28–31 | Digest byte count, always 32 |
+| 32–63 | SHA-256 of the complete MRPack |
+
+The owner stages the received archive at
+`LocalApplicationData/NexaMC/pack-inbox/<guid:N>.mrpack`. The Host verifies
+the active session and rejects linked paths. It checks size, holds a read
+lease and compares the inspection result with the supplied path and digest.
+The Host rechecks the activation and the selected root before dispatch. The
+existing installer owns validation, conflict handling, publication and library
+refresh. On success, the reply contains version 1 followed by a length-prefixed
+UTF-8 instance ID. Closing a transfer never consents to a partial installation.
+
+The opaque GUID is the only input used to construct a path. Keep the archive
+until the final reply and clean it up afterwards. An older Host may report an
+unavailable route. There is no fallback to an arbitrary file or command.
+The `modpack inbox` service test checks the binary contract, altered content,
+lost activation, cancellation, root changes and preservation of local edits.

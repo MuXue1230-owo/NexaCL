@@ -9,6 +9,25 @@ public sealed partial class NativeMinecraftClient : IMinecraftInstallationPort
 {
     public event Action<string>? Installed;
     public event Action<string, string, string>? Renamed;
+    public Func<MinecraftModpackIssues, CancellationToken, Task<ModpackFileDecision>>? ResolveMissingModpackFilesAsync { get; set; }
+
+    private async Task<byte[]> DecideMissingFilesAsync(ReadOnlyMemory<byte> bytes, CancellationToken token)
+    {
+        using var reader = MinecraftServiceProtocol.Read(bytes, out _);
+        var missing = reader.MinecraftModpackIssues();
+        reader.End();
+        if (missing is not { PackName.Length: > 0 and <= 1024, Total: > 0 and <= 100000, Files: not null }
+            || missing.Files.Count != Math.Min(missing.Total, MinecraftModpackIssues.MaxDisplayed)
+            || missing.Files.Any(i => i is not { FileName.Length: > 0 and <= 4096, Reason.Length: > 0 and <= 1024, ProjectId: >= 0, FileId: >= 0 }
+                || i.ProjectPage is { Length: > 512 }))
+            throw new InvalidDataException("Invalid modpack file decision request.");
+        var answer = ResolveMissingModpackFilesAsync is { } decide
+            ? await decide(missing, token).ConfigureAwait(false) : ModpackFileDecision.NotInteractive;
+        using var writer = new ServiceWireWriter();
+        writer.Int32((int)answer);
+        return writer.Finish();
+    }
+
     private long _installationEventSequence;
     private readonly object _installationEventGate = new();
     private byte[] ReceiveInstallationEvent(ReadOnlyMemory<byte> bytes)

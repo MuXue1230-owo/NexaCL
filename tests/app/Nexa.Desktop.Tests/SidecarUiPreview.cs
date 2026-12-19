@@ -86,14 +86,128 @@ internal static partial class Program
                     Activate("ui.sidecar.page.open", "#NexaMcOnlinePage");
                     Set("nsc.online.available", "true"); Set("nsc.online.status.visible", "false");
                     await Capture("online-signed-in");
+                    bool hasGroups = session.Mirror!.Store.TryResolve(XsrSemanticId.Parse("nsc.online.group.active"), out _);
+                    if (hasGroups)
+                    {
+                        Set("nsc.online.mode.fast","true"); Set("nsc.online.mode.compatible","false");
+                        await Capture("online-fast");
+                        Set("nsc.online.mode.fast","false"); Set("nsc.online.mode.compatible","true");
+                    }
                     Set("nsc.online.play.selected", "false"); Set("nsc.online.friends.selected", "true");
                     Set("nsc.online.friends.empty", "false"); Set("nsc.online.friend.0.visible", "true");
                     Set("nsc.online.friend.0.name", "Nexa 玩家"); Set("nsc.online.friend.0.status", "游戏中 · 生存");
+                    if (hasGroups)
+                    {
+                        Set("nsc.online.choice.0.clone.visible","true"); Set("nsc.online.choice.0.world.visible","true");
+                        Set("nsc.online.choice.0.clone","克隆"); Set("nsc.online.choice.0.world","申请含世界");
+                    }
                     await Capture("online-friends");
+                    if (hasGroups)
+                    {
+                        Set("nsc.online.permission.clone.allow","false"); Set("nsc.online.permission.clone.ask","true");
+                        Set("nsc.online.permission.world.deny","false"); Set("nsc.online.permission.world.ask","true");
+                        await Capture("online-ask");
+                        Set("nsc.online.permission.clone.ask","false"); Set("nsc.online.permission.clone.deny","true");
+                        Set("nsc.online.permission.world.visible","false");
+                        await Capture("online-no-clone");
+                        Set("nsc.online.permission.status.allow","false"); Set("nsc.online.permission.status.deny","true");
+                        Set("nsc.online.permission.clone.visible","false");
+                        await Capture("online-private");
+                        Set("nsc.online.group.selecting","true"); Set("nsc.online.choice.0.selected","true");
+                        Set("nsc.online.group.selection","已选 1 位好友");
+                        await Capture("online-create-group");
+                        Set("nsc.online.group.selecting","false");
+                    }
                     Set("nsc.online.friends.selected", "false"); Set("nsc.online.chat.selected", "true");
+                    var contacts = new[] { ("Nexa 玩家", "游戏中 · 生存"), ("星野", "在线"), ("Akira", "离开"), ("南风", "离线") };
+                    for (int i = 0; i < contacts.Length; i++)
+                    {
+                        Set($"nsc.online.friend.{i}.visible", "true"); Set($"nsc.online.friend.{i}.name", contacts[i].Item1);
+                        Set($"nsc.online.friend.{i}.status", contacts[i].Item2);
+                        Set($"nsc.online.chat.friend.{i}.name", contacts[i].Item1);
+                        Set($"nsc.online.chat.friend.{i}.initial", contacts[i].Item1[..1]);
+                    }
+                    await Capture("online-chat-empty");
                     Set("nsc.online.chat.ready", "true"); Set("nsc.online.chat.peer", "Nexa 玩家");
+                    Set("nsc.online.chat.friend.0.selected", "true"); Set("nsc.online.chat.status", "游戏中 · 生存");
                     Set("nsc.online.chat.log", "Nexa 玩家：你好\n我：一起玩吗？");
+                    var messages = new[]
+                    {
+                        ("Nexa 玩家", "19:42", "今晚要一起建车站吗？"),
+                        ("", "", "我把红石和铁轨放在出生点的箱子里了。"),
+                        ("星尘", "19:43", "好呀，还是上次那个生存存档吗？"),
+                        ("Nexa 玩家", "19:44", "对，我已经开好房间了。"),
+                        ("星尘", "19:45", "来了！我带上地图。")
+                    };
+                    for (int i = 0; i < messages.Length; i++)
+                    {
+                        var (author, time, body) = messages[i];
+                        string prefix = $"nsc.online.chat.message.{i}.";
+                        Set(prefix + "visible", "true"); Set(prefix + "header", author.Length > 0 ? "true" : "false");
+                        Set(prefix + "initial", author.Length > 0 ? author[..1] : "");
+                        Set(prefix + "self", author == "星尘" ? "true" : "false");
+                        Set(prefix + "author", author); Set(prefix + "time", time.Length == 0 ? "" : "12-19 " + time);
+                        Set(prefix + "body", body);
+                    }
+                    if (hasGroups)
+                    {
+                        Set("nsc.online.chat.private","true"); Set("nsc.online.chat.clone.visible","true");
+                        Set("nsc.online.chat.world.visible","true"); Set("nsc.online.chat.clone","克隆");
+                        Set("nsc.online.chat.world","申请含世界");
+                    }
                     await Capture("online-chat");
+                    Set("nsc.online.chat.older", "true"); Set("nsc.online.chat.newer", "true");
+                    Set("nsc.online.chat.peer", "山谷铁路施工队 · 计划与调度");
+                    Set("nsc.online.chat.friend.0.name", "山谷铁路施工队 · 计划与调度");
+                    Set("nsc.online.chat.message.0.author", "山谷铁路施工队 · 计划与调度");
+                    Set("nsc.online.chat.message.1.body", "沿着河向南走，经过两座桥，到村庄的图书馆前右转。带上深色橡木、石砖和灯笼。\n第二条线从山脚一直通到港口。");
+                    await Capture("online-chat-long");
+                    if (hasGroups)
+                    {
+                        void Online(string key, string value = "true") => Set("nsc.online." + key, value);
+                        Online("chat.private","false"); Online("groups.empty","false"); Online("group.active");
+                        Online("chat.friend.0.selected","false"); Online("group.0.visible"); Online("group.0.selected");
+                        Online("group.0.title","山谷铁路施工队"); Online("group.0.summary","4 人 · 联机中");
+                        Online("chat.peer","山谷铁路施工队"); Online("chat.status","4 位成员");
+                        Online("group.can.join"); Online("group.invitation"); Online("group.invitation.text","星野 发起了联机");
+                        Online("group.member.title","群成员"); Online("chat.message.0.author","星野");
+                        Online("chat.friend.0.name","Nexa 玩家"); Online("chat.older","false"); Online("chat.newer","false");
+                        await Capture("online-group");
+                        Online("group.members.visible"); Online("group.member.title","返回聊天"); Online("group.can.leave");
+                        for (int i = 0; i < contacts.Length - 1; i++)
+                        {
+                            string prefix = $"member.{i}.";
+                            Online(prefix + "visible"); Online(prefix + "name",contacts[i].Item1);
+                            Online(prefix + "status",contacts[i].Item2);
+                        }
+                        Online("member.0.clone","克隆"); Online("member.0.world","申请含世界");
+                        Online("member.0.clone.visible"); Online("member.0.world.visible");
+                        await Capture("online-members");
+                        Online("group.members.visible","false");
+                        Online("transfer.visible"); Online("transfer.approve.visible"); Online("transfer.cancel.visible");
+                        Online("transfer.text","星野 申请克隆「生存」（含世界）");
+                        await Capture("online-approval");
+                        Online("transfer.visible","false"); Online("temporary.active"); Online("temporary.visible");
+                        Online("temporary.code","U/TU0H-QLKA-KKCY-G3BT"); Online("temporary.extra"); Online("temporary.extra.code","B3D7AU");
+                        Online("temporary.route","多启动器兼容 · 陶瓦联机"); Online("temporary.sendable");
+                        Online("temporary.can.create"); Online("temporary.can.bind"); Online("temporary.empty","false");
+                        Online("temporary.hint","已通过陶瓦隧道连接，消息与房间成员互通。");
+                        for (int i = 0; i < messages.Length; i++)
+                        {
+                            var (person, time, body) = messages[i];
+                            string prefix = $"temporary.message.{i}.";
+                            Online(prefix + "visible"); Online(prefix + "header",person.Length > 0 ? "true" : "false");
+                            Online(prefix + "initial",person.Length > 0 ? person[..1] : "");
+                            Online(prefix + "self",person == "星尘" ? "true" : "false");
+                            Online(prefix + "author",person); Online(prefix + "time",time); Online(prefix + "body",body);
+                        }
+                        await Capture("online-temporary");
+                        Online("temporary.binding"); await Capture("online-bind");
+                        Online("temporary.binding","false"); Online("temporary.extra","false"); Online("temporary.code","B3D7AU");
+                        Online("temporary.route","快速代理 · IPv6 直连"); Online("temporary.hint","消息仅在本次房间内显示。");
+                        await Capture("online-direct");
+                        Online("temporary.visible","false"); Online("temporary.active","false");
+                    }
                     Activate("ui.sidecar.page.open", "#NexaMcMarketPage");
                     Set("nsc.market.ready", "true"); Set("nsc.market.home", "true");
                     await Capture("market-home");

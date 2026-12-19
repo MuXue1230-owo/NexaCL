@@ -10,9 +10,13 @@
       </StackPanel>
       <Text Key="ResourceProjectDescription" Content="{data description}" Localize="false" MaxLines="2" TrimOverflow="true" Class="resource-base resource-project-description" />
       <StackPanel Class="resource-project-actions">
-        <ContentHost Class="resource-project-action-fill" />
+        <StackPanel Orientation="Horizontal" Spacing="6" Class="resource-project-action-fill">
+          <ProgressRing Width="18" Height="18" IsVisible="{data !installReady}" VerticalAlignment="Center" />
+          <Text Key="ResourceInstallStatus" Content="{data installStatus}" Localize="false" IsVisible="{data !installFailed}" MaxLines="1" TrimOverflow="true" LiveSetting="Polite" Class="resource-base resource-status" Weight="1" />
+          <Button Key="{data installError}" Content="{data installFailureCaption}" Localize="false" IsVisible="{data installFailed}" Command="ui.resources.action" Class="resource-base resource-button capsule resource-project-action" Label="{data installFailureCaption}" />
+        </StackPanel>
         <Button Key="{data details}" Content="详情" Command="ui.resources.action" Icon="lucide/info" Class="resource-base resource-button capsule resource-icon-button resource-project-action" Label="详情" />
-        <Button Key="{data download}" Content="{data downloadCaption}" Localize="false" Command="ui.resources.action" Icon="lucide/download" Class="resource-base resource-button capsule resource-icon-button resource-project-action" Label="{data downloadCaption}" />
+        <Button Key="{data download}" Content="{data downloadCaption}" Localize="false" Enabled="{data installReady}" Command="ui.resources.action" Icon="lucide/download" Class="resource-base resource-button capsule resource-icon-button resource-project-action" Label="{data downloadCaption}" />
       </StackPanel>
     </StackPanel>
   </StackPanel>
