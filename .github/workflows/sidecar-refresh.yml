@@ -36,7 +36,7 @@ jobs:
           - {rid: osx-x64, os: macos-15-intel}
           - {rid: osx-arm64, os: macos-15}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Verify reviewed publisher commit
@@ -63,7 +63,7 @@ jobs:
           fi
           python eng/release/market_ci.py source >> "$GITHUB_OUTPUT"
       - name: Check out Market Sidecar source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ steps.market-source.outputs.repository }}
           ref: ${{ steps.market-source.outputs.commit }}
@@ -100,7 +100,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Verify reviewed publisher commit

@@ -4,6 +4,8 @@ English | [简体中文](releasing.zh-CN.md)
 
 A release includes source verification, six-platform builds, complete distribution signatures, and independent update-source verification. Success requires a public Release with verified assets, not merely a tag or started workflow.
 
+On branch pushes outside `Nexa-MC/NexaCL`, a checkout with neither a Market token nor a publisher key runs the release tests and metadata checks only. Without an Explorer signing identity the Windows installer workflow still builds and tests the helper and native fixtures. The job notices identify missing signing coverage. Tags, releases and manual packaging runs always require the actual credentials.
+
 1. Set the canonical version in `eng/xsr/Xsr.Version.props`, commit source and maintainer-written notes, and run source CI.
 2. Create a draft prerelease with nonempty notes for the exact full commit SHA; create/push `v<version>`.
 3. Launcher Build verifies six RIDs and builds native modules, JVM Host, helper, installers, and portable packages. If its token cannot read the draft, supply the same notes through `release_notes`.
