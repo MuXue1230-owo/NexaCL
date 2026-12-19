@@ -27,4 +27,4 @@ Common ABI source lives under `src/interop/`; feature protocols live under their
 
 Project, assembly, namespace, and distribution identities remain stable. `NexaCL.slnx` groups match disk locations; `eng/architecture/projects.json` records the complete project map. Moves/additions update these and affected engineering scripts together. Keep project `bin/obj` outputs out of commits.
 
-See [migration](repository-migration.md). Workflows pinned to historical source must interpret that revision's paths: `alpha17-recovery.yml` deliberately retains old locations, while current-branch workflows use the new inventory.
+See [migration](repository-migration.md) for the current Git history and source layout. Historical recovery workflows and their release tags remain in the upstream repository.

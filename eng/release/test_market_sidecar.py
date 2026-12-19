@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import tarfile
@@ -8,7 +9,7 @@ import unittest
 import zipfile
 import test_sign
 from sidecar_catalog import catalog_names
-from market_sidecar import INFO, NAME, RIDS, stage, verify_archives
+from sidecar_package import INFO, NAME, RIDS, stage, verify_archives
 
 
 @unittest.skipUnless(shutil.which('gpg'), 'GnuPG required')
@@ -40,8 +41,14 @@ class MarketSidecarTests(unittest.TestCase):
                     with zipfile.ZipFile(str(stem) + '.portable.zip', 'w') as archive:
                         for path in payload.iterdir(): archive.write(path, path.name)
                 else:
+                    def portable_mode(entry):
+                        # Windows filesystems cannot represent POSIX execute bits.
+                        if os.name == 'nt' and entry.name.endswith('.nsc'):
+                            entry.mode = 0o755
+                        return entry
+
                     with tarfile.open(str(stem) + '.portable.tar.gz', 'w:gz') as archive:
-                        archive.add(payload, arcname='NexaCL')
+                        archive.add(payload, arcname='NexaCL', filter=portable_mode)
             verify_archives(root, '2.0.0.alpha.16', lock, self.keys.public, self.keys.fingerprint)
             verify_archives(root, '2.0.0.alpha.16', lock, self.keys.public, self.keys.fingerprint, export=True)
             self.assertEqual(12, len(catalog_names(root, '2.0.0.alpha.16')))

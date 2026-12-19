@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from metadata import changelog, identity, release_body
+from metadata import identity
 from verify import expected_names, verify
 
 
@@ -18,7 +18,13 @@ class ReleaseTests(unittest.TestCase):
         for tag in ("2.0.0-beta.1", "2.0.0.alpha.0", "2.0.0.ci.000000", "2.0.0;echo bad", "02.0.0"):
             with self.assertRaises(ValueError):
                 identity("refs/tags/" + tag, sha)
-        self.assertEqual("false", identity("refs/heads/refactor/xsr", sha)["release"])
+        for commit in (sha, sha + "1" * 24):
+            result = identity("refs/heads/main", commit)
+            self.assertEqual("false", result["release"])
+            self.assertEqual("2.0.0.ci.abcdef", result["version"])
+        for invalid in (sha[:39], sha + "0", sha + "0" * 23, sha + "0" * 25, "g" * 64):
+            with self.subTest(commit=invalid), self.assertRaises(ValueError):
+                identity("refs/heads/main", invalid)
 
     def test_incomplete_or_empty_package_set_cannot_release(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -42,7 +48,7 @@ class ReleaseTests(unittest.TestCase):
             root = Path(temp)
             def git(*args):
                 return subprocess.check_output(["git", *args], cwd=root, encoding="utf-8").strip()
-            git("init", "-q")
+            git("init", "-q", "--object-format=sha256")
             git("config", "gc.auto", "0")
             git("config", "maintenance.auto", "false")
             git("config", "user.name", "Release Test")
@@ -66,103 +72,5 @@ class ReleaseTests(unittest.TestCase):
             self.assertFalse((root / "SHOULD_NOT_EXIST").exists())
 
 
-    def test_first_version_changelog_covers_only_the_tagged_commit(self):
-        # A bare `git log <sha>` sweeps the entire repository history into the first
-        # release; the notes must describe only the tagged commit itself.
-        with tempfile.TemporaryDirectory() as work:
-            def run(*args, **kwargs):
-                return subprocess.check_output(["git", "-C", work, *args], encoding="utf-8").strip()
-            run("init", "-q")
-            run("config", "gc.auto", "0")
-            run("config", "maintenance.auto", "false")
-            run("config", "user.email", "test@example.com")
-            run("config", "user.name", "Test")
-            seed = "seed"
-            (Path(work) / "seed.txt").write_text("seed", encoding="utf-8")
-            run("add", ".")
-            run("commit", "-m", seed)
-            run("add", ".")
-            (Path(work) / "release.txt").write_text("release", encoding="utf-8")
-            run("add", ".")
-            run("commit", "-m", "feat: the actual release content")
-            # A legacy tag from another product line sharing the repo must not scope this release.
-            run("tag", "2.10.5", "HEAD~1")
-            run("tag", "v2.0.0.alpha.1")
-            sha = run("rev-parse", "HEAD")
-
-            from metadata import changelog
-            import metadata
-            # changelog() shells out to git in the process CWD; point it at the temp repo.
-            original_git = metadata.git
-            metadata.git = lambda *args: subprocess.check_output(["git", "-C", work, *args], encoding="utf-8").strip()
-            try:
-                notes = changelog("2.0.0.alpha.1", None, sha)
-            finally:
-                metadata.git = original_git
-            self.assertIn("the actual release content", notes)
-            self.assertNotIn(seed, notes)
-
-            # Mirror metadata.py's previous lookup: only 2.0.0.* tags qualify, and the
-            # tagged commit itself is excluded; 2.10.5 must not become `previous`.
-            self.assertIsNone(next(
-                (tag for tag in run("tag", "--merged", sha).splitlines()
-                 if (bare := tag.removeprefix("v")) != "2.0.0" and bare.startswith("2.0.0.")
-                 and run("rev-parse", f"{tag}^{{commit}}") != sha),
-                None))
-
-    def test_first_version_changelog_scopes_to_the_base_branch(self):
-        # The first release of a product line describes the branch's own work — commits
-        # since the merge-base with the base branch — not the whole repository history.
-        with tempfile.TemporaryDirectory() as work:
-            def run(*args, **kwargs):
-                return subprocess.check_output(["git", "-C", work, *args], encoding="utf-8").strip()
-            run("init", "-q")
-            run("config", "gc.auto", "0")
-            run("config", "maintenance.auto", "false")
-            run("config", "user.email", "test@example.com")
-            run("config", "user.name", "Test")
-            (Path(work) / "base.txt").write_text("base", encoding="utf-8")
-            run("add", ".")
-            run("commit", "-m", "chore: base line history")
-            run("branch", "dev")
-            run("checkout", "-q", "-b", "feature")
-            (Path(work) / "one.txt").write_text("one", encoding="utf-8")
-            run("add", ".")
-            run("commit", "-m", "feat: first branch commit")
-            (Path(work) / "two.txt").write_text("two", encoding="utf-8")
-            run("add", ".")
-            run("commit", "-m", "feat: second branch commit")
-            run("tag", "v2.0.0.alpha.1")
-            sha = run("rev-parse", "HEAD")
-
-            import metadata
-            original_git = metadata.git
-            metadata.git = lambda *args: subprocess.check_output(["git", "-C", work, *args], encoding="utf-8").strip()
-            try:
-                notes = metadata.changelog("2.0.0.alpha.1", None, sha, "dev")
-                fallback = metadata.changelog("2.0.0.alpha.1", None, sha, "missing-ref")
-            finally:
-                metadata.git = original_git
-            self.assertIn("first branch commit", notes)
-            self.assertIn("second branch commit", notes)
-            self.assertNotIn("base line history", notes)
-            # An unresolvable base falls back to describing only the tagged commit.
-            self.assertNotIn("first branch commit", fallback)
-            self.assertIn("second branch commit", fallback)
-
-    def test_release_body_lists_every_package_with_purpose(self):
-        from metadata import release_body
-        body = release_body({"version": "2.0.0.alpha.1", "channel": "alpha"}, "# 更新内容\n\n- fix", "v2.0.0.alpha.0")
-        self.assertIn("setup.exe", body)
-        self.assertIn("portable.zip", body)
-        self.assertIn("AppImage", body)
-        self.assertIn("dmg", body)
-        self.assertIn("SHA256SUMS", body)
-        self.assertIn("更新内容", body)
-
-
-
-
 if __name__ == "__main__":
     unittest.main()
-
