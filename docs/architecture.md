@@ -11,6 +11,24 @@ the complete revision in the checkout's repository. Provider file checksums,
 signing fingerprints, pinned external inputs and the signed update source keep
 their existing formats and trust rules. See [repository migration](repository-migration.md).
 
+## Commit signatures and release keys
+
+Developers sign Git commits and tags with their personal signing keys.
+The launcher verifies release files and executable Sidecars with a dedicated
+publisher key. Keep the personal private key on the developer's machine. Never
+store it in Actions or use it to sign packages.
+
+Starting with Alpha 35 the launcher pins the new publisher key. Preserve the
+Alpha 34 public key for verification of historical files and differential inputs
+through Alpha 34 only. A key must match the version it signed. Older clients need
+a manual installation to enter the new trust chain. Repository migration does
+not change trust in an already installed client.
+
+Private Market sources stay in the private repository or a reviewed build job.
+Only compiled images and provenance tied to the reviewed revision can cross
+into distribution. Verify all six image hashes before packaging and sign the
+images with the same release key as the launcher.
+
 Windows Explorer integration is optional. Its installer may import a dedicated, pinned, non-CA code-signing certificate into LocalMachine/TrustedPeople only after explicit selection. No private key ships. An administrator-owned registry journal records whether Nexa created the trust and which installation roots use it; rollback/removal drops that reference and deletes only Nexa-created trust after the final reference. This trust enables the sparse MSIX locally, not public publisher reputation. The elevated installer owns machine trust; user-context registration owns package identity. See `eng/release/windows.iss`, `windows.wxs`, and the native ShellRegistration helper.
 
 XSR separates execution coordination, business capabilities, and semantic presentation. NativeAOT distributions consist of in-process native modules and independent Sidecar processes.
