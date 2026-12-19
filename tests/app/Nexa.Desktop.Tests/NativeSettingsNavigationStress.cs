@@ -37,6 +37,10 @@ internal static partial class Program
                     AssertFalse(fixture.Shell.Renderer.EffectiveReducedMotion);
                     Emit(fixture.Intents, "ui.navigation.settings");
                     fixture.Shell.Render(new(850, 680));
+                    // Keep overflow coverage even when every compact Chinese tab fits the window.
+                    var toolbar = FindEntity(fixture.Shell, "SettingsNavigationSurface");
+                    fixture.Shell.Tree.GetComponent<XsrUiElement>(toolbar)!.MaxWidth = 520;
+                    fixture.Shell.Tree.MarkDirty(toolbar, XsrUiDirtyKinds.Layout);
                 }, timeout.Token);
                 var f = fixture!;
                 await startup.PrepareShellAsync(f.Shell, actions, timeout.Token);

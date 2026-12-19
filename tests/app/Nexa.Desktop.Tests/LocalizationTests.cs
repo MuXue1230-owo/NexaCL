@@ -21,6 +21,9 @@ internal static partial class Program
         {
             AssertEqual("fr-FR", CultureInfo.CurrentCulture.Name); // UI language and system format are independent.
             AssertEqual("Settings", fixture.Shell.Renderer.LocalizeText("设置"));
+            var rail = fixture.Shell.Render(new(1000, 650));
+            AssertEqual("Collapse", rail.Nodes.Single(node => node.Entity == fixture.Shell.NavigationToggle).Text);
+            AssertEqual("Toggle navigation", fixture.Shell.Renderer.LocalizeText("导航开关"));
             Set("general.region", "zh-TW"); fixture.Shell.Render(new(1000, 650));
             AssertEqual("fr-FR", CultureInfo.CurrentCulture.Name); // Restart preference, not a live mutation.
         }

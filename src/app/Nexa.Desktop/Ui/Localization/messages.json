@@ -308,6 +308,8 @@
   {"source":"来源解析","en":"Source resolution","zh-Hant":"來源解析"},
   {"source":"下载诊断","en":"Download diagnostics","zh-Hant":"下載診斷"},
   {"source":"主导航","en":"Main navigation","zh-Hant":"主導覽"},
+  {"source":"导航开关","en":"Toggle navigation","zh-Hant":"切換導覽"},
+  {"source":"收起","en":"Collapse","zh-Hant":"收合"},
   {"source":"内容区域","en":"Content area","zh-Hant":"內容區域"},
   {"source":"对话框","en":"Dialog","zh-Hant":"對話框"},
   {"source":"标题栏","en":"Title bar","zh-Hant":"標題列"},

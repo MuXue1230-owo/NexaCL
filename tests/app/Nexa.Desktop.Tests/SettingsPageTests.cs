@@ -80,7 +80,12 @@ internal static partial class Program
             current = fixture.Shell.Render(size);
         }
         scene = current;
-        throw new InvalidOperationException("Settings control is not visible in its measured form: " + key);
+        var selectedPager = FindTree("SettingsPager");
+        var selected = fixture.Shell.Tree.Children(selectedPager)[fixture.Shell.Tree.GetComponent<XsrUiPager>(selectedPager)!.PageIndex];
+        var viewportNode = current.Nodes.Single(node => node.Entity == selected);
+        var control = current.Nodes.FirstOrDefault(node => fixture.Shell.Tree.Name(node.Entity) == key);
+        throw new InvalidOperationException($"Settings control is not visible in its measured form: {key}, section={settings.SelectedSection}, "
+            + $"body={viewportNode.Rect}, scroll={viewportNode.Scroll}, target={control.Rect}, viewport={size}");
 
         XsrUiEntityId FindTree(string name)
         {
@@ -174,6 +179,18 @@ internal static partial class Program
             AssertTrue(scene.Nodes.Where(item => fixture.Shell.Tree.Name(item.Entity).StartsWith("SettingsRow.", StringComparison.Ordinal)).All(item => item.Rect.Width > 0));
             AssertSettingsHaveOnlyEditableRows(fixture, settings);
         }
+        // The selected About tab used to disappear as the window shrank from the wide layout.
+        scene = fixture.Shell.Render(new(800, 650));
+        var compact = FindByKey(fixture.Shell, scene, "SettingsNavigation");
+        AssertClose(0, compact.Scroll!.Value.MaximumOffsetX);
+        double right = compact.Rect.X;
+        foreach (var page in SettingsCatalog.GlobalPages)
+        {
+            var tab = FindByKey(fixture.Shell, scene, "SettingsNav." + page.Id);
+            AssertTrue(tab.Rect.X >= right - .01 && tab.Rect.Width >= 44);
+            right = tab.Rect.X + tab.Rect.Width;
+        }
+        AssertTrue(right <= compact.Rect.X + compact.Rect.Width + .01);
         scene = fixture.Shell.Render(new(760, 500));
         AssertTrue(FindByKey(fixture.Shell, scene, "SettingsSections").Rect.Width > 480);
     }

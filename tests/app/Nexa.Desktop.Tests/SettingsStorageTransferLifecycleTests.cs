@@ -24,6 +24,7 @@ internal static partial class Program
         var document = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         settings.ConfigureSettingsTransfer(_ => Task.FromResult<string?>(null), (text, _) => { document.TrySetResult(text); return save.Task; });
         fixture.Shell.Renderer.ReducedMotion = true; fixture.Shell.Stage.Navigation.Replace(settings.Page);
+        settings.PrepareVisibleStartupAsync(CancellationToken.None).GetAwaiter().GetResult();
         Wait(() => Find("SettingsNav.game", false).IsAssigned);
         Emit(fixture.Intents, "ui.settings.section", Find("SettingsNav.game")); fixture.Shell.Render(new(1100, 1100));
         settings.PrepareVisibleStartupAsync(CancellationToken.None).GetAwaiter().GetResult();

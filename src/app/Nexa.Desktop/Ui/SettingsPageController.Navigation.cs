@@ -22,16 +22,17 @@ internal sealed partial class SettingsPageController
         UpdateNavigation();
     }
 
-    private static Dictionary<string, string> NavigationData(string id, string label, bool selected, double? width = null) => new()
+    private static Dictionary<string, string> NavigationData(string id, string label, bool selected, string? caption = null) => new()
     {
         ["key"] = "SettingsNav." + id,
         ["label"] = label,
         ["selected"] = Flag(selected),
-        ["width"] = (width ?? CatalogCaptionWidth("navigation", label)).ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ["minimum"] = CatalogCaptionWidth("navigation-compact", caption ?? label).ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ["width"] = CatalogCaptionWidth("navigation", caption ?? label).ToString(System.Globalization.CultureInfo.InvariantCulture),
         ["style"] = selected ? "settings-navigation-option settings-navigation-option-selected" : "settings-navigation-option",
     };
 
-    private readonly Dictionary<XsrUiEntityId, (string Label, double Width, bool Selected)> _navigationProjection = [];
+    private readonly Dictionary<XsrUiEntityId, (string Label, string Caption, bool Selected)> _navigationProjection = [];
     private void UpdateNavigation()
     {
         foreach (var stale in _navigationProjection.Keys.Where(entity => !_shell.Tree.IsAlive(entity)).ToArray()) _navigationProjection.Remove(stale);
@@ -39,11 +40,11 @@ internal sealed partial class SettingsPageController
         {
             bool selected = id == _selected;
             string label = _shell.Tree.GetComponent<XsrUiText>(button)!.Content;
-            double width = CatalogCaptionWidth("navigation", _shell.Renderer.LocalizeText(label));
-            var projected = (label, width, selected);
+            string caption = _shell.Renderer.LocalizeText(label);
+            var projected = (label, caption, selected);
             if (!_navigationProjection.TryGetValue(button, out var previous) || previous != projected)
             {
-                _dynamic.Reload(button, DesktopMarkup.Dynamic("SettingsNavigationOption.d.nxml", NavigationData(id, label, selected, width)));
+                _dynamic.Reload(button, DesktopMarkup.Dynamic("SettingsNavigationOption.d.nxml", NavigationData(id, label, selected, caption)));
                 _navigationProjection[button] = projected;
             }
             if (selected) _shell.Tree.GetComponent<XsrUiSegmentedTrack>(_navigationRoot)!.Selected = button;
