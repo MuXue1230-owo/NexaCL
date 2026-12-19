@@ -30,6 +30,21 @@ internal sealed partial class DesktopThemeSession : IDesktopThemeSettingsSession
     private CancellationTokenSource _requestStop = new();
     private readonly XsrStateId _darkMode;
     internal Func<long, CancellationToken, Task>? WaitForAppearanceConsumers { get; set; }
+
+    internal IDisposable BindAppearanceConsumer(Func<long, CancellationToken, Task> wait)
+    {
+        WaitForAppearanceConsumers = wait;
+        return new AppearanceBinding(this, wait);
+    }
+
+    private sealed class AppearanceBinding(DesktopThemeSession session, Func<long, CancellationToken, Task> wait) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (ReferenceEquals(session.WaitForAppearanceConsumers, wait)) session.WaitForAppearanceConsumers = null;
+        }
+    }
+
     internal Func<string, AvaloniaUiThemeStartupSnapshot, Task>? SaveCommittedStartup { get; set; }
     private readonly SemaphoreSlim _operations = new(1);
     private readonly ConcurrentQueue<(Action Action, TaskCompletionSource Completion)> _renderActions = new();
@@ -178,7 +193,13 @@ internal sealed partial class DesktopThemeSession : IDesktopThemeSettingsSession
             {
                 var active = _active; var committed = _committed; _active = _committed = null;
                 foreach (var prepared in new[] { active, committed }.OfType<PreparedTheme>().DistinctBy(value => value.Candidate.CandidateId))
-                    await RetirePreparedAsync(prepared).ConfigureAwait(false);
+                {
+                    // Release the UI leases, but leave the durable selection for the next launch.
+                    if (prepared.Candidate.Generation == Snapshot.Current.Selection?.Generation)
+                        await ReleasePreparedAsync(prepared, CancellationToken.None).ConfigureAwait(false);
+                    else
+                        await RetirePreparedAsync(prepared).ConfigureAwait(false);
+                }
             }
         }
         finally { _operations.Release(); _operations.Dispose(); _requestStop.Cancel(); _requestStop.Dispose(); _stop.Dispose(); }

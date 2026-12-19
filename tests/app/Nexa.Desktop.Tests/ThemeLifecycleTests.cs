@@ -34,10 +34,15 @@ internal static partial class Program
         AssertEqual(source, fixture.Session.Snapshot.PresentedSourceIdentity);
         AssertEqual("asset(\"fallback.svg\")", fixture.Appearance.Current!.BackgroundResourceId);
         AssertEqual(1, fixture.LeaseCount);
+        using (fixture.Session.BindAppearanceConsumer((_, _) => Task.CompletedTask))
+            AssertTrue(fixture.Session.WaitForAppearanceConsumers is not null);
+        AssertTrue(fixture.Session.WaitForAppearanceConsumers is null);
+        var selected = fixture.Current().Selection;
         fixture.Session.WaitForAppearanceConsumers = (_, _) => throw new ObjectDisposedException("media consumer");
         var disposal = fixture.Session.DisposeAsync().AsTask();
         fixture.Pump(() => disposal.IsCompleted); disposal.GetAwaiter().GetResult();
         AssertEqual(0, fixture.LeaseCount);
+        AssertEqual(selected, fixture.Current().Selection);
 
         static void SetFallbackAssets(string path, bool validFallback)
         {
