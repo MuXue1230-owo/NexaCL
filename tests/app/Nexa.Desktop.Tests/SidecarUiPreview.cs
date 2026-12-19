@@ -58,7 +58,19 @@ internal static partial class Program
                     Set("nsc.device.code", ""); Set("nsc.device.waiting", "false"); Set("nsc.device.idle", "true");
                     await Task.Delay(350);
                     Activate("ui.sidecar.onboarding.continue");
-                    Activate("ui.sidecar.page.open");
+                    Activate("ui.sidecar.page.open", "#NexaMcOnlinePage");
+                    await Capture("online-guest");
+                    Set("nsc.online.idle", "false"); Set("nsc.online.room.visible", "true");
+                    Set("nsc.online.room.title", "陶瓦联机房间"); Set("nsc.online.room.members", "你是房主。请在游戏中选择“对局域网开放”。");
+                    Set("nsc.online.room.invite", "U/TU0H-QLKA-KKCY-G3BT"); Set("nsc.online.room.invite.visible", "true");
+                    Set("nsc.online.room.connection", "房间已开放。复制陶瓦邀请码发给朋友即可加入。");
+                    await Capture("online-host");
+                    Set("nsc.online.room.members", "来自其他启动器的陶瓦联机房间");
+                    Set("nsc.online.room.connection", "已通过陶瓦联机连接。");
+                    Set("nsc.online.room.address.visible", "true"); Set("nsc.online.room.address", "在多人游戏中添加服务器：127.0.0.1:25565");
+                    await Capture("online-joined");
+                    Set("nsc.online.idle", "true"); Set("nsc.online.room.visible", "false");
+                    Activate("ui.sidecar.page.open", "#NexaMcAccountPage");
                     await Capture("account-signed-out");
                     Set("nsc.device.code", "ABCD-EFGH"); Set("nsc.device.waiting", "true"); Set("nsc.device.idle", "false");
                     Set("nsc.auth.message", ""); Set("nsc.auth.message.visible", "false");
@@ -71,6 +83,17 @@ internal static partial class Program
                     for (int i = 0; i < 7; i++)
                     { Set($"nsc.account.level.badge.{i}.visible", "true"); Set($"nsc.account.level.badge.{i}.text", $"社区铭牌 {i + 1} · 未获得\n参与社区活动以解锁"); }
                     await Capture("account-overview");
+                    Activate("ui.sidecar.page.open", "#NexaMcOnlinePage");
+                    Set("nsc.online.available", "true"); Set("nsc.online.status.visible", "false");
+                    await Capture("online-signed-in");
+                    Set("nsc.online.play.selected", "false"); Set("nsc.online.friends.selected", "true");
+                    Set("nsc.online.friends.empty", "false"); Set("nsc.online.friend.0.visible", "true");
+                    Set("nsc.online.friend.0.name", "Nexa 玩家"); Set("nsc.online.friend.0.status", "游戏中 · 生存");
+                    await Capture("online-friends");
+                    Set("nsc.online.friends.selected", "false"); Set("nsc.online.chat.selected", "true");
+                    Set("nsc.online.chat.ready", "true"); Set("nsc.online.chat.peer", "Nexa 玩家");
+                    Set("nsc.online.chat.log", "Nexa 玩家：你好\n我：一起玩吗？");
+                    await Capture("online-chat");
                     Activate("ui.sidecar.page.open", "#NexaMcMarketPage");
                     Set("nsc.market.ready", "true"); Set("nsc.market.home", "true");
                     await Capture("market-home");
@@ -121,6 +144,15 @@ internal static partial class Program
                             string stem = $"{name}-{width}-{(dark ? "dark" : "light")}";
                             bitmap.Save(Path.Combine(output, stem + ".png"), PngBitmapEncoderOptions.Default);
                             File.WriteAllLines(Path.Combine(output, stem + ".txt"), surface.Scene!.Nodes.Select(n => $"{shell.Tree.Name(n.Entity)} | {n.Rect} | {n.Text}"));
+                            if (name == "online-guest")
+                            {
+                                var actions = surface.Scene.Nodes.Where(n => n.IsEnabled)
+                                    .Select(n => shell.Tree.GetComponent<XsrUiCommandBinding>(n.Entity)?.Command.Value).ToArray();
+                                AssertTrue(actions.Contains("nsc.online.room.create") && actions.Contains("nsc.online.room.join"));
+                                AssertFalse(actions.Contains("nsc.online.section") || actions.Contains("nsc.online.refresh"));
+                            }
+                            if (name is "online-host" or "online-joined")
+                                AssertTrue(surface.Scene.Nodes.Any(n => n.Text == "U/TU0H-QLKA-KKCY-G3BT"));
                             if (name == "account-overview")
                             {
                                 var button = surface.Scene!.Nodes.Single(n => shell.Tree.GetComponent<XsrUiCommandBinding>(n.Entity)?.Command.Value == "nsc.account.section"
@@ -143,6 +175,13 @@ internal static partial class Program
                                 var heading = surface.Scene!.Nodes.Single(n => shell.Tree.Name(n.Entity) == "NscMarketDetailTitle");
                                 AssertEqual("真正的主题标题", heading.Text!);
                                 AssertTrue(surface.Scene.Nodes.Any(n => n.Text == "这里是摘要，不是标题"));
+                            }
+                            if (name is "onboarding" or "onboarding-device-code")
+                            {
+                                var card = surface.Scene!.Nodes.Single(n => shell.Tree.Name(n.Entity) == "NexaMcLoginCard").Rect;
+                                var content = surface.Scene.Nodes.Single(n => shell.Tree.Name(n.Entity) == "NexaMcLoginContent").Rect;
+                                AssertTrue(content.X >= card.X + 16 && content.Y >= card.Y + 16);
+                                AssertTrue(content.X + content.Width <= card.X + card.Width - 16);
                             }
                             if (name is "account-device-code" or "onboarding-device-code")
                             {
