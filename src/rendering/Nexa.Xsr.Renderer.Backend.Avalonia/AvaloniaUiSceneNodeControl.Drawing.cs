@@ -81,16 +81,17 @@ internal sealed partial class AvaloniaUiSceneNodeControl
 
         IBrush? background = ThemeGradient(_node.BackgroundGradient) ?? Brush(MaterialColor(style.Background, style.Surface));
         IPen? border = style.BorderWidth > 0 ? new Pen(Brush(style.Border), style.BorderWidth) : null;
-        if (style.CornerRadius > 0)
+        var shape = new RoundedRect(rect, new CornerRadius(Math.Max(0, style.CornerRadius)));
+        if (_node.Shadow is not null)
         {
-            context.DrawRectangle(
-                background,
-                border,
-                new RoundedRect(rect, new CornerRadius(style.CornerRadius)), ThemeShadow());
+            // Restore the logical transform after Skia draws a shadow. Otherwise the next
+            // glyph or icon in this node can inherit the target's DPI transform twice.
+            using (context.PushTransform(Matrix.Identity))
+                context.DrawRectangle(background, border, shape, ThemeShadow());
         }
         else
         {
-            context.DrawRectangle(background, border, new RoundedRect(rect), ThemeShadow());
+            context.DrawRectangle(background, border, shape);
         }
 
         DrawThemeBackgroundImage(context, rect, style);

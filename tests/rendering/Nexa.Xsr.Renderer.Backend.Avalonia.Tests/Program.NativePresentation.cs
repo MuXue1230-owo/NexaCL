@@ -374,6 +374,7 @@ internal static partial class Program
         AssertEqual(36d, Node(surface.Scene!, capsule).Rect.Width);
         Console.WriteLine("PASS: capsule clock commits actual layout width and reduced-motion reversal");
         VerifyCapsuleCaptionScrollChangesActualInkAndKeepsIconFixed();
+        VerifyShadowPreservesScaledCaption();
     }
 
     private static async Task VerifySegmentScrollClock(XsrUiShell shell, AvaloniaUiSceneSurface surface)
