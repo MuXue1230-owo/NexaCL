@@ -18,9 +18,12 @@ internal static partial class Program
                 AssertEqual(7, await process.WaitForExitAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
                 AssertEqual(root, (await File.ReadAllTextAsync(Path.Combine(root, "cwd.txt"))).Trim());
             }
+            // Write at least 128 KiB to each pipe without spending the exit budget on
+            // thousands of shell iterations when several test processes run together.
+            string block = new('x', 1024);
             string output = OperatingSystem.IsWindows()
-                ? "for /L %i in (1,1,5000) do @echo discarded output & echo discarded error 1>&2"
-                : "i=0; while [ $i -lt 5000 ]; do printf 'discarded output\\n'; printf 'discarded error\\n' >&2; i=$((i+1)); done";
+                ? $"for /L %i in (1,1,128) do @(echo {block}&echo {block} 1>&2)"
+                : $"i=0; while [ $i -lt 128 ]; do printf '{block}\\n'; printf '{block}\\n' >&2; i=$((i+1)); done";
             await using (var process = await port.StartAsync(output, root))
                 AssertEqual(0, await process.WaitForExitAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
 
@@ -244,7 +247,7 @@ internal static partial class Program
             else
               printf expired > child-expired.txt
             fi
-            """);
+            """.Replace("\r\n", "\n", StringComparison.Ordinal));
         await File.WriteAllTextAsync(Path.Combine(root, "background.sh"), $$"""
             /bin/sh child.sh &
             i=0
@@ -254,7 +257,7 @@ internal static partial class Program
             done
             [ -f child-ready.txt ] || exit 29
             exit {{exitCode}}
-            """);
+            """.Replace("\r\n", "\n", StringComparison.Ordinal));
         return "exec /bin/sh background.sh";
     }
 
