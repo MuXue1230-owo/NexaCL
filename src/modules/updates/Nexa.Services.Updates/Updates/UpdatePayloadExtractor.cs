@@ -49,6 +49,7 @@ public static class UpdatePayloadExtractor
                 entry.Open(),
                 destination,
                 entry.Length,
+                entry.Crc32,
                 NormalizeArchiveEntryPath(entry.FullName),
                 unixMode, limits.MaximumFileBytes, budget, cancellationToken).ConfigureAwait(false));
             ApplyUnixMode(destination, unixMode);
@@ -108,6 +109,7 @@ public static class UpdatePayloadExtractor
                 entry.DataStream,
                 destination,
                 entry.Length,
+                null,
                 NormalizeArchiveEntryPath(entry.Name),
                 unixMode, limits.MaximumFileBytes, budget, cancellationToken).ConfigureAwait(false));
             ApplyUnixMode(destination, unixMode);
@@ -138,13 +140,14 @@ public static class UpdatePayloadExtractor
         Stream content,
         string destination,
         long declaredLength,
+        uint? expectedCrc,
         string relativePath,
         int? unixMode,
         long maximumFileBytes,
         ArchiveReadBudget budget,
         CancellationToken cancellationToken)
     {
-        string digest = await UpdateArchiveEntry.CopyAndHashAsync(content, destination, declaredLength,
+        string digest = await UpdateArchiveEntry.CopyAndHashAsync(content, destination, declaredLength, expectedCrc,
             maximumFileBytes, budget, cancellationToken).ConfigureAwait(false);
         return new UpdateFileEntry
         {

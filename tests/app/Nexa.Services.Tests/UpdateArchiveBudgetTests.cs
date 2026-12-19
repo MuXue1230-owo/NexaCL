@@ -31,12 +31,15 @@ internal static partial class Program
             }
             WriteZip("a");
             byte[] valid = File.ReadAllBytes(archive);
-            foreach (int declared in new[] { 4, 64 })
+            foreach (int declared in new[] { 4, 64, 32 })
             {
                 byte[] corrupt = (byte[])valid.Clone();
-                for (int i = 0; i <= corrupt.Length - 28; i++)
-                    if (BinaryPrimitives.ReadUInt32LittleEndian(corrupt.AsSpan(i)) == 0x02014b50)
-                        BinaryPrimitives.WriteUInt32LittleEndian(corrupt.AsSpan(i + 24), (uint)declared);
+                // Only alter the file's central directory entry. A correct size with a bad
+                // CRC must also fail when the reader returns exactly the declared length.
+                int header = corrupt.AsSpan().LastIndexOf("PK\x01\x02"u8);
+                AssertTrue(header >= 0);
+                if (declared == 32) corrupt[header + 16] ^= 1;
+                else BinaryPrimitives.WriteUInt32LittleEndian(corrupt.AsSpan(header + 24), (uint)declared);
                 File.WriteAllBytes(archive, corrupt);
                 string staged = Path.Combine(root, "mismatch" + declared);
                 await Rejected(() => UpdatePayloadExtractor.ExtractZipAsync(archive, staged));

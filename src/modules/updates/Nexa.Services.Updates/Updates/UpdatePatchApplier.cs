@@ -200,7 +200,7 @@ public sealed class UpdatePatchApplier
         if (type is not (0 or 0x8000) || size < 0 || (size > 0 && entry.Length != size))
             throw new InvalidDataException($"散包载荷类型或大小不匹配：{memberPath}");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destination))!);
-        string digest = await UpdateArchiveEntry.CopyAndHashAsync(entry.Open(), destination, entry.Length,
+        string digest = await UpdateArchiveEntry.CopyAndHashAsync(entry.Open(), destination, entry.Length, entry.Crc32,
             limits.MaximumFileBytes, budget, token).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(sha256) && !string.Equals(digest, sha256, StringComparison.OrdinalIgnoreCase))
         {

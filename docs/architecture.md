@@ -111,8 +111,9 @@ unique discovered endpoints alongside saved servers without writing them to
 and server-requirement editing are not exposed in this workspace. Internal
 archive/NBT inspection retains its entry, byte, recursion and text budgets.
 
-The local JAR and modpack importers check the expanded length and ZIP CRC32
-of each entry they copy before parsing its manifest or committing staged files.
+Local JAR and modpack imports, full ZIP updates and scatter patch payloads
+check the expanded length and ZIP CRC32 of each entry they copy before parsing
+its manifest or committing staged files.
 This catches truncated reads even when the platform stream stops at the declared
 length. The original archive digest and provider checks remain mandatory.
 

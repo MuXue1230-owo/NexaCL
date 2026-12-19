@@ -16,16 +16,16 @@ internal sealed class ArchiveReadBudget(long limit)
 
     internal static Task CopyAsync(Stream input, Stream output, long declaredLength, long perEntryLimit,
         ArchiveReadBudget budget, CancellationToken token) =>
-        CopyCoreAsync(input, output, declaredLength, perEntryLimit, budget, null, token);
+        CopyAsync(input, output, declaredLength, perEntryLimit, budget, null, token);
 
     internal static async Task CopyEntryAsync(ZipArchiveEntry entry, Stream output, long perEntryLimit,
         ArchiveReadBudget budget, CancellationToken token)
     {
         await using var input = entry.Open();
-        await CopyCoreAsync(input, output, entry.Length, perEntryLimit, budget, entry.Crc32, token).ConfigureAwait(false);
+        await CopyAsync(input, output, entry.Length, perEntryLimit, budget, entry.Crc32, token).ConfigureAwait(false);
     }
 
-    private static async Task CopyCoreAsync(Stream input, Stream output, long declaredLength, long perEntryLimit,
+    internal static async Task CopyAsync(Stream input, Stream output, long declaredLength, long perEntryLimit,
         ArchiveReadBudget budget, uint? expectedCrc, CancellationToken token)
     {
         if (declaredLength < 0 || declaredLength > perEntryLimit)

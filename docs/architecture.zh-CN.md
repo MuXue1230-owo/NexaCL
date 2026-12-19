@@ -53,7 +53,7 @@ operation IDs and public Sidecar protocol/SDK contracts remain unchanged.
 此工作区不提供通用文件／NBT 查看器、独立内容查看入口或服务器要求编辑表单。
 内部归档／NBT 解析继续执行条目数、字节数、递归和文本预算。
 
-本地 JAR 和整合包导入器在复制条目时同时核对展开长度与 ZIP CRC32，
+本地 JAR 和整合包导入、完整 ZIP 更新和散包补丁在复制条目时同时核对展开长度与 ZIP CRC32，
 检查通过后才解析清单或提交暂存文件。即使平台流在声明长度处停止读取，
 也能识别校验值不符的截断内容。归档摘要和来源校验继续保留。
 
