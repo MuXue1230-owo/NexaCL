@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   market:
-    if: github.repository == 'Nexa-MC/NexaCL' && github.ref == 'refs/heads/main'
+    if: github.repository == 'MuXue1230-owo/NexaCL' && github.ref == 'refs/heads/main'
     name: Market ${{ matrix.rid }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ startsWith(matrix.rid, 'osx-') && 75 || 45 }}

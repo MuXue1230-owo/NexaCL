@@ -6,7 +6,7 @@ This repository is for **NexaCL derivative developers, contributors, and maintai
 
 This [source repository](https://github.com/MuXue1230-owo/NexaCL) uses Git SHA-256. Clone it separately with Git 2.30 or newer. See [migration history](docs/repository-migration.md) for the retained commits and upstream signatures.
 
-Players can find installers and release notes on [Releases](https://github.com/Nexa-MC/NexaCL/releases). This README explains how to understand, build, modify, and distribute the source.
+Players can find installers and release notes on [Releases](https://github.com/MuXue1230-owo/NexaCL/releases). This README explains how to understand, build, modify, and distribute the source.
 
 | Goal | Start here |
 | --- | --- |

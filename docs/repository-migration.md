@@ -8,8 +8,16 @@ uses Git SHA-256 objects. Its root is the XSR clean-slate snapshot from
 The import through [196839060](https://github.com/Nexa-MC/NexaCL/commit/196839060761c08821ccc9592b1b552b8ccbc398)
 preserves 985 commits, including 13 merges, with their original files, authors,
 dates and messages. Commit IDs change. Signatures over the old objects remain
-verifiable only in the original repository. Historical tags, signed releases and
-independently pinned Sidecar inputs remain there or in their respective upstream repositories.
+verifiable only in the original repository. [Alpha 34](https://github.com/MuXue1230-owo/NexaCL/releases/tag/v2.0.0.alpha.34)
+uses the matching [SHA-256 source snapshot](https://github.com/MuXue1230-owo/NexaCL/commit/9b987a113bea115a977cf26d86eac53568cf6c25fa2dc7f629a694d6af2efbd0).
+Its 102 original files include 51 detached signatures. Older releases and
+the independently pinned Sidecar inputs keep their original locations.
+
+New launcher builds query this public repository first. A missing GitHub
+repository allows a lookup on the previous distribution mirror. Asset URLs
+must match the responding repository and tag. The update helper verifies the
+publisher's original key, signed manifest and package hashes before activation.
+Existing signed clients retain the update routes they shipped with.
 
 Clone the SHA-256 repository into a new directory with Git 2.30 or newer.
 Use `git rev-parse --show-object-format` to check the local format. Keep uncommitted

@@ -33,7 +33,7 @@ jobs:
           {
               using var request = new HttpRequestMessage(HttpMethod.Post, "https://nexa-telemetry.pcln.workers.dev/v1/events")
               { Content = new StringContent("[]", Encoding.UTF8, "application/json") };
-              if (mode != "no-user-agent") request.Headers.UserAgent.ParseAdd("NexaCL/2.0 (+https://github.com/Nexa-MC/NexaCL)");
+              if (mode != "no-user-agent") request.Headers.UserAgent.ParseAdd("NexaCL/2.0 (+https://github.com/MuXue1230-owo/NexaCL)");
               try
               {
                   using var response = await http.SendAsync(request);

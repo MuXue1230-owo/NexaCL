@@ -2,7 +2,15 @@
 
 English | [简体中文](releasing.zh-CN.md)
 
-A release includes source verification, six-platform builds, complete distribution signatures, and independent update-source verification. Success requires a public Release with verified assets, not merely a tag or started workflow.
+Publish new releases from [MuXue1230-owo/NexaCL](https://github.com/MuXue1230-owo/NexaCL).
+Verify the source, builds for six targets, distribution signatures, visitor downloads and the separate update mirror.
+The mirror must run the publisher template for this repository before synchronizing a new version.
+
+For an existing signed release such as Alpha 34, match the historical source tree
+and attach the original assets to a draft at that commit. Verify the signed manifest,
+every detached signature and the uploaded SHA-256 digests before publication.
+Pushing a version tag starts a fresh build. The published-release handler skips
+a draft that already contains `SHA256SUMS.asc`. The numbered steps below cover new builds.
 
 On branch pushes outside `Nexa-MC/NexaCL`, a checkout with neither a Market token nor a publisher key runs the release tests and metadata checks only. Without an Explorer signing identity the Windows installer workflow still builds and tests the helper and native fixtures. The job notices identify missing signing coverage. Tags, releases and manual packaging runs always require the actual credentials.
 

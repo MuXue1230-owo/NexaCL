@@ -7,14 +7,13 @@ import tempfile
 from pathlib import Path
 
 from manifest import release_channel
+from metadata import LAUNCHER_REPOSITORY as SOURCE, UPDATE_REPOSITORY as DESTINATION
 from release_notes import get_release, require_notes
 from sign import verify_signatures
 from delta import INDEX_NAME, digest, validate_index
 from verify import expected_names
 from refresh_sidecars import refreshable, upload_order
 
-SOURCE = "Nexa-MC/NexaCL"
-DESTINATION = "Nexa-MC/NexaCL-Update"
 MAXIMUM_ASSET_BYTES = 2 * 1024**3
 
 

@@ -16,12 +16,12 @@ import shutil
 import subprocess
 
 from manifest import release_channel
+from metadata import LAUNCHER_REPOSITORY as SOURCE
 from market_ci import PACKAGE as MARKET, built_lock
 from sidecar_catalog import RIDS
 from sign import FINGERPRINT, gpg, import_public, keyring, sign_files
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = 'Nexa-MC/NexaCL'
 SUMS = 'SHA256SUMS'
 
 

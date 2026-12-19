@@ -7,9 +7,9 @@ import time
 from pathlib import Path
 
 from manifest import release_channel
+from metadata import LAUNCHER_REPOSITORY as REPOSITORY
 from sign import verify_signatures
 
-REPOSITORY = "Nexa-MC/NexaCL"
 
 
 def api(path):

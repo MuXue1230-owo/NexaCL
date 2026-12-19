@@ -8,6 +8,9 @@ from pathlib import Path
 
 from release_notes import require_notes
 
+LAUNCHER_REPOSITORY = "MuXue1230-owo/NexaCL"
+UPDATE_REPOSITORY = "Nexa-MC/NexaCL-Update"
+
 TAG = re.compile(r"v?((0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))(?:\.(alpha|beta)\.([1-9]\d*)|\.ci\.([0-9a-f]{6}))?$")
 
 

@@ -10,11 +10,11 @@ from pathlib import Path
 
 from delta import MAX_HISTORY_SOURCES, MAX_PACKAGE, RIDS, canonical_order, digest, package_name
 from manifest import release_channel, unique_object
+from metadata import LAUNCHER_REPOSITORY as REPOSITORY, UPDATE_REPOSITORY
 from sign import FINGERPRINT, gpg, import_public, keyring
 from verify import expected_names
 
-REPOSITORY = "Nexa-MC/NexaCL"
-REPOSITORIES = ("Nexa-MC/NexaCL-Update", REPOSITORY, "Nexa-MC/PCL-N")
+REPOSITORIES = (REPOSITORY, UPDATE_REPOSITORY, "Nexa-MC/NexaCL", "Nexa-MC/PCL-N")
 ROOT = Path(__file__).resolve().parents[2]
 HISTORY_LIST_LIMIT = MAX_HISTORY_SOURCES + 1  # The current release may already be present.
 HISTORY_LIST_BYTES = 4 * 1024 * 1024

@@ -4,7 +4,7 @@
 
 本仓库面向 **NexaCL 衍生项目开发者、功能贡献者和维护者**。它包含基于 .NET 10、NativeAOT 与 XSR 的 Minecraft Java 启动器源码，支持 Windows、macOS、Linux 的 x64 和 ARM64。
 
-普通用户下载安装包及阅读版本说明请访问 [Releases](https://github.com/Nexa-MC/NexaCL/releases)；这里的说明用于理解、构建和修改源码。
+普通用户下载安装包及阅读版本说明请访问 [Releases](https://github.com/MuXue1230-owo/NexaCL/releases)；这里的说明用于理解、构建和修改源码。
 
 当前[源码仓库](https://github.com/MuXue1230-owo/NexaCL)采用 Git SHA-256。请用 Git 2.30 或更新版本单独克隆。清仓提交及其后的历史保留在此，旧签名和发布标签可在上游查阅。详见[迁移记录](docs/repository-migration.md)。
 

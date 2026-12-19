@@ -76,16 +76,18 @@ class HistoryMergeTests(unittest.TestCase):
         return history.merged_history_candidates([(repo, json.dumps(records).encode()) for repo, records in rows], CURRENT)
 
     def test_deduplicates_mirrors_with_pinned_priority_and_retains_original_tags(self):
-        updates, source, legacy = history.REPOSITORIES
+        source, updates, archive, legacy = history.REPOSITORIES
         previous = record("v" + PREVIOUS)
         older = dict(record("v2.0.0.alpha.4", 2), published_at="2026-09-01T00:00:00Z")
-        self.assertEqual([(PREVIOUS, "v" + PREVIOUS, updates), ("2.0.0.alpha.4", older["tag_name"], legacy)], self.merge([
-            (updates, [previous]), (source, [record(PREVIOUS, 3)]), (legacy, [older])]))
+        self.assertEqual("MuXue1230-owo/NexaCL", source)
+        self.assertEqual([(PREVIOUS, "v" + PREVIOUS, source), ("2.0.0.alpha.4", older["tag_name"], legacy)], self.merge([
+            (source, [previous]), (updates, [record(PREVIOUS, 3)]), (archive, [previous]), (legacy, [older])]))
+        self.assertEqual([(PREVIOUS, "v" + PREVIOUS, archive)], self.merge([(archive, [previous])]))
 
     def test_newer_source_precedes_older_mirror_in_the_single_five_record_window(self):
-        updates, source, legacy = history.REPOSITORIES
+        source, updates, archive, legacy = history.REPOSITORIES
         incompatible = [dict(record(f"v2.0.0.beta.{i}", i), published_at="2026-10-02T00:00:00Z") for i in range(1, 6)]
-        self.assertEqual([], self.merge([(updates, [record("v" + PREVIOUS, 77)]), (source, incompatible), (legacy, [])]))
+        self.assertEqual([], self.merge([(source, incompatible), (updates, [record("v" + PREVIOUS, 77)]), (archive, []), (legacy, [])]))
 
     def test_untrusted_roots_invalid_dates_and_duplicate_catalogs_fail(self):
         for rows in [[("other/repo", [])], [(history.REPOSITORY, [dict(record("v" + PREVIOUS), published_at=None)])],
@@ -170,7 +172,7 @@ class HistoryFetchTests(unittest.TestCase):
         self.signature_url = self.manifest_url + ".asc"
         self.responses = {url.replace(previous_base, self.asset_base): value for url, value in self.responses.items()}
         self.fetch()
-        self.assertEqual(11, len(self.calls))
+        self.assertEqual(len(self.repositories) + 8, len(self.calls))
         self.assertEqual(6, len(list(self.output.glob("*/*"))))
         self.assertTrue(all(url.startswith(self.asset_base) for url in self.calls if "/releases/download/" in url))
 

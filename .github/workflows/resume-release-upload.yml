@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   resume:
-    if: github.repository == 'Nexa-MC/NexaCL' && github.ref == 'refs/heads/main'
+    if: github.repository == 'MuXue1230-owo/NexaCL' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
