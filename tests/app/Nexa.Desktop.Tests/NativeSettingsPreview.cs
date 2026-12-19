@@ -38,7 +38,7 @@ internal static partial class Program
     private static async Task<int> RunNativeSettingsPreviewAsync(string theme, string outputDirectory)
     {
         Directory.CreateDirectory(outputDirectory);
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         bool dark = theme == "dark";
         await using var startup = await AvaloniaUiStartupSession.StartWithAppearanceAsync([], disableHardwareAcceleration: true,
             new AvaloniaUiStartupAppearance(dark ? XsrUiThemeMode.Dark : XsrUiThemeMode.Light, ReducedMotion: true),
@@ -59,6 +59,9 @@ internal static partial class Program
             {
                 fixture = new(new ImmediateInstanceSource([]));
                 AssertTrue(fixture.Foundation.Host.Settings.SetValue("UiDarkMode", dark ? 1 : 0).IsSuccess);
+                // DesktopPresentationSession replaces the startup flag with the committed preference.
+                AssertTrue(fixture.Foundation.Host.SettingsPolicy.Set(new("appearance.reduced-motion", SettingsLayer.Global,
+                    new(SettingsOverrideMode.Custom, "true"))).IsSuccess);
                 appearance = new(fixture.Shell, fixture.Store, actions);
                 presentation = new(fixture.Shell, fixture.Store, actions.SetWindowResizeEnabled,
                     actions.SetAnimationFrameRate, fixture.Foundation.Queries, action => Dispatcher.UIThread.Post(action));
@@ -147,15 +150,21 @@ internal static partial class Program
                 f.Shell.Tree.GetComponent<XsrUiScroll>(body.Entity)!.OffsetY = 0;
                 f.Shell.Tree.MarkDirty(body.Entity, XsrUiDirtyKinds.Layout);
                 surface!.CommitScene();
-                var option = FindByKey(f.Shell, surface!.Scene!, "SettingsOption.appearance.theme-mode." + (dark ? "0" : "1"));
-                Emit(f.Intents, "ui.settings.choice", option.Entity);
-                surface!.CommitScene();
             }, timeout.Token);
-            await Eventually(() => !controller.SettingsWritePending && f.Shell.Renderer.ColorScheme.IsDark != dark
-                && surface!.Scene!.Nodes.Any(node => f.Shell.Tree.Name(node.Entity)
-                    == "SettingsOption.appearance.theme-mode." + (dark ? "0" : "1") && node.IsSelected));
+            async Task SwitchPalette(bool useDark)
+            {
+                string key = "SettingsOption.appearance.theme-mode." + (useDark ? "1" : "0");
+                await startup.InvokeAsync(() =>
+                {
+                    Emit(f.Intents, "ui.settings.choice", FindByKey(f.Shell, surface!.Scene!, key).Entity);
+                    surface.CommitScene();
+                }, timeout.Token);
+                await Eventually(() => !controller.SettingsWritePending && f.Shell.Renderer.ColorScheme.IsDark == useDark
+                    && surface!.Scene!.Nodes.Any(node => f.Shell.Tree.Name(node.Entity) == key && node.IsSelected));
+            }
+            await SwitchPalette(!dark);
             await startup.InvokeAsync(() => Capture("theme-switch"), timeout.Token);
-            await Task.Delay(1200, timeout.Token);
+            await SwitchPalette(dark);
             await SelectCategory("game");
             await Task.Delay(500, timeout.Token);
             await startup.InvokeAsync(() =>
@@ -345,6 +354,9 @@ internal static partial class Program
                 string instance = Path.Combine(f.TemporaryDirectory, "minecraft", "versions", "instance-preview");
                 EnableInstanceDevelopmentMode(f, instance);
                 var queries = new XsrQueryRouterBuilder();
+                AssertTrue(f.Foundation.Queries.TryResolve(SettingsLaunchProfileContract.Query, out var profiles));
+                queries.Register<SettingsLaunchProfilesQuery, SettingsLaunchProfilesSnapshot>(SettingsLaunchProfileContract.Query,
+                    (q, ct) => f.Foundation.Queries.QueryAsync<SettingsLaunchProfilesQuery, SettingsLaunchProfilesSnapshot>(profiles, q, cancellationToken: ct));
                 f.Foundation.Queries.TryResolve(SettingsPolicyContract.CatalogQuery, out var catalog);
                 f.Foundation.Queries.TryResolve(SettingsPolicyContract.EffectiveQuery, out var effective);
                 queries.Register<SettingsCatalogQuery, SettingsCatalogSnapshot>(SettingsPolicyContract.CatalogQuery,
@@ -455,12 +467,44 @@ internal static partial class Program
                     XsrUiEntityId nav = default; f.Shell.Tree.Walk(diagnostics.Page, entity =>
                     { if (f.Shell.Tree.Name(entity) == "SettingsNav." + page) nav = entity; return true; });
                     AssertTrue(nav.IsAssigned); Emit(f.Intents, "ui.settings.section", nav); surface.CommitScene();
-                    await diagnostics.PrepareVisibleStartupAsync(timeout.Token); await Task.Delay(500, timeout.Token); surface.CommitScene();
+                    await diagnostics.PrepareVisibleStartupAsync(timeout.Token);
+                    var pager = FindNativeNxmlSettingsTree(diagnostics.Page, "SettingsPager", f.Shell.Tree);
+                    // During a slide the incoming body exists but its off-screen children are still culled.
+                    // Only this pager needs to settle. Other pages may have ongoing progress animations.
+                    while (diagnostics.SelectedSection != page
+                        || surface.Scene!.Nodes.Count(node => f.Shell.Tree.Name(node.Entity) == "SettingsSections" && node.Scroll is not null) != 1
+                        || !surface.Scene.Nodes.Any(node => node.Entity ==
+                            f.Shell.Tree.Children(pager)[f.Shell.Tree.GetComponent<XsrUiPager>(pager)!.PageIndex]))
+                    {
+                        await Task.Delay(16, timeout.Token);
+                        surface.CommitScene();
+                    }
+                    surface.CommitScene();
                 }
-                await ToolPage("overview");
+                async Task WaitForFileView(string key)
+                {
+                    // The tree contains both list and editor controls while the file query is in flight.
+                    // Wait for the requested branch before scrolling its selected settings section.
+                    while (true)
+                    {
+                        surface.CommitScene();
+                        XsrUiEntityId target = default;
+                        f.Shell.Tree.Walk(diagnostics.Page, entity =>
+                        { if (f.Shell.Tree.Name(entity) == key) target = entity; return true; });
+                        var current = target;
+                        while (current.IsAssigned && current != diagnostics.Page
+                            && f.Shell.Tree.GetComponent<XsrUiElement>(current)?.IsVisible != false)
+                            current = f.Shell.Tree.Parent(current);
+                        if (current == diagnostics.Page) return;
+                        await Task.Delay(16, timeout.Token);
+                    }
+                }
+                await ToolPage("game");
                 var toolScene = surface.Scene!;
                 ShowSettingsFixtureControl(f, diagnostics, ref toolScene, "InstanceDevelopmentMode", f.Shell.Renderer.Viewport);
                 surface.CommitScene(); Capture("instance-development");
+                await ToolPage("overview");
+                toolScene = surface.Scene!;
                 var offline = ShowSettingsFixtureControl(f, diagnostics, ref toolScene, "InstanceOfflineReadiness.Check", f.Shell.Renderer.Viewport);
                 f.Shell.Renderer.Activate(offline.Entity); surface.CommitScene(); surface.CommitScene();
                 ShowSettingsFixtureControl(f, diagnostics, ref toolScene, "InstanceOfflineReadiness.Result", f.Shell.Renderer.Viewport);
@@ -471,15 +515,18 @@ internal static partial class Program
                 ShowSettingsFixtureControl(f, diagnostics, ref toolScene, "RecoveryTimeline." + new Guid(9, 0, 0, new byte[8]), f.Shell.Renderer.Viewport);
                 surface.CommitScene(); Capture("instance-timeline-points");
                 await ToolPage("files");
+                await WaitForFileView("FileWorkspace.NextFiles");
                 ShowSettingsFixtureControl(f, diagnostics, ref toolScene, "FileWorkspace.NextFiles", f.Shell.Renderer.Viewport);
                 surface.CommitScene(); Capture("instance-files");
                 var openFile = ShowSettingsFixtureControl(f, diagnostics, ref toolScene, "FileWorkspace.Open." +
                     Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("config//preview-0.cfg")))[..24], f.Shell.Renderer.Viewport);
                 f.Shell.Renderer.Activate(openFile.Entity); surface.CommitScene(); surface.CommitScene();
+                await WaitForFileView("FileWorkspaceLineEditor");
                 ShowSettingsFixtureControl(f, diagnostics, ref toolScene, "FileWorkspaceLineEditor", f.Shell.Renderer.Viewport);
                 surface.CommitScene(); Capture("instance-file-editor");
                 var previewSave = ShowSettingsFixtureControl(f, diagnostics, ref toolScene, "FileWorkspace.Preview", f.Shell.Renderer.Viewport);
                 f.Shell.Renderer.Activate(previewSave.Entity); surface.CommitScene(); surface.CommitScene();
+                await WaitForFileView("FileWorkspace.Save");
                 ShowSettingsFixtureControl(f, diagnostics, ref toolScene, "FileWorkspace.Save", f.Shell.Renderer.Viewport);
                 surface.CommitScene(); Capture("instance-file-preview");
                 window.Width = 820; window.UpdateLayout(); await Task.Delay(200, timeout.Token);
@@ -670,7 +717,9 @@ internal static partial class Program
                     Emit(f.Intents, "ui.settings.section", FindByKey(f.Shell, surface!.Scene!, "SettingsNav." + id).Entity);
                     surface!.CommitScene();
                 }, timeout.Token);
-                await Eventually(() => controller.SelectedSection == id);
+                await Eventually(() => controller.SelectedSection == id
+                    && AvaloniaUiRuntimeDiagnostics.Capture().ActiveMotionTracks == 0
+                    && surface!.Scene!.Nodes.Any(node => f.Shell.Tree.Name(node.Entity) == "SettingsSections" && node.Scroll is not null));
             }
 
             async Task Eventually(Func<bool> condition)

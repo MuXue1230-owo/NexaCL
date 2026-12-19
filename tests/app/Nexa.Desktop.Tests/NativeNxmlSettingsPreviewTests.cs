@@ -195,7 +195,8 @@ internal static partial class Program
                 AssertEqual(exportName, Find("ExportName").Entity); AssertEqual(exportName, f.Shell.Renderer.Focused);
                 AssertOwned("ExportWorkspace"); AssertEqual(0, h.ExportWrites); AssertEqual(0, h.ServerWrites);
             }, timeout.Token);
-            await Show("ExportName");
+            await Top();
+            await Show("Export.Format");
             await CapturePair("instance-export-editor", exportName);
 
             await NavigateLaunch("ui.navigation.launch", "LaunchPage");
@@ -240,7 +241,9 @@ internal static partial class Program
             {
                 await Eventually(() => Has("SettingsNav." + id));
                 await startup.InvokeAsync(() => { Emit(f.Intents, "ui.settings.section", Find("SettingsNav." + id).Entity); surface!.CommitScene(); }, timeout.Token);
-                await Eventually(() => page.SelectedSection == id);
+                await Eventually(() => page.SelectedSection == id
+                    && AvaloniaUiRuntimeDiagnostics.Capture().ActiveMotionTracks == 0
+                    && surface!.Scene!.Nodes.Count(node => f.Shell.Tree.Name(node.Entity) == "SettingsSections" && node.Scroll is not null) == 1);
                 await Top();
             }
             async Task Activate(string key)

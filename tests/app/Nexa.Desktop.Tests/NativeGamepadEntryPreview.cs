@@ -40,7 +40,9 @@ internal static partial class Program
                         entry.Step([pad], 0); entry.UpdatePresentation(1200);
                         await Task.Delay(400);
                         window.Activate();
-                        await Task.Delay(150);
+                        var activation = Stopwatch.StartNew();
+                        while (!window.IsActive && activation.Elapsed < TimeSpan.FromSeconds(3))
+                            await Task.Delay(16);
                         AssertTrue(window.IsActive);
                         Save($"prompt-{layout}-{(dark ? "dark" : "light")}");
                         AssertTrue(window.GetVisualDescendants().OfType<AvaloniaUiSceneNodeControl>()
@@ -111,7 +113,7 @@ internal static partial class Program
                         await Task.Delay(150);
                         AssertEqual(global::Avalonia.Controls.WindowState.Normal, window.WindowState);
                         AssertTrue(Math.Abs(window.Width - 1100) < 1); AssertTrue(Math.Abs(window.Height - 750) < 1);
-                        AssertTrue(Math.Abs(window.Bounds.Width - 1100) < 1); AssertTrue(Math.Abs(window.Bounds.Height - 750) < 1);
+                        AssertRestoredSize();
                         window.WindowState = global::Avalonia.Controls.WindowState.Maximized;
                         await Task.Delay(200);
                         Console.WriteLine($"Before maximized entry: requested={window.Width}x{window.Height} actual={window.Bounds.Size} state={window.WindowState}");
@@ -120,12 +122,19 @@ internal static partial class Program
                         Console.WriteLine($"After maximized entry: requested={window.Width}x{window.Height} actual={window.Bounds.Size} state={window.WindowState}");
                         AssertEqual(global::Avalonia.Controls.WindowState.Maximized, window.WindowState);
                         window.WindowState = global::Avalonia.Controls.WindowState.Normal; await Task.Delay(200);
-                        AssertEqual(new Size(1100, 750), window.Bounds.Size);
+                        AssertRestoredSize();
                         window.WindowState = global::Avalonia.Controls.WindowState.FullScreen; await Task.Delay(200);
                         window.SetImmersivePresentation(true); window.SetImmersivePresentation(false);
                         AssertEqual(global::Avalonia.Controls.WindowState.FullScreen, window.WindowState);
                     }
                     finally { fixture.Shell.Renderer.ReducedMotion = true; entry.Close(); window.Close(); }
+
+                    void AssertRestoredSize()
+                    {
+                        // Window managers restore whole physical pixels. At 125% a 750 DIP height is 937.5 px.
+                        AssertTrue(Math.Abs(window.Bounds.Width - 1100) * window.RenderScaling < 1);
+                        AssertTrue(Math.Abs(window.Bounds.Height - 750) * window.RenderScaling < 1);
+                    }
 
                     void Save(string name)
                     {

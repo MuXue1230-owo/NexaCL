@@ -188,6 +188,9 @@ internal static partial class Program
 
             async Task CaptureStage(string stage)
             {
+                // Navigation can admit the destination before the native transition has painted it.
+                if (stage is "detail" or "back")
+                    await Eventually(() => AvaloniaUiRuntimeDiagnostics.Capture().ActiveMotionTracks == 0);
                 string? marker = null;
                 await startup.InvokeAsync(() =>
                 {
