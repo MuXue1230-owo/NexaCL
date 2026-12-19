@@ -4,19 +4,26 @@
 
 从仓库根目录执行，先构建，再运行依赖编译程序集的架构检查。不要与检查同时写入相同 `bin/obj`。
 
+托管运行时测试覆盖内核和进程内协议。6 项真实 Sidecar 包的启动、监督与回收测试由 Windows、Linux、macOS 的 NativeAOT 任务强制执行。测试包只需要独立的原生可执行文件及测试数据，无需把托管输出目录复制到临时目录。请保持杀毒软件启用。
+
+在装好原生工具链的机器上可用 `dotnet publish tests/runtime/Nexa.Xsr.Runtime.Tests -c Release -p:PublishAot=true -o artifacts/runtime-aot` 发布，然后给输出目录中的 `Nexa.Xsr.Runtime.Tests` 可执行文件传入 `--require-native-packages`。托管构建收到这个参数会报错，防止误把它当成原生测试结果。
+
 ```sh
 dotnet restore NexaCL.slnx
-dotnet build NexaCL.slnx -c Release -m:1
-dotnet run --project tests/architecture/Nexa.Xsr.ArchitectureTests -c Release --no-build -- --repo-root .
-dotnet run --project tests/runtime/Nexa.Xsr.Runtime.Tests -c Release --no-build
-dotnet run --project tests/app/Nexa.Services.Tests -c Release --no-build
-dotnet run --project tests/app/Nexa.Desktop.Tests -c Release --no-build
-python -m unittest discover -s eng/release -p 'test_*.py'
+dotnet build NexaCL.slnx -c Release --no-restore
+python eng/test.py
+python eng/test.py --release
+python eng/sidecar/generate_host_business.py --verify-all
+python eng/xsr/generate_service_wire.py --check-sidecar
 python eng/xsr/generate_account_routes.py --check
 python eng/xsr/generate_host_service_catalog.py --check
 ```
 
-其余 Renderer、Sidecar、主题和原生端口测试按 `NexaCL.slnx` 及对应工作流执行。多数项目是可执行测试入口，不应以空的 `dotnet test` 结果代替执行。`eng/architecture/verify_layout.py` 检查项目位置、引用路径、依赖基线及文档链接。
+`python eng/test.py` 使用已编译的 Release 输出，默认最多 3 个进程并行运行 9 组托管测试。用例最多的服务套件拆分给至多 3 个进程，每个进程有独立的临时目录。每项用例只执行一次，汇总按进程计数。加 `-j 1` 可串行复现，加 `-v` 可查看成功用例。
+
+Linux 的 X11 探针需要显示环境，可用 `xvfb-run -a python3 eng/test.py`。只验证 Sidecar 时可运行 `python eng/test.py sidecar runtime`。加 `--release` 改为按模块运行发布工具的 Python 测试。原生端口测试见对应工作流。
+
+多数项目是可执行测试入口，不应以空的 `dotnet test` 结果代替执行。`eng/architecture/verify_layout.py` 检查项目位置、引用路径、依赖基线及文档链接。
 
 `xsr-ci.yml` 执行构建、语义架构检查、插桩、业务回归、NXML／主题、格式与 AOT／trim 检查。`native-engines.yml` 验证独立原生边界。`launcher-build.yml` 验证六 RID 的正式发布闭包、镜像可复现、真实窗口、签名 Sidecar、安装及更新事务，最后验证完整包、差分重建和分发签名。
 

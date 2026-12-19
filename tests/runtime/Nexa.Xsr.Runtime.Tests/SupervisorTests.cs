@@ -51,9 +51,6 @@ internal static partial class Program
         {
             string nativeHost = Path.Combine(AppContext.BaseDirectory,
                 OperatingSystem.IsWindows() ? "Nexa.Xsr.Runtime.Tests.exe" : "Nexa.Xsr.Runtime.Tests");
-            // NativeAOT has no DLL dependencies; CoreCLR apphost uses adjacent test assemblies.
-            foreach (string file in Directory.EnumerateFiles(AppContext.BaseDirectory))
-                File.Copy(file, Path.Combine(directory, Path.GetFileName(file)));
             string path = Path.Combine(directory, "provider.nsc");
             File.Copy(nativeHost, path);
             if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);

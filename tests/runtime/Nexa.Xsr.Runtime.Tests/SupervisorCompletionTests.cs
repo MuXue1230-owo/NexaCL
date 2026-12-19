@@ -511,8 +511,6 @@ internal static partial class Program
         public CompleteSupervisorFixture()
         {
             Directory.CreateDirectory(DirectoryPath);
-            foreach (string file in Directory.EnumerateFiles(AppContext.BaseDirectory))
-                File.Copy(file, Path.Combine(DirectoryPath, Path.GetFileName(file)));
             File.WriteAllText(Path.Combine(DirectoryPath, "sidecar-full.fixture"), "fixture");
         }
         public string ImagePath(string package) => Path.Combine(DirectoryPath, package + ".nsc");

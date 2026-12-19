@@ -562,7 +562,11 @@ internal static partial class Program
         string workflow = File.ReadAllText(workflowPath);
         string[] requiredFragments =
         [
-            "dotnet run --project tests/rendering/Nexa.Xsr.Renderer.Nxml.Tests/Nexa.Xsr.Renderer.Nxml.Tests.csproj",
+            "xvfb-run -a python3 eng/test.py --verbose",
+            "python3 eng/sidecar/generate_host_business.py --verify-all",
+            "python3 eng/xsr/generate_service_wire.py --check-sidecar",
+            "native-sidecar-host-tests/Nexa.Xsr.Runtime.Tests",
+            "& $binary --require-native-packages",
             "dotnet publish tests/rendering/Nexa.Xsr.Renderer.Nxml.Tests/Nexa.Xsr.Renderer.Nxml.Tests.csproj",
             "-p:PublishAot=true",
             "pxml-aot/Nexa.Xsr.Renderer.Nxml.Tests",
@@ -579,6 +583,14 @@ internal static partial class Program
             {
                 failures.Add($"The XSR CI workflow is missing the Wave 3 gate fragment '{requiredFragment}'.");
             }
+        }
+
+        string runner = File.ReadAllText(RepositoryPath(repositoryRoot, "eng", "test.py"));
+        foreach (string suite in ExecutableProjects.Where(name => name.EndsWith("Tests", StringComparison.Ordinal)
+            && name is not ("Nexa.Native.Ui.Tests" or "Nexa.Xsr.Renderer.Backend.Native.Tests")))
+        {
+            if (!runner.Contains($"\"{suite}\"", StringComparison.Ordinal))
+                failures.Add($"The managed test runner is missing {suite}.");
         }
     }
 

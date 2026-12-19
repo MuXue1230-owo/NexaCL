@@ -32,11 +32,6 @@ internal static partial class Program
         ("initial snapshot preserves store and owns candidate values", Sync(CoreInitialSnapshotPreservesStoreAndOwnsCandidateValues)),
         ("initial snapshot rejects invalid candidates without publication", Sync(CoreInitialSnapshotRejectsInvalidCandidatesWithoutPublication)),
         ("initial snapshot races writers and readers without lost writes", CoreInitialSnapshotRacesWritersAndReadersWithoutLosingWrites),
-        ("physical Sidecar Host API completes lifecycle", PhysicalSidecarHostApiCompletesLifecycle),
-        ("physical Sidecar recovery is bounded and isolated", PhysicalSidecarRecoveryIsBoundedAndIsolated),
-        ("physical Sidecar reload reverifies admitted packages", PhysicalSidecarReloadReverifiesAdmittedPackages),
-        ("Sidecar memory quiescence preserves ownership", PhysicalSidecarMemoryQuiescencePreservesOwnership),
-        ("Sidecar disposal cancels unpublished startup", SupervisorDisposalCancelsUnpublishedStartup),
         ("Sidecar handshake owns deadline and terminal cleanup", SessionHandshakeOwnsDeadlineAndTerminalCleanup),
         ("Sidecar lifecycle serializes initial reader phases", SessionLifecycleSerializesInitialReaderPhases),
         ("Sidecar registration requires negotiated binary stream features", SessionRegistrationRequiresNegotiatedBinaryAndStreamFeatures),
@@ -89,7 +84,6 @@ internal static partial class Program
         ("inactive signals allocate nothing and wire rejects missing identity", Sync(InactiveSignalsAllocateNothingAndWireRejectsMissingIdentity)),
         ("sidecar shutdown tolerates an already closed transport", SidecarShutdownIsSafeAfterTransportClosure),
         ("extension registration commits atomically and retires with session", ExtensionsCommitAtomicallyAndRetireWithSession),
-        ("renamed executable connects and registers extensions", RenamedExecutableConnectsAndRegistersExtensions),
         ("sidecar disposal cannot be undone by buffered snapshot", SidecarDisposalCannotBeUndoneByBufferedSnapshot),
         ("sidecar unsent cancellation preserves other requests", SidecarUnsentCancellationPreservesOtherRequests),
         ("sidecar deadlines include blocked writes", SidecarDeadlinesIncludeBlockedWrites),
@@ -211,22 +205,40 @@ internal static partial class Program
         ("session trace correlates end to end across subsystems", SessionTraceCorrelatesEndToEndAcrossSubsystems),
     ];
 
+    // A package must run on its own. A managed apphost would need a copy of
+    // the entire test output and would exercise a different deployment model.
+    private static readonly (string Name, Func<ValueTask> Body)[] NativePackageTests =
+    [
+        ("physical Sidecar Host API completes lifecycle", PhysicalSidecarHostApiCompletesLifecycle),
+        ("physical Sidecar recovery is bounded and isolated", PhysicalSidecarRecoveryIsBoundedAndIsolated),
+        ("physical Sidecar reload reverifies admitted packages", PhysicalSidecarReloadReverifiesAdmittedPackages),
+        ("Sidecar memory quiescence preserves ownership", PhysicalSidecarMemoryQuiescencePreservesOwnership),
+        ("Sidecar disposal cancels unpublished startup", SupervisorDisposalCancelsUnpublishedStartup),
+        ("renamed executable connects and registers extensions", RenamedExecutableConnectsAndRegistersExtensions),
+    ];
+
     private static async Task<int> Main(string[] args)
     {
         if (args is ["--nexa-sidecar", "--endpoint", var endpoint])
             return File.Exists(Path.Combine(AppContext.BaseDirectory, "sidecar-full.fixture"))
                 ? await RunCompleteSupervisorChildAsync(endpoint) : await RunSupervisorChildAsync(endpoint);
-        int passed = 0;
-        foreach ((string name, Func<ValueTask> body) in TestCases)
+        bool runPackages = !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported && !args.Contains("--skip-os-ipc");
+        if (args.Contains("--require-native-packages") && !runPackages)
         {
-            if (args.Contains("--skip-os-ipc") && name == "renamed executable connects and registers extensions")
-            { Console.WriteLine("SKIP: OS IPC executable integration (explicit --skip-os-ipc)."); continue; }
+            Console.Error.WriteLine("The package suite requires a published NativeAOT executable with OS IPC enabled.");
+            return 1;
+        }
+        if (!runPackages)
+            Console.WriteLine($"NativeAOT package suite excluded: {NativePackageTests.Length} tests. See docs/testing.md.");
+        int passed = 0;
+        foreach ((string name, Func<ValueTask> body) in runPackages ? TestCases.Concat(NativePackageTests) : TestCases)
+        {
             await body().ConfigureAwait(false);
             Console.WriteLine($"PASS: {name}");
             passed++;
         }
 
-        Console.WriteLine($"XSR runtime tests passed: {passed}; skipped: {TestCases.Length - passed}.");
+        Console.WriteLine($"XSR runtime tests passed: {passed}; native package tests: {passed - TestCases.Length}/{NativePackageTests.Length}.");
         return 0;
     }
 

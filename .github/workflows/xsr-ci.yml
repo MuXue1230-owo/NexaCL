@@ -16,7 +16,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           global-json-file: global.json
@@ -52,7 +52,7 @@ jobs:
     runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           global-json-file: global.json
@@ -68,7 +68,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           global-json-file: global.json
@@ -81,12 +81,12 @@ jobs:
           & $binary
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Publish NativeAOT Sidecar Host tests
-        run: dotnet publish tests/runtime/Nexa.Xsr.Runtime.Tests -c Release -p:PublishAot=true -p:StripSymbols=true -o native-sidecar-host-tests
+        run: dotnet publish tests/runtime/Nexa.Xsr.Runtime.Tests -c Release -p:XsrVersionChannel=ci -p:PublishAot=true -p:StripSymbols=true -o native-sidecar-host-tests
       - name: Exercise native Host API and physical package lifecycle
         shell: pwsh
         run: |
           $binary = if ($IsWindows) { './native-sidecar-host-tests/Nexa.Xsr.Runtime.Tests.exe' } else { './native-sidecar-host-tests/Nexa.Xsr.Runtime.Tests' }
-          & $binary
+          & $binary --require-native-packages
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   jvm-host:
@@ -102,7 +102,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           global-json-file: global.json
@@ -130,7 +130,7 @@ jobs:
     env:
       NEXA_TEST_SYSTEM_KEYRING: '1'
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           global-json-file: global.json
@@ -276,7 +276,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           global-json-file: global.json
@@ -301,7 +301,7 @@ jobs:
           fi
           ffmpeg -version
       - name: Publish NativeAOT NTP services
-        run: dotnet publish tests/modules/themes/Nexa.Services.Themes.Tests/Nexa.Services.Themes.Tests.csproj --configuration Release -p:PublishAot=true -p:StripSymbols=true --output native-theme-services
+        run: dotnet publish tests/modules/themes/Nexa.Services.Themes.Tests/Nexa.Services.Themes.Tests.csproj --configuration Release -p:XsrVersionChannel=ci -p:PublishAot=true -p:StripSymbols=true --output native-theme-services
       - name: Exercise published source, transaction and resource contracts
         shell: pwsh
         run: |
@@ -391,7 +391,7 @@ jobs:
 
     steps:
       - name: Check out source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install .NET SDK
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
@@ -409,48 +409,21 @@ jobs:
       - name: Build
         run: dotnet build NexaCL.slnx --configuration Release --no-restore -p:XsrVersionChannel=ci
 
+      - name: Verify Source Link resolves the checked-out revision
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          path = Path("src/foundation/Nexa.Core/obj/Release/net10.0/Nexa.Core.sourcelink.json")
+          urls = json.loads(path.read_text(encoding="utf-8-sig"))["documents"].values()
+          if not any(f"/{os.environ['GITHUB_SHA']}/*" in url for url in urls):
+              raise SystemExit("Source Link does not contain the full Git revision")
+          PY
+
       - name: Verify general Sidecar business ABI generation
         run: |
-          python3 eng/xsr/generate_service_wire.py --assembly src/sidecar/Nexa.Sidecar.Protocol/bin/Release/net10.0/Nexa.Sidecar.Protocol.dll --roots eng/sidecar/ui-forms-roots.txt --output src/sidecar/Nexa.Sidecar.Protocol/Forms/FormWire.Generated.cs --namespace Nexa.Sidecar.Protocol.Forms.Wire --check
-          python3 eng/sidecar/generate_host_business.py --verify
-          python3 eng/sidecar/generate_host_business.py --catalog host-effects.json --verify
-          python3 eng/sidecar/generate_host_business.py --catalog host-presentation.json --verify
-          python3 eng/sidecar/generate_host_business.py --catalog host-viewstate.json --verify
-          python3 eng/sidecar/generate_host_business.py --catalog host-pagecontrol.json --verify
-          python3 eng/sidecar/generate_host_business.py --catalog host-viewreconcile.json --verify
-          python3 eng/sidecar/generate_host_business.py --catalog host-shortcutcontrol.json --verify
-          python3 eng/sidecar/generate_host_business.py --catalog host-rastercontrol.json --verify
-          python3 eng/sidecar/generate_host_business.py --catalog host-http.json --verify
-          python3 eng/sidecar/generate_host_business.py --catalog host-peer.json --verify
-          python3 eng/sidecar/generate_host_business.py --catalog host-dialogcontrol.json --verify
-          python3 eng/sidecar/generate_host_business.py --catalog host-confirmation.json --verify
-          python3 eng/sidecar/generate_host_business.py --catalog host-shell.json --verify
-          python3 eng/sidecar/generate_host_business.py --catalog host-themeoptions.json --verify
-          python3 eng/sidecar/generate_host_business.py --catalog host-themeactivation.json --verify
-          python3 eng/sidecar/generate_host_business.py --catalog host-notifications.json --verify
-          python3 eng/sidecar/generate_host_business.py --catalog host-filepicker.json --verify
-          python3 eng/sidecar/generate_host_business.py --catalog host-clipboard.json --verify
-          python3 eng/sidecar/generate_host_business.py --catalog host-context.json --verify
-          python3 eng/xsr/generate_service_wire.py --assembly src/app/Nexa.Services.Composition/bin/Release/net10.0/Nexa.Services.dll --roots eng/sidecar/host-business-roots.txt --output src/app/Nexa.Services.Composition/Composition/Sidecars/BusinessWire.Generated.cs --namespace Nexa.Sidecar.Host.Wire --sidecar-contracts src/sidecar/Nexa.Sidecar.Host.Contracts --check
-
-          python3 eng/xsr/generate_service_wire.py --assembly src/app/Nexa.Services.Composition/bin/Release/net10.0/Nexa.Services.Composition.dll --roots eng/sidecar/host-effects-roots.txt --output src/app/Nexa.Services.Composition/Composition/Sidecars/Effects/BusinessWire.Generated.cs --namespace Nexa.Sidecar.Host.Effects.Wire --sidecar-contracts src/sidecar/Nexa.Sidecar.Host.Contracts/Effects --sidecar-data-namespace Nexa.Sidecar.Host.Effects.Data --check
-          python3 eng/xsr/generate_service_wire.py --assembly src/app/Nexa.Services.Composition/bin/Release/net10.0/Nexa.Services.Composition.dll --roots eng/sidecar/host-presentation-roots.txt --output src/app/Nexa.Services.Composition/Composition/Sidecars/Presentation/BusinessWire.Generated.cs --namespace Nexa.Sidecar.Host.Presentation.Wire --sidecar-contracts src/sidecar/Nexa.Sidecar.Host.Contracts/Presentation --sidecar-data-namespace Nexa.Sidecar.Host.Presentation.Data --check
-          python3 eng/xsr/generate_service_wire.py --assembly src/app/Nexa.Services.Composition/bin/Release/net10.0/Nexa.Services.Composition.dll --roots eng/sidecar/host-viewstate-roots.txt --output src/app/Nexa.Services.Composition/Composition/Sidecars/ViewState/BusinessWire.Generated.cs --namespace Nexa.Sidecar.Host.ViewState.Wire --sidecar-contracts src/sidecar/Nexa.Sidecar.Host.Contracts/ViewState --sidecar-data-namespace Nexa.Sidecar.Host.ViewState.Data --check
-          python3 eng/xsr/generate_service_wire.py --assembly src/app/Nexa.Services.Composition/bin/Release/net10.0/Nexa.Services.Composition.dll --roots eng/sidecar/host-pagecontrol-roots.txt --output src/app/Nexa.Services.Composition/Composition/Sidecars/PageControl/BusinessWire.Generated.cs --namespace Nexa.Sidecar.Host.PageControl.Wire --sidecar-contracts src/sidecar/Nexa.Sidecar.Host.Contracts/PageControl --sidecar-data-namespace Nexa.Sidecar.Host.PageControl.Data --check
-          python3 eng/xsr/generate_service_wire.py --assembly src/app/Nexa.Services.Composition/bin/Release/net10.0/Nexa.Services.Composition.dll --roots eng/sidecar/host-dialogcontrol-roots.txt --output src/app/Nexa.Services.Composition/Composition/Sidecars/DialogControl/BusinessWire.Generated.cs --namespace Nexa.Sidecar.Host.DialogControl.Wire --sidecar-contracts src/sidecar/Nexa.Sidecar.Host.Contracts/DialogControl --sidecar-data-namespace Nexa.Sidecar.Host.DialogControl.Data --check
-          python3 eng/xsr/generate_service_wire.py --assembly src/app/Nexa.Services.Composition/bin/Release/net10.0/Nexa.Services.Composition.dll --roots eng/sidecar/host-viewreconcile-roots.txt --output src/app/Nexa.Services.Composition/Composition/Sidecars/ViewReconcile/BusinessWire.Generated.cs --namespace Nexa.Sidecar.Host.ViewReconcile.Wire --sidecar-contracts src/sidecar/Nexa.Sidecar.Host.Contracts/ViewReconcile --sidecar-data-namespace Nexa.Sidecar.Host.ViewReconcile.Data --check
-          python3 eng/xsr/generate_service_wire.py --assembly src/app/Nexa.Services.Composition/bin/Release/net10.0/Nexa.Services.Composition.dll --roots eng/sidecar/host-shortcutcontrol-roots.txt --output src/app/Nexa.Services.Composition/Composition/Sidecars/ShortcutControl/BusinessWire.Generated.cs --namespace Nexa.Sidecar.Host.ShortcutControl.Wire --sidecar-contracts src/sidecar/Nexa.Sidecar.Host.Contracts/ShortcutControl --sidecar-data-namespace Nexa.Sidecar.Host.ShortcutControl.Data --check
-          python3 eng/xsr/generate_service_wire.py --assembly src/app/Nexa.Services.Composition/bin/Release/net10.0/Nexa.Services.Composition.dll --roots eng/sidecar/host-rastercontrol-roots.txt --output src/app/Nexa.Services.Composition/Composition/Sidecars/RasterControl/BusinessWire.Generated.cs --namespace Nexa.Sidecar.Host.RasterControl.Wire --sidecar-contracts src/sidecar/Nexa.Sidecar.Host.Contracts/RasterControl --sidecar-data-namespace Nexa.Sidecar.Host.RasterControl.Data --check
-          python3 eng/xsr/generate_service_wire.py --assembly src/app/Nexa.Services.Composition/bin/Release/net10.0/Nexa.Services.Composition.dll --roots eng/sidecar/host-http-roots.txt --output src/app/Nexa.Services.Composition/Composition/Sidecars/Http/BusinessWire.Generated.cs --namespace Nexa.Sidecar.Host.Http.Wire --sidecar-contracts src/sidecar/Nexa.Sidecar.Host.Contracts/Http --sidecar-data-namespace Nexa.Sidecar.Host.Http.Data --check
-          python3 eng/xsr/generate_service_wire.py --assembly src/app/Nexa.Services.Composition/bin/Release/net10.0/Nexa.Services.Composition.dll --roots eng/sidecar/host-peer-roots.txt --output src/app/Nexa.Services.Composition/Composition/Sidecars/Peer/BusinessWire.Generated.cs --namespace Nexa.Sidecar.Host.Peer.Wire --sidecar-contracts src/sidecar/Nexa.Sidecar.Host.Contracts/Peer --sidecar-data-namespace Nexa.Sidecar.Host.Peer.Data --check
-          python3 eng/xsr/generate_service_wire.py --assembly src/app/Nexa.Services.Composition/bin/Release/net10.0/Nexa.Services.Composition.dll --roots eng/sidecar/host-confirmation-roots.txt --output src/app/Nexa.Services.Composition/Composition/Sidecars/Confirmation/BusinessWire.Generated.cs --namespace Nexa.Sidecar.Host.Confirmation.Wire --sidecar-contracts src/sidecar/Nexa.Sidecar.Host.Contracts/Confirmation --sidecar-data-namespace Nexa.Sidecar.Host.Confirmation.Data --check
-          python3 eng/xsr/generate_service_wire.py --assembly src/app/Nexa.Services.Composition/bin/Release/net10.0/Nexa.Services.Composition.dll --roots eng/sidecar/host-shell-roots.txt --output src/app/Nexa.Services.Composition/Composition/Sidecars/Shell/BusinessWire.Generated.cs --namespace Nexa.Sidecar.Host.Shell.Wire --sidecar-contracts src/sidecar/Nexa.Sidecar.Host.Contracts/Shell --sidecar-data-namespace Nexa.Sidecar.Host.Shell.Data --check
-          python3 eng/xsr/generate_service_wire.py --assembly src/app/Nexa.Services.Composition/bin/Release/net10.0/Nexa.Services.Composition.dll --roots eng/sidecar/host-themeoptions-roots.txt --output src/app/Nexa.Services.Composition/Composition/Sidecars/ThemeOptions/BusinessWire.Generated.cs --namespace Nexa.Sidecar.Host.ThemeOptions.Wire --sidecar-contracts src/sidecar/Nexa.Sidecar.Host.Contracts/ThemeOptions --sidecar-data-namespace Nexa.Sidecar.Host.ThemeOptions.Data --check
-          python3 eng/xsr/generate_service_wire.py --assembly src/app/Nexa.Services.Composition/bin/Release/net10.0/Nexa.Services.Composition.dll --roots eng/sidecar/host-themeactivation-roots.txt --output src/app/Nexa.Services.Composition/Composition/Sidecars/ThemeActivation/BusinessWire.Generated.cs --namespace Nexa.Sidecar.Host.ThemeActivation.Wire --sidecar-contracts src/sidecar/Nexa.Sidecar.Host.Contracts/ThemeActivation --sidecar-data-namespace Nexa.Sidecar.Host.ThemeActivation.Data --check
-          python3 eng/xsr/generate_service_wire.py --assembly src/app/Nexa.Services.Composition/bin/Release/net10.0/Nexa.Services.Composition.dll --roots eng/sidecar/host-notifications-roots.txt --output src/app/Nexa.Services.Composition/Composition/Sidecars/Notifications/BusinessWire.Generated.cs --namespace Nexa.Sidecar.Host.Notifications.Wire --sidecar-contracts src/sidecar/Nexa.Sidecar.Host.Contracts/Notifications --sidecar-data-namespace Nexa.Sidecar.Host.Notifications.Data --check
-          python3 eng/xsr/generate_service_wire.py --assembly src/app/Nexa.Services.Composition/bin/Release/net10.0/Nexa.Services.Composition.dll --roots eng/sidecar/host-filepicker-roots.txt --output src/app/Nexa.Services.Composition/Composition/Sidecars/FilePicker/BusinessWire.Generated.cs --namespace Nexa.Sidecar.Host.FilePicker.Wire --sidecar-contracts src/sidecar/Nexa.Sidecar.Host.Contracts/FilePicker --sidecar-data-namespace Nexa.Sidecar.Host.FilePicker.Data --check
-          python3 eng/xsr/generate_service_wire.py --assembly src/app/Nexa.Services.Composition/bin/Release/net10.0/Nexa.Services.Composition.dll --roots eng/sidecar/host-clipboard-roots.txt --output src/app/Nexa.Services.Composition/Composition/Sidecars/Clipboard/BusinessWire.Generated.cs --namespace Nexa.Sidecar.Host.Clipboard.Wire --sidecar-contracts src/sidecar/Nexa.Sidecar.Host.Contracts/Clipboard --sidecar-data-namespace Nexa.Sidecar.Host.Clipboard.Data --check
-          python3 eng/xsr/generate_service_wire.py --assembly src/app/Nexa.Services.Composition/bin/Release/net10.0/Nexa.Services.Composition.dll --roots eng/sidecar/host-context-roots.txt --output src/app/Nexa.Services.Composition/Composition/Sidecars/Context/BusinessWire.Generated.cs --namespace Nexa.Sidecar.Host.Context.Wire --sidecar-contracts src/sidecar/Nexa.Sidecar.Host.Contracts/Context --sidecar-data-namespace Nexa.Sidecar.Host.Context.Data --check
+          python3 eng/sidecar/generate_host_business.py --verify-all
+          python3 eng/xsr/generate_service_wire.py --check-sidecar
 
       - name: Validate external NXML component bundle
         shell: bash
@@ -474,30 +447,17 @@ jobs:
       - name: Test Function Patch compile-item path identity
         run: dotnet msbuild eng/xsr/Test.FunctionPatchItems.proj -nologo
 
-      - name: Test XSR runtime kernel and Sidecar host data plane
-        run: dotnet run --project tests/runtime/Nexa.Xsr.Runtime.Tests/Nexa.Xsr.Runtime.Tests.csproj --configuration Release --no-build
+      - name: Install Xvfb for the X11 probe smoke
+        run: sudo apt-get install -y xvfb libx11-6
 
-      - name: Publish and run NativeAOT runtime tests
-        run: |
-          dotnet publish tests/runtime/Nexa.Xsr.Runtime.Tests/Nexa.Xsr.Runtime.Tests.csproj \
-            --configuration Release \
-            -p:XsrVersionChannel=ci \
-            -p:PublishAot=true \
-            -p:StripSymbols=true \
-            --output "${{ runner.temp }}/xsr-runtime-aot"
-          "${{ runner.temp }}/xsr-runtime-aot/Nexa.Xsr.Runtime.Tests"
-
-      - name: Test UI.Next renderer kernel
-        run: dotnet run --project tests/rendering/Nexa.Xsr.Renderer.Tests/Nexa.Xsr.Renderer.Tests.csproj --configuration Release --no-build
-
-      - name: Test Avalonia scene backend
-        run: dotnet run --project tests/rendering/Nexa.Xsr.Renderer.Backend.Avalonia.Tests/Nexa.Xsr.Renderer.Backend.Avalonia.Tests.csproj --configuration Release --no-build
+      - name: Run managed suites and architecture checks
+        run: xvfb-run -a python3 eng/test.py --verbose
 
       - name: Verify theme animations yield to input
-        run: dotnet run --project tests/rendering/Nexa.Xsr.Renderer.Backend.Avalonia.Tests -c Release --no-build -- --theme-animation-smoke
+        run: dotnet tests/rendering/Nexa.Xsr.Renderer.Backend.Avalonia.Tests/bin/Release/net10.0/Nexa.Xsr.Renderer.Backend.Avalonia.Tests.dll --theme-animation-smoke
 
       - name: Verify scene commits stay within their allocation budget
-        run: dotnet run --project tests/rendering/Nexa.Xsr.Renderer.Backend.Avalonia.Tests -c Release --no-build -- --scene-commit-smoke
+        run: dotnet tests/rendering/Nexa.Xsr.Renderer.Backend.Avalonia.Tests/bin/Release/net10.0/Nexa.Xsr.Renderer.Backend.Avalonia.Tests.dll --scene-commit-smoke
 
       - name: Publish and run NativeAOT renderer tests
         run: |
@@ -509,9 +469,6 @@ jobs:
             --output "${{ runner.temp }}/uinext-aot"
           "${{ runner.temp }}/uinext-aot/Nexa.Xsr.Renderer.Tests"
 
-      - name: Test NXML compiler pipeline
-        run: dotnet run --project tests/rendering/Nexa.Xsr.Renderer.Nxml.Tests/Nexa.Xsr.Renderer.Nxml.Tests.csproj --configuration Release --no-build
-
       - name: Publish and run NativeAOT NXML tests
         run: |
           dotnet publish tests/rendering/Nexa.Xsr.Renderer.Nxml.Tests/Nexa.Xsr.Renderer.Nxml.Tests.csproj \
@@ -522,38 +479,12 @@ jobs:
             --output "${{ runner.temp }}/pxml-aot"
           "${{ runner.temp }}/pxml-aot/Nexa.Xsr.Renderer.Nxml.Tests"
 
-      - name: Test Sidecar protocol and transport
-        run: dotnet run --project tests/sidecar/Nexa.Sidecar.Tests/Nexa.Sidecar.Tests.csproj --configuration Release --no-build
-
-
-      - name: Install Xvfb for the X11 probe smoke
-        run: sudo apt-get install -y xvfb libx11-6
-
-      - name: Test foundation services
-        run: xvfb-run -a dotnet run --project tests/app/Nexa.Services.Tests/Nexa.Services.Tests.csproj --configuration Release --no-build
-
-      - name: Test desktop composition
-        run: dotnet run --project tests/app/Nexa.Desktop.Tests/Nexa.Desktop.Tests.csproj --configuration Release --no-build
-
-      - name: Test NTP package and resource lifecycle
-        run: dotnet run --project tests/modules/themes/Nexa.Services.Themes.Tests/Nexa.Services.Themes.Tests.csproj --configuration Release --no-build
-
       - name: Test reproducible NTP author packages
         run: |
           python -m unittest discover -s eng/themes -p 'test_*.py'
           python eng/themes/pack.py src/app/Nexa.Desktop/Themes/Minimal --output '${{ runner.temp }}/Nexa-Minimal.ntp'
           python eng/themes/pack.py src/app/Nexa.Desktop/Themes/Advanced --output '${{ runner.temp }}/Nexa-Advanced.ntp'
           python eng/themes/pack.py src/app/Nexa.Desktop/Themes --verify-published src/app/Nexa.Desktop/bin/Release/net10.0/Themes
-
-      - name: Publish and run NativeAOT NTP services
-        run: |
-          dotnet publish tests/modules/themes/Nexa.Services.Themes.Tests/Nexa.Services.Themes.Tests.csproj \
-            --configuration Release \
-            -p:XsrVersionChannel=ci \
-            -p:PublishAot=true \
-            -p:StripSymbols=true \
-            --output "${{ runner.temp }}/theme-services-aot"
-          "${{ runner.temp }}/theme-services-aot/Nexa.Services.Themes.Tests"
 
       - name: Smoke composition soak harness (not two-hour acceptance)
         run: |
@@ -581,9 +512,6 @@ jobs:
       - name: Check benchmark input boundaries
         shell: pwsh
         run: ./eng/xsr/Test-MinecraftBenchmark.ps1 -Executable '${{ runner.temp }}/minecraft-benchmark-aot/Nexa.Minecraft.Benchmarks'
-
-      - name: Enforce architecture boundaries
-        run: dotnet run --project tests/architecture/Nexa.Xsr.ArchitectureTests/Nexa.Xsr.ArchitectureTests.csproj --configuration Release --no-build -- --repo-root .
 
       - name: Verify generated native UI wire schema
         run: |

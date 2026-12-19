@@ -140,7 +140,8 @@ internal static partial class Program
         foreach (string fragment in new[]
         {
             "tests/modules/themes/Nexa.Services.Themes.Tests/Nexa.Services.Themes.Tests.csproj",
-            "theme-services-aot/Nexa.Services.Themes.Tests", "pcl-desktop-aot/Nexa.Desktop\" --validate-themes",
+            "native-theme-services/Nexa.Services.Themes.Tests", "ntp-native-services.log", "& $binary *> $log",
+            "pcl-desktop-aot/Nexa.Desktop\" --validate-themes",
             "pcl-desktop-trimmed/Nexa.Desktop\" --validate-themes", "eng/themes/pack.py",
             "--verify-published", "test_*.py",
         })
