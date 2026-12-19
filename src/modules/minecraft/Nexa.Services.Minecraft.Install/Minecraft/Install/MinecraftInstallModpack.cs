@@ -144,9 +144,8 @@ public sealed partial class MinecraftInstallService
                         ValidatePackDestination(relative, pack.InstanceId);
                         string target = Nexa.Core.PathIdentity.Contained(installed.InstanceDirectory, relative);
                         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                        await using var input = entry.Open();
                         await using var output = File.Create(target);
-                        await ArchiveReadBudget.CopyAsync(input, output, entry.Length, MinecraftModpackArchive.MaxFile,
+                        await ArchiveReadBudget.CopyEntryAsync(entry, output, MinecraftModpackArchive.MaxFile,
                             expandedBudget, token).ConfigureAwait(false);
                     }
             await new MinecraftInstanceMetadataStore().SaveAsync(installed.InstanceDirectory, new()

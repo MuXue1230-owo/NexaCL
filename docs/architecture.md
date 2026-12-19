@@ -111,6 +111,11 @@ unique discovered endpoints alongside saved servers without writing them to
 and server-requirement editing are not exposed in this workspace. Internal
 archive/NBT inspection retains its entry, byte, recursion and text budgets.
 
+The local JAR and modpack importers check the expanded length and ZIP CRC32
+of each entry they copy before parsing its manifest or committing staged files.
+This catches truncated reads even when the platform stream stops at the declared
+length. The original archive digest and provider checks remain mandatory.
+
 Instance management admits only macOS system root aliases `/var`, `/tmp`, and `/etc` when Core verifies their exact `/private` targets and target ancestry. Custom directory links remain rejected; content reads and mutations use the same admission rule.
 
 User-selected local file and archive paths resolve existing file/directory links

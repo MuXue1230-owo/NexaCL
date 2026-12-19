@@ -37,6 +37,9 @@ internal static partial class Program
 
     private static async ValueTask ArchiveActualByteLimits()
     {
+        AssertEqual(0U, ArchiveCrc32.Append(0, []));
+        AssertEqual(0xcbf43926U, ArchiveCrc32.Append(ArchiveCrc32.Append(0, "1234"u8), "56789"u8));
+
         static async Task Reject(byte[] bytes, long declared, long limit, ArchiveReadBudget budget)
         {
             using var input = new MemoryStream(bytes);
@@ -61,9 +64,10 @@ internal static partial class Program
         Directory.CreateDirectory(temporary);
         try
         {
-            foreach (bool manifestMismatch in new[] { true, false })
+            foreach (string mismatch in new[] { "manifest", "override", "checksum" })
             {
-                string path = Path.Combine(temporary, manifestMismatch ? "manifest.mrpack" : "override.mrpack");
+                bool manifestMismatch = mismatch != "override";
+                string path = Path.Combine(temporary, mismatch + ".mrpack");
                 using (var archive = System.IO.Compression.ZipFile.Open(path, System.IO.Compression.ZipArchiveMode.Create))
                 {
                     foreach (var (name, content) in new[] { ("modrinth.index.json", MrpackIndex().ToJsonString()), ("overrides/config/test.txt", "abcdefghi") })
@@ -80,8 +84,9 @@ internal static partial class Program
                     if (BitConverter.ToUInt32(data, index) != 0x02014b50) continue;
                     int nameLength = BitConverter.ToUInt16(data, index + 28);
                     if (Encoding.UTF8.GetString(data, index + 46, nameLength) != tampered) continue;
-                    // Stored compressed size remains intact: the readable stream is larger than Length.
-                    BitConverter.GetBytes(1u).CopyTo(data, index + 24);
+                    // Check CRC independently from length, including on readers that cap the stream.
+                    if (mismatch == "checksum") data[index + 16] ^= 1;
+                    else BitConverter.GetBytes(1u).CopyTo(data, index + 24);
                     break;
                 }
                 await File.WriteAllBytesAsync(path, data);
@@ -90,7 +95,7 @@ internal static partial class Program
                     bool rejected = false;
                     try { await MinecraftModpackArchive.InspectAsync(path); }
                     catch (InvalidDataException) { rejected = true; }
-                    AssertTrue(rejected, "Stored manifest must not trust its declared size");
+                    AssertTrue(rejected, $"Invalid {mismatch} must fail before manifest admission.");
                 }
                 else
                 {

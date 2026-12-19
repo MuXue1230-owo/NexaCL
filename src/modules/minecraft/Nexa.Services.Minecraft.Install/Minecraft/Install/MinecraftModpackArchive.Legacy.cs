@@ -25,8 +25,8 @@ public static partial class MinecraftModpackArchive
 
     private static async Task<JsonObject> ReadObjectAsync(ZipArchiveEntry entry, CancellationToken token)
     {
-        await using var input = entry.Open(); using var output = new MemoryStream();
-        await ArchiveReadBudget.CopyAsync(input, output, entry.Length, 16 * 1024 * 1024, new(16 * 1024 * 1024), token).ConfigureAwait(false);
+        using var output = new MemoryStream();
+        await ArchiveReadBudget.CopyEntryAsync(entry, output, 16 * 1024 * 1024, new(16 * 1024 * 1024), token).ConfigureAwait(false);
         output.Position = 0;
         return await JsonNode.ParseAsync(output, cancellationToken: token).ConfigureAwait(false) as JsonObject
             ?? throw new InvalidDataException("整合包清单无效。");
@@ -75,8 +75,8 @@ public static partial class MinecraftModpackArchive
             if (manifest["formatVersion"]?.GetValue<int>() != 1) throw new InvalidDataException("不支持此 MultiMC 格式。");
             var cfg = archive.GetEntry(prefix + "instance.cfg") ?? throw new InvalidDataException("MultiMC 整合包缺少 instance.cfg。");
             if (cfg.Length > 65536) throw new InvalidDataException("MultiMC 配置过大。");
-            await using var cfgInput = cfg.Open(); using var cfgOutput = new MemoryStream();
-            await ArchiveReadBudget.CopyAsync(cfgInput, cfgOutput, cfg.Length, 65536, new(65536), token).ConfigureAwait(false);
+            using var cfgOutput = new MemoryStream();
+            await ArchiveReadBudget.CopyEntryAsync(cfg, cfgOutput, 65536, new(65536), token).ConfigureAwait(false);
             foreach (string line in System.Text.Encoding.UTF8.GetString(cfgOutput.ToArray()).Split('\n'))
                 if (line.StartsWith("name=", StringComparison.Ordinal)) name = line[5..].Trim();
             foreach (var c in manifest["components"] as JsonArray ?? throw new InvalidDataException("MultiMC 缺少组件列表。"))

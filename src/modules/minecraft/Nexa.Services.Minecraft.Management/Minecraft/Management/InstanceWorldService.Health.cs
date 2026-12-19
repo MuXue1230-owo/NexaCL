@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.IO.Compression;
+using Nexa.Services.Files;
 using Nexa.Xsr.State;
 
 namespace Nexa.Services.Minecraft.Management;
@@ -8,7 +9,6 @@ namespace Nexa.Services.Minecraft.Management;
 public static partial class InstanceWorldService
 {
     private const long HealthBudget = 64L * 1024 * 1024;
-    private static readonly uint[] HealthCrcTable = CreateHealthCrcTable();
     private sealed class HealthScan
     {
         internal bool Complete = true;
@@ -150,21 +150,13 @@ public static partial class InstanceWorldService
         return Path.Combine(Path.GetDirectoryName(region)!, $"c.{chunkX.ToString(CultureInfo.InvariantCulture)}.{chunkZ.ToString(CultureInfo.InvariantCulture)}.mcc");
     }
 
-    private static uint[] CreateHealthCrcTable()
-    {
-        uint[] table = new uint[256];
-        for (uint index = 0; index < table.Length; index++)
-        { uint value = index; for (int bit = 0; bit < 8; bit++) value = (value & 1) != 0 ? 0xedb88320U ^ (value >> 1) : value >> 1; table[index] = value; }
-        return table;
-    }
     private static void ValidateChunkChecksum(ReadOnlySpan<byte> encoded, ReadOnlySpan<byte> raw, byte encoding)
     {
         if (encoding == 1)
         {
             if (encoded.Length < 18 || encoded[0] != 31 || encoded[1] != 139 || encoded[2] != 8 || (encoded[3] & 224) != 0)
                 throw new InvalidDataException("GZip 区块头已截断或无效。");
-            uint crc = uint.MaxValue; foreach (byte value in raw) crc = HealthCrcTable[(crc ^ value) & 255] ^ (crc >> 8);
-            if (BinaryPrimitives.ReadUInt32LittleEndian(encoded[^8..]) != ~crc || BinaryPrimitives.ReadUInt32LittleEndian(encoded[^4..]) != raw.Length)
+            if (BinaryPrimitives.ReadUInt32LittleEndian(encoded[^8..]) != ArchiveCrc32.Append(0, raw) || BinaryPrimitives.ReadUInt32LittleEndian(encoded[^4..]) != raw.Length)
                 throw new InvalidDataException("GZip 区块校验或尾部长度无效。");
         }
         else if (encoding == 2)

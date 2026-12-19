@@ -52,9 +52,8 @@ public sealed class MinecraftLocalJarService(TaskCenterService tasks, XsrStateSt
         if (loader is null && archive.GetEntry("optifine/Installer.class") is not null
             && (archive.GetEntry("net/optifine/Config.class") ?? archive.GetEntry("Config.class")) is { } config)
         {
-            await using var input = config.Open();
             using var buffer = new MemoryStream();
-            await ArchiveReadBudget.CopyAsync(input, buffer, config.Length, 4 * 1024 * 1024,
+            await ArchiveReadBudget.CopyEntryAsync(config, buffer, 4 * 1024 * 1024,
                 new ArchiveReadBudget(4 * 1024 * 1024), token).ConfigureAwait(false);
             if (OptiFineInstallerMetadata.Read(buffer.ToArray()) is { } metadata)
             {
@@ -188,9 +187,8 @@ public sealed class MinecraftLocalJarService(TaskCenterService tasks, XsrStateSt
             && !IsSignature(entry.FullName)).Concat(additions))
         {
             token.ThrowIfCancellationRequested();
-            await using var input = entry.Open();
             await using var output = result.CreateEntry(entry.FullName).Open();
-            await ArchiveReadBudget.CopyAsync(input, output, entry.Length, 512L * 1024 * 1024, budget, token).ConfigureAwait(false);
+            await ArchiveReadBudget.CopyEntryAsync(entry, output, 512L * 1024 * 1024, budget, token).ConfigureAwait(false);
         }
     }
 
@@ -211,9 +209,8 @@ public sealed class MinecraftLocalJarService(TaskCenterService tasks, XsrStateSt
     private static async Task<JsonObject> ReadJsonAsync(ZipArchiveEntry entry, CancellationToken token)
     {
         if (entry.Length > 4 * 1024 * 1024) throw new InvalidDataException("安装器清单过大。");
-        await using var stream = entry.Open();
         using var buffer = new MemoryStream();
-        await ArchiveReadBudget.CopyAsync(stream, buffer, entry.Length, 4 * 1024 * 1024,
+        await ArchiveReadBudget.CopyEntryAsync(entry, buffer, 4 * 1024 * 1024,
             new ArchiveReadBudget(4 * 1024 * 1024), token).ConfigureAwait(false);
         buffer.Position = 0;
         return JsonNode.Parse(buffer) as JsonObject ?? throw new InvalidDataException("安装器清单无效。");
