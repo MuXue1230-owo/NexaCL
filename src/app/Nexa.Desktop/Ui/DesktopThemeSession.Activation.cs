@@ -274,7 +274,12 @@ internal sealed partial class DesktopThemeSession
         oldNative?.Dispose();
         foreach (var obsolete in new[] { previous, committed ? previousCommitted : null }.OfType<PreparedTheme>().DistinctBy(value => value.Candidate.CandidateId))
             if (!RetainsCandidate(obsolete))
-                try { await RetirePreparedAsync(obsolete).ConfigureAwait(false); }
+                try
+                {
+                    // A persistent commit already retired every other candidate in the service.
+                    if (persist) await ReleasePreparedAsync(obsolete, CancellationToken.None).ConfigureAwait(false);
+                    else await RetirePreparedAsync(obsolete).ConfigureAwait(false);
+                }
                 catch (Exception error) when (error is IOException or InvalidOperationException or ArgumentException or OperationCanceledException)
                 { _log("Theme retirement failed after activation: " + error.Message); }
         if (persist)

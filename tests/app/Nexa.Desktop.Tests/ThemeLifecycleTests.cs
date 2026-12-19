@@ -103,6 +103,7 @@ internal static partial class Program
         AssertTrue(fixture.Run(fixture.Session.ImportAsync(theme, ThemeSourceKind.Directory, false, CancellationToken.None)).IsSuccess);
         var source = fixture.Session.Snapshot.Catalogue.Themes.Single(t => t.Manifest.Id == "fixture.plugin-preview");
         AssertTrue(fixture.Run(fixture.Session.ActivateAsync("builtin", false, CancellationToken.None)).IsSuccess);
+        AssertTrue(fixture.Reverts.IsEmpty);
         var stale = fixture.Run(fixture.Session.ActivateExternalAsync(source.SourceIdentity, "stale", fixture.Current().Revision, true, CancellationToken.None));
         AssertFalse(stale.IsSuccess); AssertEqual("builtin", fixture.Session.Snapshot.PresentedSourceIdentity);
         var preview = fixture.Run(fixture.Session.ActivateExternalAsync(source.SourceIdentity, source.SourceRevision, fixture.Current().Revision, true, CancellationToken.None));
@@ -117,6 +118,8 @@ internal static partial class Program
         AssertTrue(fixture.Run(fixture.Session.ActivateAsync(source.SourceIdentity, false, CancellationToken.None)).IsSuccess);
         AssertTrue(fixture.Run(fixture.Session.EndExternalPreviewAsync(preview.Value, CancellationToken.None)).IsSuccess);
         AssertEqual(source.SourceIdentity, fixture.Session.Snapshot.PresentedSourceIdentity); AssertFalse(fixture.Session.Snapshot.IsPreview);
+        AssertFalse(fixture.Reverts.IsEmpty);
+        AssertTrue(fixture.Reverts.All(result => result.IsSuccess));
     }
 
     private static void ThemeLifecycleMirrorFailureCannotRollbackDurableCommit()
@@ -198,7 +201,7 @@ internal static partial class Program
         AssertTrue(fixture.Log.Any(value => value.Contains("product appearance restored", StringComparison.Ordinal)));
     }
 
-    private sealed class ThemeLifecycleFixture : IDisposable
+    private sealed class ThemeLifecycleFixture : IDisposable, IXsrDispatchObserver
     {
         internal LaunchPageFixture Fixture { get; } = new(new ImmediateInstanceSource([]));
         internal DesktopEffectiveAppearanceSource Appearance { get; } = new();
@@ -208,6 +211,11 @@ internal static partial class Program
         private readonly XsrCommandRouter _commands;
         internal ThemePackageService Service { get; }
         internal List<string> Log { get; } = [];
+        internal System.Collections.Concurrent.ConcurrentQueue<XsrDispatchObservation> Reverts { get; } = new();
+        void IXsrDispatchObserver.OnCompleted(XsrDispatchObservation observation)
+        {
+            if (observation.SemanticId == ThemesContract.Revert) Reverts.Enqueue(observation);
+        }
         internal ThemeLifecycleFixture(bool failMirror = false)
         {
             var queries = WorldFixtureQueries(Fixture);
@@ -219,7 +227,7 @@ internal static partial class Program
                     : new(Fixture.Foundation.Commands.Dispatch(set, mutation, cancellationToken: token).Completion));
             Service = ThemesRuntime.Register(queries, commands, Fixture.TemporaryDirectory,
                 Path.Combine(AppContext.BaseDirectory, "Themes", "BuiltIn"), DesktopThemeSession.SupportedCapabilities());
-            _queries = queries.Build(new NoopDispatchObserver()); _commands = commands.Build(new NoopDispatchObserver());
+            _queries = queries.Build(new NoopDispatchObserver()); _commands = commands.Build(this);
             Session = new(_queries, _commands, Fixture.Store, Fixture.Shell, Platform, Appearance, value => { lock (Log) Log.Add(value); });
             Pump(() => Session.InitialReady.IsCompleted); Session.InitialReady.GetAwaiter().GetResult();
         }
