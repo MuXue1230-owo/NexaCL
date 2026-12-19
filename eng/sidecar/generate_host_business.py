@@ -84,16 +84,30 @@ def generate(catalog="host-business.json"):
     return result
 
 
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--verify', action='store_true')
-    parser.add_argument('--catalog', default='host-business.json')
-    args = parser.parse_args()
-    for relative, text in generate(args.catalog).items():
+def process(catalog, verify):
+    for relative, text in generate(catalog).items():
         path = ROOT / relative
-        if args.verify:
+        if verify:
             if not path.exists() or path.read_text() != text:
                 raise SystemExit('Stale Host business binding: ' + relative)
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--verify', action='store_true')
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--catalog', default='host-business.json')
+    selection.add_argument('--verify-all', action='store_true', help='Check the base catalog and every Host extension')
+    args = parser.parse_args()
+    if args.verify_all:
+        catalogs = sorted(Path(__file__).parent.glob('host-*.json'))
+        if not any(path.name == 'host-business.json' for path in catalogs):
+            parser.error('Missing base Host catalog')
+        for catalog in catalogs:
+            process(catalog.name, True)
+        print(f'Verified {len(catalogs)} Host catalogs')
+    else:
+        process(args.catalog, args.verify)

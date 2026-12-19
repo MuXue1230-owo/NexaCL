@@ -98,9 +98,21 @@ internal static partial class Program
         if (args is ["--jvm-child-use-probe", var runtimeRoot, var component]) return RunLauncherJavaUseProbe(runtimeRoot, component);
         if (args.Contains("--live-install-catalog")) { await LiveInstallCatalogSmoke(); return 0; }
         if (args.Contains("--live-resource-catalog")) { await LiveResourceCatalogSmoke(); return 0; }
-        int passed = 0;
-        foreach ((string name, Func<ValueTask> body) in TestCases)
+        int shard = 1, shards = 1;
+        if (args is ["--shard", ..])
         {
+            if (args.Length != 3 || !int.TryParse(args[1], out shard) || !int.TryParse(args[2], out shards)
+                || shard < 1 || shard > shards || shards > TestCases.Length)
+            {
+                Console.Error.WriteLine("Expected --shard INDEX COUNT with 1 <= INDEX <= COUNT <= number of tests.");
+                return 2;
+            }
+            args = [];
+        }
+        int passed = 0;
+        for (int index = shard - 1; index < TestCases.Length; index += shards)
+        {
+            (string name, Func<ValueTask> body) = TestCases[index];
             if (args is { Length: > 0 } && !args.Any(arg => name.Contains(arg, StringComparison.OrdinalIgnoreCase)))
             {
                 continue;

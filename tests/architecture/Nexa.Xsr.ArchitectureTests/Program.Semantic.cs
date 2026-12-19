@@ -42,37 +42,48 @@ internal static partial class Program
                 + "Build NexaCL.slnx in Release before running this check; missing assemblies: " + string.Join(", ", missing) + ".");
             return;
         }
-        foreach ((string projectName, string projectPath) in projects)
+        // Reuse immutable metadata across compilations. Keep each project's syntax
+        // trees and presentation evidence together on one worker.
+        var metadata = libraries.Where(path => !testAssemblies.Contains(Path.GetFileNameWithoutExtension(path)))
+            .Select(path => (Name: Path.GetFileNameWithoutExtension(path), Reference: MetadataReference.CreateFromFile(path)))
+            .ToArray();
+        var globalUsings = CSharpSyntaxTree.ParseText("global using System; global using System.Collections.Generic; global using System.IO; global using System.Linq; global using System.Net.Http; global using System.Threading; global using System.Threading.Tasks;");
+        failures.AddRange(projects.Where(pair => RequiresSemanticValidation(pair.Key))
+            .AsParallel().WithDegreeOfParallelism(Math.Min(3, Environment.ProcessorCount)).SelectMany(CheckProject));
+
+        List<string> CheckProject(KeyValuePair<string, string> project)
         {
+            (string projectName, string projectPath) = project;
+            List<string> errors = [];
             bool renderer = projectName.StartsWith("Nexa.Xsr.Renderer", StringComparison.Ordinal);
-            if (!RequiresSemanticValidation(projectName)) continue;
+            bool service = projectName.StartsWith("Nexa.Services", StringComparison.Ordinal);
             string directory = Path.GetDirectoryName(projectPath)!;
             var trees = Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories).Where(p => !IsBuildOutput(p))
                 .Select(p => CSharpSyntaxTree.ParseText(File.ReadAllText(p), path: p)).ToList();
-            trees.Add(CSharpSyntaxTree.ParseText("global using System; global using System.Collections.Generic; global using System.IO; global using System.Linq; global using System.Net.Http; global using System.Threading; global using System.Threading.Tasks;"));
-            var references = libraries.Where(p => Path.GetFileNameWithoutExtension(p) != projectName
-                    && !testAssemblies.Contains(Path.GetFileNameWithoutExtension(p)))
-                .Select(p => MetadataReference.CreateFromFile(p));
+            trees.Add(globalUsings);
+            var references = metadata.Where(item => item.Name != projectName).Select(item => item.Reference);
             var compilation = CSharpCompilation.Create(projectName, trees, references,
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true));
             foreach (var tree in trees.Where(t => t.FilePath.Length > 0))
             {
                 var model = compilation.GetSemanticModel(tree);
+                var document = tree.GetRoot();
+                string Location(SyntaxNode node) => $"{Path.GetRelativePath(root, tree.FilePath)}:{node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}";
                 bool presentation = projectName == "Nexa.Desktop" && tree.FilePath.Contains(Path.DirectorySeparatorChar + "Ui" + Path.DirectorySeparatorChar, StringComparison.Ordinal);
                 if (projectName == "Nexa.Desktop")
-                    ValidateProductPresentation(model, tree.GetRoot(), root, tree.FilePath, failures);
-                foreach (var creation in tree.GetRoot().DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>())
+                    ValidateProductPresentation(model, document, root, tree.FilePath, errors);
+                foreach (var creation in document.DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>())
                 {
                     if (model.GetSymbolInfo(creation).Symbol is IMethodSymbol constructor
+                        && constructor.ContainingType.Name == "UpdateHighWaterStore"
                         && constructor.ContainingType.ToDisplayString() == "Nexa.Services.Updates.UpdateHighWaterStore")
-                        failures.Add($"Production must not construct path-based update high-water state at {Path.GetRelativePath(root, tree.FilePath)}:{creation.GetLocation().GetLineSpan().StartLinePosition.Line + 1}.");
+                        errors.Add($"Production must not construct path-based update high-water state at {Location(creation)}.");
                 }
-                foreach (var node in tree.GetRoot().DescendantNodes().OfType<SimpleNameSyntax>())
+                foreach (var node in document.DescendantNodes().OfType<SimpleNameSyntax>())
                 {
                     ISymbol? symbol = model.GetSymbolInfo(node).Symbol;
                     INamedTypeSymbol? type = symbol as INamedTypeSymbol ?? symbol?.ContainingType;
                     string? owner = type?.ContainingAssembly.Name;
-                    string location = $"{Path.GetRelativePath(root, tree.FilePath)}:{node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}";
                     if (renderer && type is not null && (owner?.StartsWith("Nexa.Sidecar.", StringComparison.Ordinal) == true
                         || (owner == "Nexa.Xsr.Runtime" && (type.Name.StartsWith("Sidecar", StringComparison.Ordinal)
                             || type.Name.StartsWith("XsrSignal", StringComparison.Ordinal)
@@ -81,27 +92,28 @@ internal static partial class Program
                             || type.Name.StartsWith("XsrUiModuleRuntime", StringComparison.Ordinal)
                             || type.Name.StartsWith("XsrUiModuleAdmission", StringComparison.Ordinal)
                             || type.Name.StartsWith("XsrFunctionPatch", StringComparison.Ordinal)))))
-                        failures.Add($"Renderer must emit host intent rather than access Sidecar execution: {symbol} at {location}.");
+                        errors.Add($"Renderer must emit host intent rather than access Sidecar execution: {symbol} at {Location(node)}.");
                     if (presentation && owner is not null && IsServiceImplementation(owner))
-                        failures.Add($"UI must consume contracts: {symbol} belongs to {owner} at {location}.");
-                    if (projectName.StartsWith("Nexa.Services", StringComparison.Ordinal)
+                        errors.Add($"UI must consume contracts: {symbol} belongs to {owner} at {Location(node)}.");
+                    if (service
                         && owner is not null && (owner.StartsWith("Nexa.Xsr.Renderer", StringComparison.Ordinal) || owner == "Nexa.Desktop" || owner.StartsWith("Avalonia", StringComparison.Ordinal)))
-                        failures.Add($"Service references renderer {owner} at {location}.");
+                        errors.Add($"Service references renderer {owner} at {Location(node)}.");
                     if (symbol is IMethodSymbol method)
                     {
-                        string fullType = method.ContainingType.ToDisplayString();
-                        if (fullType == "Nexa.Services.Updates.UpdateRestartScheduler"
-                            && method.Name is "ScheduleInstallAndRestart" or "ScheduleInstallOnExit" or "CreateReplacementProcess")
-                            failures.Add($"Production must not execute a caller-controlled staged update helper: {method} at {location}.");
-                        bool blocking = (method.Name == "Wait" && fullType.StartsWith("System.Threading.Tasks.Task", StringComparison.Ordinal))
-                            || (method.Name == "GetResult" && fullType.StartsWith("System.Runtime.CompilerServices.", StringComparison.Ordinal) && fullType.Contains("Awaiter", StringComparison.Ordinal))
-                            || (method.Name == "WaitForExit" && fullType == "System.Diagnostics.Process");
-                        bool nativeStart = fullType == "System.Diagnostics.Process" && method.Name is "Start" or "GetProcessById";
-                        if ((presentation || projectName.StartsWith("Nexa.Services", StringComparison.Ordinal)) && (blocking || nativeStart))
-                            failures.Add($"Forbidden {(blocking ? "blocking" : "platform")} API {method} at {location}.");
+                        string FullType() => method.ContainingType.ToDisplayString();
+                        if (method.Name is "ScheduleInstallAndRestart" or "ScheduleInstallOnExit" or "CreateReplacementProcess"
+                            && FullType() == "Nexa.Services.Updates.UpdateRestartScheduler")
+                            errors.Add($"Production must not execute a caller-controlled staged update helper: {method} at {Location(node)}.");
+                        bool blocking = (method.Name == "Wait" && FullType().StartsWith("System.Threading.Tasks.Task", StringComparison.Ordinal))
+                            || (method.Name == "GetResult" && FullType().StartsWith("System.Runtime.CompilerServices.", StringComparison.Ordinal) && FullType().Contains("Awaiter", StringComparison.Ordinal))
+                            || (method.Name == "WaitForExit" && FullType() == "System.Diagnostics.Process");
+                        bool nativeStart = method.Name is "Start" or "GetProcessById" && FullType() == "System.Diagnostics.Process";
+                        if ((presentation || service) && (blocking || nativeStart))
+                            errors.Add($"Forbidden {(blocking ? "blocking" : "platform")} API {method} at {Location(node)}.");
                     }
                 }
             }
+            return errors;
         }
     }
 
