@@ -16,7 +16,7 @@ public sealed partial class CloudflareTelemetryTransport(HttpClient client, Func
     {
         if (batch.Count is 0 or > 50 || batch.Any(item => !IsAllowed(item))) return Failure("遥测批次未发送：事件格式未通过本地校验。");
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://nexa-telemetry.pcln.workers.dev/v1/events");
-        request.Headers.UserAgent.ParseAdd("NexaCL/2.0 (+https://github.com/Nexa-MC/NexaCL)");
+        request.Headers.UserAgent.ParseAdd("NexaCL/2.0 (+" + LauncherRepository.Url + ")");
         request.Content = new StringContent(TelemetryService.SerializeBatch(batch), Encoding.UTF8);
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);

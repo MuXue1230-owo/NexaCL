@@ -57,7 +57,7 @@ internal static partial class Program
                 {
                     string slot = await transaction.InstallAsync("2.0.0.alpha.6", "alpha", budget.Token);
                     AssertFixtureActivation(directory, slot);
-                    AssertEqual(mode == UpdateHttpMode.PrefixedTag ? 8 : 5, server.Requests - requestsBefore);
+                    AssertEqual(mode == UpdateHttpMode.PrefixedTag ? 5 : 8, server.Requests - requestsBefore);
                     Console.WriteLine($"PASS HTTP: {mode} verifies and activates signed bytes");
                 }
                 transaction.Rollback();
@@ -134,7 +134,7 @@ internal static partial class Program
         try
         {
             Console.WriteLine($"Test-only update server: {server.Address}");
-            Console.WriteLine("GET /test-key.asc or /Nexa-MC/NexaCL-Update/releases/download/2.0.0.alpha.6/Nexa-Release.json");
+            Console.WriteLine("GET /test-key.asc or /MuXue1230-owo/NexaCL/releases/download/2.0.0.alpha.6/Nexa-Release.json");
             Console.WriteLine("Fresh test key; fixture payloads are not executable. Ctrl+C stops the server.");
             try { await Task.Delay(Timeout.InfiniteTimeSpan, stop.Token); }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
@@ -152,7 +152,7 @@ internal static partial class Program
         {
             Uri target = request.RequestUri!;
             if (target.Scheme != "https" || target.Host != "github.com"
-                || !target.AbsolutePath.StartsWith("/Nexa-MC/NexaCL-Update/releases/download/", StringComparison.Ordinal))
+                || !target.AbsolutePath.StartsWith("/MuXue1230-owo/NexaCL/releases/download/", StringComparison.Ordinal))
                 throw new InvalidOperationException("Unexpected production release request");
             request.RequestUri = new Uri(address, target.PathAndQuery);
             return base.SendAsync(request, cancellationToken);
@@ -218,7 +218,7 @@ internal static partial class Program
             Interlocked.Increment(ref _requests);
             UpdateHttpMode mode = _mode;
             string route = request.Length == 3 && request[0] == "GET" ? request[1] : "";
-            const string prefix = "/Nexa-MC/NexaCL-Update/releases/download/";
+            const string prefix = "/MuXue1230-owo/NexaCL/releases/download/";
             string release = prefix + (mode == UpdateHttpMode.PrefixedTag ? "v" : "") + "2.0.0.alpha.6/";
             byte[]? body = null;
             bool package = false;

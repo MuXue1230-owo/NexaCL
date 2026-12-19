@@ -33,8 +33,9 @@ public sealed class SidecarUpdateService : ISidecarUpdateControl, IDisposable
             Publish("checking");
             var installed = await Inventory(token).ConfigureAwait(false);
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromSeconds(30));
-            byte[] releases = await Fetch(new Uri("https://api.github.com/repos/" + LauncherRepository.UpdatesSlug + "/releases?per_page=30"), 4 * 1024 * 1024, deadline.Token).ConfigureAwait(false);
-            using var document = JsonDocument.Parse(releases);
+            var releases = await GitHubUpdateDiscovery.ReadCatalogAsync(_http, deadline.Token).ConfigureAwait(false)
+                ?? throw new InvalidDataException("No public release repository is available.");
+            using var document = JsonDocument.Parse(releases.Bytes);
             if (document.RootElement.ValueKind != JsonValueKind.Array || document.RootElement.GetArrayLength() > 30) throw new InvalidDataException("Invalid release list.");
             string? version = null; UpdateVersion best = default;
             foreach (var release in document.RootElement.EnumerateArray())
@@ -48,11 +49,11 @@ public sealed class SidecarUpdateService : ISidecarUpdateControl, IDisposable
                 if (version is null || parsed.CompareTo(best) > 0) { version = tag[1..]; best = parsed; }
             }
             if (version is null) { _offers.Clear(); Publish("unpublished", installed.Values.ToArray()); return; }
-            var url = ReleaseUri(version, "Nexa-Sidecars-" + _rid + ".json");
+            var url = ReleaseUri(releases.Root, version, "Nexa-Sidecars-" + _rid + ".json");
             byte[] catalog = await Fetch(url, CatalogLimit, deadline.Token).ConfigureAwait(false);
             byte[] signature = await Fetch(new Uri(url.AbsoluteUri + ".asc"), 16384, deadline.Token).ConfigureAwait(false);
             await Verify(catalog, signature, deadline.Token).ConfigureAwait(false);
-            var candidates = Parse(catalog, signature, version);
+            var candidates = Parse(catalog, signature, version, releases.Root);
             _offers.Clear(); List<SidecarUpdateItem> items = [];
             foreach (var pair in installed)
             {
@@ -214,7 +215,7 @@ public sealed class SidecarUpdateService : ISidecarUpdateControl, IDisposable
         var active = await ActiveOffer(id, token).ConfigureAwait(false); if (active is not null) return active.Hash;
         await using var stream = File.OpenRead(Path.Combine(_bundled, id + ".nsc")); return Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, token).ConfigureAwait(false));
     }
-    private Dictionary<string, Candidate> Parse(byte[] bytes, byte[] signature, string? expectedRelease)
+    private Dictionary<string, Candidate> Parse(byte[] bytes, byte[] signature, string? expectedRelease, string repository = LauncherRepository.Url)
     {
         using var json = JsonDocument.Parse(bytes); var root = json.RootElement;
         string release = root.GetProperty("release").GetString() ?? "";
@@ -229,7 +230,7 @@ public sealed class SidecarUpdateService : ISidecarUpdateControl, IDisposable
             long size = entry.GetProperty("size").GetInt64();
             if (!ValidId(id) || !Digest(hash) || version.Length is < 1 or > 64 || version.Any(char.IsControl) || !UpdateVersion.TryParse(minimum, out _) || size is < 64 or > 536870912)
                 throw new InvalidDataException("Invalid Sidecar package entry.");
-            if (!result.TryAdd(id, new(id, version, hash, size, ReleaseUri(release, id + "-" + _rid + ".nsc"), release, minimum, bytes, signature))) throw new InvalidDataException("Duplicate Sidecar identity.");
+            if (!result.TryAdd(id, new(id, version, hash, size, ReleaseUri(repository, release, id + "-" + _rid + ".nsc"), release, minimum, bytes, signature))) throw new InvalidDataException("Duplicate Sidecar identity.");
         }
         return result;
     }
@@ -265,7 +266,7 @@ public sealed class SidecarUpdateService : ISidecarUpdateControl, IDisposable
         while ((count = await input.ReadAsync(buffer, token).ConfigureAwait(false)) > 0) { if (output.Length + count > maximum) throw new InvalidDataException("Response exceeds budget."); output.Write(buffer, 0, count); }
         return output.ToArray();
     }
-    private static Uri ReleaseUri(string version, string name) => new(LauncherRepository.UpdatesUrl + "/releases/download/v" + version + "/" + name);
+    private static Uri ReleaseUri(string repository, string version, string name) => new(repository + "/releases/download/v" + version + "/" + name);
     // No wait handle is created; keep the managed gate valid for an in-flight operation's finally.
     public void Dispose() { }
     private static bool Digest(string value) => value.Length == 64 && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');

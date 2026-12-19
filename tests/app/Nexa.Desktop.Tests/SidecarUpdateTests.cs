@@ -21,11 +21,22 @@ internal static partial class Program
             {"schema":1,"rid":"linux-x64","release":"{{version}}","packages":[{"id":"{{id}}","version":"1.1","sha256":"{{hash}}","size":{{image.Length}},"minimumHostVersion":"{{version}}"}]}
             """);
         bool truncate = false, rejectSignature = false;
+        const string launcher = "/MuXue1230-owo/NexaCL", mirror = "/Nexa-MC/NexaCL-Update";
+        bool launcherMissing = false;
         using var http = new HttpClient(new SidecarUpdateHttp(request =>
         {
+            AssertTrue(request.Headers.Authorization is null);
             string path = request.RequestUri!.AbsolutePath;
+            string repository = launcherMissing ? mirror : launcher;
             if (path.EndsWith("/releases", StringComparison.Ordinal))
+            {
+                AssertEqual("api.github.com", request.RequestUri.Host);
+                if (launcherMissing && path == "/repos" + launcher + "/releases") return null;
+                AssertEqual("/repos" + repository + "/releases", path);
                 return Encoding.UTF8.GetBytes($$"""[{"draft":false,"tag_name":"v{{version}}","assets":[{"name":"Nexa-Sidecars-linux-x64.json"}]}]""");
+            }
+            AssertEqual("github.com", request.RequestUri.Host);
+            AssertTrue(path.StartsWith(repository + "/releases/download/v" + version + "/", StringComparison.Ordinal));
             if (path.EndsWith(".asc", StringComparison.Ordinal)) return "signature"u8.ToArray();
             if (path.EndsWith(".json", StringComparison.Ordinal)) return catalog;
             if (path.EndsWith(".nsc", StringComparison.Ordinal)) return truncate ? image[..32] : image;
@@ -80,13 +91,24 @@ internal static partial class Program
             await oldHost.CheckAsync("alpha", default);
             AssertEqual("host-required", oldHost.Snapshot.Items.Single().Phase);
             AssertFalse(oldHost.Snapshot.Items.Single().CanInstall);
+            launcherMissing = true;
+            using var fallback = new SidecarUpdateService(http, verifier, Path.Combine(root, "mirror"), bundled, "linux-x64", version);
+            await fallback.ActivePackagesAsync();
+            await fallback.CheckAsync("alpha", default);
+            await fallback.InstallAsync(id, default);
+            AssertEqual(1, (await fallback.ActivePackagesAsync()).Count);
         }
         finally { Directory.Delete(root, true); }
     }
-    private sealed class SidecarUpdateHttp(Func<HttpRequestMessage, byte[]> reply) : HttpMessageHandler
+    private sealed class SidecarUpdateHttp(Func<HttpRequestMessage, byte[]?> reply) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
-        { token.ThrowIfCancellationRequested(); return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(reply(request)) }); }
+        {
+            token.ThrowIfCancellationRequested();
+            return Task.FromResult(reply(request) is { } content
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content) }
+                : new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
     }
     private sealed class SidecarTestVerifier(Func<bool> reject) : IUpdateSignatureVerifier
     {

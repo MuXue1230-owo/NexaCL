@@ -6,7 +6,7 @@ namespace Nexa.Services.Tests;
 
 internal static partial class Program
 {
-    private static JsonObject DistributionRelease(string version)
+    private static JsonObject DistributionRelease(string version, string repository = LauncherRepository.Url)
     {
         string tag = "v" + version;
         JsonArray assets = [];
@@ -21,7 +21,7 @@ internal static partial class Program
                 {
                     ["name"] = name,
                     ["size"] = 123,
-                    ["browser_download_url"] = LauncherRepository.UpdatesUrl + "/releases/download/" + tag + "/" + name
+                    ["browser_download_url"] = repository + "/releases/download/" + tag + "/" + name
                 });
             }
         }
@@ -31,7 +31,7 @@ internal static partial class Program
             ["draft"] = false,
             ["prerelease"] = version.Contains(".alpha.", StringComparison.Ordinal)
             || version.Contains(".beta.", StringComparison.Ordinal),
-            ["html_url"] = LauncherRepository.UpdatesUrl + "/releases/tag/" + tag,
+            ["html_url"] = repository + "/releases/tag/" + tag,
             ["assets"] = assets
         };
     }
@@ -54,7 +54,7 @@ internal static partial class Program
                 var checkedRelease = await service.CheckAsync(new("2.0.0.alpha.7", rid, channel));
                 AssertTrue(checkedRelease.IsSuccess);
                 AssertEqual("2.0.0.beta.2", checkedRelease.Value!.Offer!.Version);
-                AssertTrue(checkedRelease.Value.Offer.InstallerUrl.StartsWith(LauncherRepository.UpdatesUrl + "/releases/download/v2.0.0.beta.2/", StringComparison.Ordinal));
+                AssertTrue(checkedRelease.Value.Offer.InstallerUrl.StartsWith(LauncherRepository.Url + "/releases/download/v2.0.0.beta.2/", StringComparison.Ordinal));
                 AssertTrue(checkedRelease.Value.Offer.PortableUrl.EndsWith(rid.StartsWith("win-", StringComparison.Ordinal) ? ".portable.zip" : ".portable.tar.gz", StringComparison.Ordinal));
             }
         AssertEqual(0, handler.LegacyCalls);
@@ -103,6 +103,8 @@ internal static partial class Program
         foreach (Action<JsonObject> corrupt in new Action<JsonObject>[]
         {
             release => release["html_url"] = "https://github.com/another/project/releases/tag/v2.0.0.beta.1",
+            release => release["html_url"] = LauncherRepository.UpdatesUrl + "/releases/tag/v2.0.0.beta.1",
+            release => release["assets"]![0]!["browser_download_url"] = LauncherRepository.UpdatesUrl + "/releases/download/v2.0.0.beta.1/Nexa-2.0.0.beta.1-win-x64.setup.exe",
             release => release["prerelease"] = false,
             release => release["assets"]![0]!["browser_download_url"] = "https://example.com/setup.exe",
             release => release["assets"]![0]!["size"] = 0,
@@ -123,8 +125,17 @@ internal static partial class Program
         handler.Body = new string(' ', 4 * 1024 * 1024 + 1);
         AssertFalse((await service.CheckAsync(new("2.0.0.alpha.7", "win-x64", "alpha"))).IsSuccess);
         AssertEqual(0, handler.LegacyCalls);
+        AssertEqual(0, handler.MirrorCalls);
         handler.Status = HttpStatusCode.NotFound;
+        handler.MirrorBody = new JsonArray(DistributionRelease("2.0.0.alpha.34", LauncherRepository.UpdatesUrl)).ToJsonString();
+        var mirror = await service.CheckAsync(new("2.0.0.alpha.7", "win-x64", "alpha"));
+        AssertTrue(mirror.IsSuccess);
+        AssertTrue(mirror.Value!.Offer!.InstallerUrl.StartsWith(LauncherRepository.UpdatesUrl + "/releases/download/v2.0.0.alpha.34/", StringComparison.Ordinal));
+        AssertEqual(1, handler.MirrorCalls);
+        AssertEqual(0, handler.LegacyCalls);
+        handler.MirrorBody = null;
         AssertTrue((await service.CheckAsync(new("2.0.0.alpha.7", "win-x64", "alpha"))).IsSuccess);
+        AssertEqual(2, handler.MirrorCalls);
         AssertEqual(1, handler.LegacyCalls);
     }
 
@@ -132,16 +143,23 @@ internal static partial class Program
     {
         internal string Body = "[]";
         internal HttpStatusCode Status = HttpStatusCode.OK;
-        internal int LegacyCalls;
+        internal int LegacyCalls, MirrorCalls;
+        internal string? MirrorBody;
         internal HttpStatusCode LegacyStatus = HttpStatusCode.NoContent;
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             AssertTrue(request.Headers.Authorization is null);
             if (request.RequestUri!.Host == "api.github.com")
             {
-                AssertEqual("/repos/Nexa-MC/NexaCL-Update/releases", request.RequestUri.AbsolutePath);
                 AssertEqual("?per_page=30", request.RequestUri.Query);
                 AssertTrue(request.Headers.UserAgent.Count > 0);
+                if (request.RequestUri.AbsolutePath == "/repos/Nexa-MC/NexaCL-Update/releases")
+                {
+                    MirrorCalls++;
+                    return Task.FromResult(MirrorBody is null ? new HttpResponseMessage(HttpStatusCode.NotFound)
+                        : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(MirrorBody) });
+                }
+                AssertEqual("/repos/MuXue1230-owo/NexaCL/releases", request.RequestUri.AbsolutePath);
                 return Task.FromResult(new HttpResponseMessage(Status) { Content = new StringContent(Body) });
             }
             AssertEqual("https://api.pcln.top/v2/updates/latest", request.RequestUri.GetLeftPart(UriPartial.Path));

@@ -183,7 +183,7 @@ public sealed partial class MinecraftInstallService
                 timeout.CancelAfter(TimeSpan.FromSeconds(query is null ? 12 : 7));
                 using var request = new HttpRequestMessage(query is null ? HttpMethod.Get : HttpMethod.Post, endpoint + path);
                 if (query is not null) request.Content = new StringContent(query.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
-                request.Headers.UserAgent.ParseAdd("NexaCL/2.0 (https://github.com/Nexa-MC/NexaCL)");
+                request.Headers.UserAgent.ParseAdd("NexaCL/2.0 (" + LauncherRepository.Url + ")");
                 if (endpoint == "https://api.curseforge.com/v1") request.Headers.Add("x-api-key", key);
                 using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();
@@ -305,7 +305,7 @@ public sealed partial class MinecraftInstallService
         token = timeout.Token;
         using var request = new HttpRequestMessage(query is null ? HttpMethod.Get : HttpMethod.Post, "https://api.modrinth.com/v2/" + path);
         if (query is not null) request.Content = new StringContent(query.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
-        request.Headers.UserAgent.ParseAdd("NexaCL/2.0 (https://github.com/Nexa-MC/NexaCL)");
+        request.Headers.UserAgent.ParseAdd("NexaCL/2.0 (" + LauncherRepository.Url + ")");
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
         response.EnsureSuccessStatusCode();

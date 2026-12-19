@@ -183,7 +183,11 @@ internal static partial class Program
         AssertFalse(check.IsCompleted); AssertEqual(0, handler.Calls);
         stop.Cancel(); AssertFalse((await check).IsSuccess); AssertEqual(0, handler.Calls);
         check = updates.CheckAsync(new("2.0.0.alpha.5", "linux-x64", "alpha"));
-        quiet.Dispose(); AssertTrue((await check).IsSuccess); AssertEqual(2, handler.Calls);
+        quiet.Dispose(); AssertTrue((await check).IsSuccess);
+        AssertEqual(3, handler.Calls);
+        AssertEqual("/repos/MuXue1230-owo/NexaCL/releases", handler.Paths[0]);
+        AssertEqual("/repos/Nexa-MC/NexaCL-Update/releases", handler.Paths[1]);
+        AssertEqual("/v2/updates/latest", handler.Paths[2]);
     }
 
     private static async ValueTask WorkCancellationRacesNeverRetainResourceLeases()
@@ -299,9 +303,13 @@ internal static partial class Program
     }
     private sealed class SchedulingUpdateHandler : HttpMessageHandler
     {
-        public int Calls;
+        internal readonly List<string> Paths = [];
+        public int Calls => Paths.Count;
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
-        { Calls++; return Task.FromResult(new HttpResponseMessage(request.RequestUri!.Host == "api.github.com" ? HttpStatusCode.NotFound : HttpStatusCode.NoContent)); }
+        {
+            Paths.Add(request.RequestUri!.AbsolutePath);
+            return Task.FromResult(new HttpResponseMessage(request.RequestUri.Host == "api.github.com" ? HttpStatusCode.NotFound : HttpStatusCode.NoContent));
+        }
     }
     private sealed class SchedulingClock : TimeProvider, IDisposable
     {

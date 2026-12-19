@@ -8,7 +8,7 @@ internal static partial class Program
     private static async ValueTask PublisherDownloadsUseNewRepositoryAndOnlyPinnedNotFoundFallbacks()
     {
         const string version = "2.0.0.beta.1", name = "Nexa-2.0.0.beta.1-linux-x64.tar.gz";
-        string[] repositories = [LauncherRepository.UpdatesUrl, LauncherRepository.Url, LauncherRepository.LegacyUrl, LauncherRepository.HistoricalUrl];
+        string[] repositories = [LauncherRepository.Url, LauncherRepository.UpdatesUrl, LauncherRepository.ArchivedUrl, LauncherRepository.LegacyUrl, LauncherRepository.HistoricalUrl];
         for (int available = 0; available < repositories.Length; available++)
         {
             List<Uri> requests = [];
@@ -23,8 +23,8 @@ internal static partial class Program
             using var http = new HttpClient(handler);
             using var package = await new GitHubUpdateReleaseSource(http).OpenPackageAsync(version, name, default);
             AssertEqual(1 + available * 2, requests.Count);
-            AssertEqual(LauncherRepository.UpdatesUrl + "/releases/download/" + version + "/" + name, requests[0].AbsoluteUri);
-            AssertEqual(repositories[available] + "/releases/download/" + version + "/" + name, requests[^1].AbsoluteUri);
+            AssertEqual("https://github.com/MuXue1230-owo/NexaCL/releases/download/v" + version + "/" + name, requests[0].AbsoluteUri);
+            AssertEqual(repositories[available] + "/releases/download/v" + version + "/" + name, requests[^1].AbsoluteUri);
             AssertEqual(1, package.ReadByte());
         }
         int denied = 0;
@@ -44,7 +44,7 @@ internal static partial class Program
             requests++;
             AssertTrue(request.Headers.Authorization is null);
             var uri = request.RequestUri!;
-            if (uri.Host == "github.com" && !uri.AbsolutePath.Contains("/v" + version + "/", StringComparison.Ordinal))
+            if (uri.Host == "github.com" && uri.AbsolutePath.Contains("/v" + version + "/", StringComparison.Ordinal))
                 return new(HttpStatusCode.NotFound);
             if (uri.Host == "github.com")
             {

@@ -7,12 +7,21 @@ namespace Nexa.Services.Updates;
 internal static class GitHubUpdateDiscovery
 {
     private const int MaximumBytes = 4 * 1024 * 1024;
-    private const string Releases = "https://api.github.com/repos/" + LauncherRepository.UpdatesSlug + "/releases?per_page=30";
-
-    internal static async Task<NexaUpdateStatus?> ReadAsync(HttpClient http, NexaUpdateQuery query,
-        UpdateVersion current, CancellationToken token)
+    // Pin both the API and asset paths to the same repository. Only a missing repository
+    // can fall back to the distribution mirror. Invalid data and access failures stay fatal.
+    internal static async Task<(string Root, byte[] Bytes)?> ReadCatalogAsync(HttpClient http, CancellationToken token)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, Releases);
+        foreach (var slug in new[] { LauncherRepository.Slug, LauncherRepository.UpdatesSlug })
+        {
+            var bytes = await FetchAsync(http, slug, token).ConfigureAwait(false);
+            if (bytes is not null) return ("https://github.com/" + slug, bytes);
+        }
+        return null;
+    }
+
+    private static async Task<byte[]?> FetchAsync(HttpClient http, string slug, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/" + slug + "/releases?per_page=30");
         request.Headers.UserAgent.ParseAdd("NexaCL-Update/1.0");
         request.Headers.Accept.ParseAdd("application/vnd.github+json");
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
@@ -28,7 +37,14 @@ internal static class GitHubUpdateDiscovery
             if (read > MaximumBytes - buffer.Length) throw new InvalidDataException("更新信息超过大小限制。");
             buffer.Write(chunk, 0, read);
         }
-        using var document = JsonDocument.Parse(buffer.ToArray());
+        return buffer.ToArray();
+    }
+
+    internal static async Task<NexaUpdateStatus?> ReadAsync(HttpClient http, NexaUpdateQuery query,
+        UpdateVersion current, CancellationToken token)
+    {
+        if (await ReadCatalogAsync(http, token).ConfigureAwait(false) is not { } catalog) return null;
+        using var document = JsonDocument.Parse(catalog.Bytes);
         if (document.RootElement.ValueKind != JsonValueKind.Array || document.RootElement.GetArrayLength() > 30)
             throw new InvalidDataException("更新版本列表无效。");
         NexaUpdateOffer? result = null;
@@ -44,7 +60,7 @@ internal static class GitHubUpdateDiscovery
                 || query.Channel == "beta" && candidate.Stage == UpdateVersionStage.Alpha) continue;
             if (release.GetProperty("prerelease").GetBoolean() != (candidate.Stage != UpdateVersionStage.Stable))
                 throw new InvalidDataException("更新通道与版本不匹配。");
-            string releaseUrl = LauncherRepository.UpdatesUrl + "/releases/tag/" + tag;
+            string releaseUrl = catalog.Root + "/releases/tag/" + tag;
             if (release.GetProperty("html_url").GetString() != releaseUrl)
                 throw new InvalidDataException("更新说明地址无效。");
             if (candidate.CompareTo(best) <= 0) continue;
@@ -55,15 +71,15 @@ internal static class GitHubUpdateDiscovery
             var assets = release.GetProperty("assets");
             if (assets.ValueKind != JsonValueKind.Array || assets.GetArrayLength() > 1024)
                 throw new InvalidDataException("更新安装包列表无效。");
-            result = new(version, Asset(assets, tag, prefix + installerFormat), Asset(assets, tag, prefix + portableFormat), releaseUrl);
+            result = new(version, Asset(catalog.Root, assets, tag, prefix + installerFormat), Asset(catalog.Root, assets, tag, prefix + portableFormat), releaseUrl);
             best = candidate;
         }
         return new NexaUpdateStatus(result);
     }
 
-    private static string Asset(JsonElement assets, string tag, string name)
+    private static string Asset(string repository, JsonElement assets, string tag, string name)
     {
-        string expected = LauncherRepository.UpdatesUrl + "/releases/download/" + tag + "/" + name;
+        string expected = repository + "/releases/download/" + tag + "/" + name;
         bool found = false;
         foreach (var asset in assets.EnumerateArray())
         {

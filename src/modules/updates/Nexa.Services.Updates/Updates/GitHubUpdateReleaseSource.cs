@@ -5,7 +5,7 @@ namespace Nexa.Services.Updates;
 /// <summary>Independent publisher fetch: no caller URLs, credentials or tool paths.</summary>
 public sealed class GitHubUpdateReleaseSource(HttpClient client) : IUpdateReleaseSource, IUpdateDeltaSource
 {
-    private static readonly string[] Repositories = [LauncherRepository.UpdatesUrl, LauncherRepository.Url, LauncherRepository.LegacyUrl, LauncherRepository.HistoricalUrl];
+    private static readonly string[] Repositories = [LauncherRepository.Url, LauncherRepository.UpdatesUrl, LauncherRepository.ArchivedUrl, LauncherRepository.LegacyUrl, LauncherRepository.HistoricalUrl];
     async Task<(byte[] Index, byte[] Signature)> IUpdateDeltaSource.ReadDeltaIndexAsync(string version, CancellationToken token)
     {
         UpdateHighWaterJournal.ParseVersion(version);
@@ -29,7 +29,7 @@ public sealed class GitHubUpdateReleaseSource(HttpClient client) : IUpdateReleas
     private async Task<Stream> OpenAsync(string version, string name, CancellationToken token)
     {
         foreach (string repository in Repositories)
-            foreach (string tag in new[] { version, "v" + version })
+            foreach (string tag in new[] { "v" + version, version })
             {
                 HttpResponseMessage response = await SendAssetAsync(new Uri(repository + "/releases/download/" + tag + "/" + name), token).ConfigureAwait(false);
                 if (response.StatusCode == HttpStatusCode.NotFound) { response.Dispose(); continue; }

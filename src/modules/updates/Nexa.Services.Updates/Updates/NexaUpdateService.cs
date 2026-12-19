@@ -74,7 +74,7 @@ public sealed class NexaUpdateService(HttpClient http, Rollouts.RolloutService? 
 
     private static bool IsReleaseUrl(string release, string version)
     {
-        return Matches(LauncherRepository.UpdatesUrl) || Matches(LauncherRepository.Url)
+        return Matches(LauncherRepository.Url) || Matches(LauncherRepository.UpdatesUrl) || Matches(LauncherRepository.ArchivedUrl)
             || Matches(LauncherRepository.LegacyUrl) || Matches(LauncherRepository.HistoricalUrl);
         bool Matches(string repository) => release == repository + "/releases/tag/" + version
             || release == repository + "/releases/tag/v" + version;
