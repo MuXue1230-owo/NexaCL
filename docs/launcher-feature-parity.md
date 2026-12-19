@@ -44,6 +44,6 @@ success from a button, a DTO or an upstream class name.
 
 ## Verification evidence
 
-The original implementation baseline passed 876 service cases, 393 Desktop cases, 101-project architecture/layout checks, independent Accounts/Minecraft/Host NativeAOT callers, protocol generators, and actual Avalonia windows at 1040/810 widths. The version-local Java increment added 59 focused Java/offline checks and native probing/isolation coverage. These are historical results for those revisions, not automatic evidence for subsequent changes.
-
-Current completion requires executed checks recorded in [parity-completion.md](parity-completion.md). Windows firewall interactions, actual game appearance, and Java distribution differences require platform/device acceptance in addition to contract tests.
+Use the [acceptance checklist](parity-completion.md) and [test commands](testing.md)
+for the revision under review. Windows firewall interactions, game appearance
+and Java distribution differences also require platform and device checks.

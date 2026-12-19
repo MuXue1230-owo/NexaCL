@@ -48,9 +48,9 @@
 
 ## 验证
 
-以[完成清单](parity-completion.md)和实际命令输出为准。完整构建、服务与 Desktop
-回归、101 项目架构检查、协议生成校验，以及独立 Accounts/Minecraft NativeAOT
-调用者共同验证正式边界。
+按[完成清单](parity-completion.md)和[测试指南](testing.zh-CN.md)验证当前提交，
+记录实际执行的检查。Windows 防火墙交互、游戏窗口和不同 Java 发行版还需要在
+对应平台和设备上验收。
 
 [Windows 内存清理说明](windows-memory-cleanup.md)记录八项系统操作的真实结果，
 以及与 Mem Reduct 3.5.2 在相同负载下交替运行的测量。目标进程工作集降幅和

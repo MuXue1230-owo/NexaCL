@@ -10,6 +10,22 @@ Portable updates and protected installations have separate permission paths. The
 
 Launcher startup never waits for an update. The automatic check runs in the background after the window is shown. A portable installation downloads and stages a found update silently; a protected installation asks for OS authorization only when the user acts. A dialog then offers to update now (restart) or when the launcher next closes. Closing installs a not-yet-staged update after the window is gone, so the next launch starts the new version. Hiding the window to the tray (close or minimize to tray, not application-requested hides) installs if needed and restarts the new version with `--tray`, which returns it to the tray.
 
-Sidecar updates have independent candidates, signature admission, activation, and state. Update-source synchronization verifies actual source assets before publishing a complete target release; interrupted candidates remain drafts. Public assets cannot be overwritten with rebuilt bytes of the same version.
+## Update center
+
+The update center lists the launcher and registered Sidecars together. Check,
+install and restart actions apply to the queue. Each row shows its own version,
+progress, retry and restart status. A failed download leaves the remaining
+items eligible. Changing channels retires old offers. A Sidecar requiring a
+newer Host stays blocked until that version is running.
+
+Startup checks include Sidecars. A [registration](sidecar.md#registering-an-update-entry)
+belongs to the authenticated session and expires with it. Each component keeps
+its own signature verification and activation rules. The same UI handles managed
+and native services. See [Sidecar release inputs](sidecar-release-inputs.md) for
+the checks required when refreshing Market independently.
+
+Update-source synchronization verifies source assets before publishing a complete
+target release. Interrupted candidates remain drafts. A public version cannot
+be replaced with rebuilt bytes of the same component.
 
 Source-directory migration does not change user configuration, install layouts, distributed filenames, or update formats.

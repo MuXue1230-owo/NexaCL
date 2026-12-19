@@ -10,7 +10,23 @@ Protocol versions and feature bits negotiate separately: shared NXML uses bit 16
 
 Shared UI renders locally in Host Renderer. Sidecars provide admitted semantic declarations and resources, never direct manipulation of Host UI objects. Resources and function extensions belong to sessions. Shutdown closes admission, completes pending requests, and retires associated resources.
 
-The distributed Market Sidecar comes from pinned inputs with verified signatures and provenance. Host boundaries continue to enforce updates, publisher trust, regional rules, and account eligibility.
+## Component ownership
+
+The launcher can start without either Sidecar. Safe mode disables Sidecars at
+the session boundary. The Host authenticates each process, checks its negotiated
+features and retires its pages and resources when the session ends. See the
+[Host API catalogs](sidecar-host-business.md) and [release inputs](sidecar-release-inputs.md).
+
+- Market owns Nexa account sessions, the store and online rooms. With Market
+  1.1.3, guests can host or join a direct Terracotta room using an invite.
+  Six-character Nexa room codes, friends and chat require a signed-in account.
+  The Host keeps its publisher, region and account checks.
+- [PluginSidecar](https://github.com/Nexa-MC/PluginSidecar) owns plugin loading,
+  permissions, installation records, guest lifecycle tests and UI publication.
+  Its navigation uses the same NXML extension mechanism as other Sidecars.
+  Launcher builds do not require the private plugin repository or its SDK.
+  The [plugin SDK](https://github.com/Nexa-MC/NexaCL-Plugin-SDK) holds author
+  contracts and tutorials.
 
 ## Registering an update entry
 

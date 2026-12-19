@@ -1,8 +1,9 @@
 # Launcher parity completion
 
-Baseline: NexaCL `73b301319`; reference commits PCL `93ede5d9`, PCL CE
-`a8589e07`, HMCL `85540268`. User authorization: complete the confirmed gaps.
-No alpha publication is implied.
+The original comparison used NexaCL `73b301319`, PCL `93ede5d9`, PCL CE
+`a8589e07` and HMCL `85540268`. These identifiers refer to their original
+repositories. See [repository migration](repository-migration.md) for the
+SHA-256 history boundary.
 
 | Acceptance | State | Required behavior |
 | --- | --- | --- |
@@ -33,16 +34,10 @@ Completion is recorded with actual test results; a DTO, button or upstream TODO 
 not acceptance. Unsupported platform toolchains and unavailable external services
 are recorded explicitly rather than represented as working features.
 
-## Current verified increment
+## Rechecking a revision
 
-Release solution build completed without warnings or errors. The current managed
-regression run passed **889 service cases and 394 Desktop cases**; the complete
-**889-case service suite also passed as a published NativeAOT executable**. Architecture
-and repository layout checks cover **101 projects**. Independent Accounts and
-Minecraft NativeAOT owner/caller tests passed, including the before-process Host
-callback, scoped cancellation, resource-pack settings and region inspection. The
-production NativeAOT UI module also published successfully. Windows memory evidence
-and the pinned six-sample comparison are recorded in
-[Windows memory cleanup](windows-memory-cleanup.md).
-
-Rows still marked Pending are not represented as completed by this increment.
+Follow the [verification guide](testing.md) and record the commit, target
+platform, executed suites and remaining gaps. Cover the managed services,
+Desktop, project boundaries and independent NativeAOT callers when affected.
+The [Windows memory measurements](windows-memory-cleanup.md) record the original
+six-sample comparison. Pending rows still require separate acceptance.

@@ -12,4 +12,10 @@ Unavailable required capabilities reject activation; optional capabilities use d
 
 Independent themes own their source and NTP releases. This repository provides the theme runtime, built-in themes, format examples, and generic author tooling. To preview an external archive on Windows, build `tests/app/Nexa.Desktop.Tests` and run its assembly with `--native-theme-package-preview dark <output-directory> <package.ntp>`. The preview imports the archive through the settings UI and captures the launch and appearance pages using isolated settings. Use `light` for the light palette.
 
-The built-in theme is Liuli (琉璃), an original NexaCL glass treatment previously shipped separately as `nexa.liuli`. It keeps the `builtin` identity, so existing selections and options carry over. NSS/1 tokens cannot depend on options and theme colors are literal, so `eng/themes/builtin_styles.py` expands every `accent(<shade>[, <alpha>])` declaration in `eng/themes/builtin-styles/*.nss.in` into one `@when option(appearance.accent)` copy per host accent, placed after its rule. Liuli teal is the default accent; options schema 2 treats a stored schema-1 `blue` (the previous default, stored implicitly) as unset. The bundled wallpaper yields to a chosen background image or video. An installed `nexa.liuli` package remains a separate theme and keeps working.
+## Built-in Liuli
+
+NexaCL ships Liuli (琉璃) as its default theme. The [bundled manifest](../src/app/Nexa.Desktop/Themes/BuiltIn/theme.json) declares `nexa.builtin` version `2.0.0`. The saved source identity stays `builtin`, so existing selections and options carry over. Select the built-in theme in Appearance to use this copy. A separately installed `nexa.liuli` package remains an independent selection.
+
+Liuli teal is the default accent. Options schema 2 treats a stored schema-1 `blue` (the previous implicit default) as unset. A chosen background image or video takes precedence over the bundled wallpaper.
+
+NSS/1 tokens cannot depend on options and theme colors are literal. Edit the templates in `eng/themes/builtin-styles/`. The [style generator](../eng/themes/builtin_styles.py) expands each `accent(<shade>[, <alpha>])` declaration into one `@when option(appearance.accent)` copy per host accent after the original rule.

@@ -25,4 +25,4 @@ commit identifiers and checks both identities.
 
 `eng/xsr/Xsr.Version.props` defines the source default, independently of GitHub Release publication status. The official entry point supplies the product version to Host and UI, whose native image versions are fixed independently. Engine image versions, the Sidecar version, and shared NuGet versions are managed separately from Alpha sequence numbers.
 
-Each public version identifies immutable bytes. Source changes require a new release version rather than overwriting signed packages. Comparison and channel selection are implemented in `eng/release/version.py` and update services.
+Each public version identifies immutable bytes. Source changes require a new release version. [Release metadata](../eng/release/metadata.py) derives the channel and product identity from Git refs. [UpdateVersion](../src/modules/updates/Nexa.Services.Updates.Contracts/Updates/UpdateVersion.cs) defines version ordering.

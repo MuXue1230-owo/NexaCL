@@ -19,7 +19,7 @@ work in the original checkout until it can be ported and reviewed separately.
 
 Sources formerly spread across the root and `native/` moved into `src/`, grouped by capability and protocol. Tests follow feature ownership; tools distinguish compilers, probes, and benchmarks. Current documentation was rebuilt, while Git history and public Releases retain historical material.
 
-The migration preserves the existing 101 C# project identities, assemblies, public contracts, native exports, and eleven-module distribution. It does not rewrite user configuration, installation layout, or published Alpha 19 bytes. The dependency baseline moved to `eng/architecture/project-references.json` without expanding permissions; `projects.json` records locations.
+The source layout migration preserved all 101 C# project identities at the time, along with assemblies, public contracts, native exports, and the eleven-module distribution. It left user configuration, installation layout, and published Alpha 19 bytes unchanged. The dependency baseline moved to [project-references.json](../eng/architecture/project-references.json) without expanding permissions. See [projects.json](../eng/architecture/projects.json) for the current project inventory.
 
 Adaptations remove directory-depth instrumentation assumptions, update compiler references/source mapping, and align protocol generation, NativeAOT builds, linked assets, tests, CI, and solution groups with disk layout.
 
