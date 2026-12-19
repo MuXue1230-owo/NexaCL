@@ -55,11 +55,49 @@ internal static class LibraryCases
             throw new InvalidDataException("Native library accepted an undiscovered selection.");
         if (!(await client.RenameLibraryDirectoryAsync(new(root, "Native games"), token)).IsSuccess || Read().Directories.Single().Name != "Native games")
             throw new InvalidDataException("Native library lost its durable display name.");
+        // The discovery callback and the replicated loading snapshot travel on separate channels.
+        // Keep discovery suspended until both have arrived, in either order.
+        async Task WaitForLoading(string directory)
+        {
+            var state = replicas.Resolve(MinecraftLibraryContract.StateKey);
+            var loading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            bool IsLoading() => replicas.Read<MinecraftLibrarySnapshot>(state, CancellationToken.None).Value is { IsLoading: true } current
+                && current.RootDirectory == directory;
+            void OnState(XsrStateChange change)
+            {
+                if (change.Id == state && IsLoading()) loading.TrySetResult();
+            }
+            replicas.Changed += OnState;
+            try
+            {
+                if (IsLoading()) loading.TrySetResult();
+                await Task.WhenAll(source.Entered.Task, loading.Task).WaitAsync(TimeSpan.FromSeconds(10), token);
+            }
+            catch (TimeoutException error)
+            {
+                throw new InvalidDataException($"Library loading was not observed. Discovery entered={source.Entered.Task.IsCompleted}, replicated={loading.Task.IsCompleted}.", error);
+            }
+            finally { replicas.Changed -= OnState; }
+            if (!IsLoading() || Volatile.Read(ref source.Active) == 0)
+                throw new InvalidDataException("Library scan stopped before the deletion check.");
+        }
+
+        source.Hold = root;
+        var refresh = client.RefreshAsync(token);
+        await WaitForLoading(root);
+        var provisional = Read();
+        if (!provisional.IsProvisional || !provisional.Instances.Any(item => item.Id == "renamed-game"))
+            throw new InvalidDataException("Refreshing the same directory lost its provisional instance.");
+        if ((await client.DeleteLibraryInstanceAsync(new(root, "renamed-game") { ExpectedRevision = provisional.Revision }, token)).IsSuccess
+            || !Directory.Exists(instance))
+            throw new InvalidDataException("Native library allowed deletion of a provisional instance.");
+
         string second = Path.Combine(Path.GetDirectoryName(root)!, "held-library"); Directory.CreateDirectory(second);
         source.Hold = second; source.Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<XsrResult> old = client.ChangeLibraryDirectoryAsync(new(second, true), token);
-        await source.Entered.Task.WaitAsync(token);
-        if (!Read().IsLoading || (await client.DeleteLibraryInstanceAsync(new(second, "anything"), token)).IsSuccess)
+        await WaitForLoading(second);
+        if ((await refresh).IsSuccess) throw new InvalidDataException("The superseded library refresh succeeded.");
+        if ((await client.DeleteLibraryInstanceAsync(new(second, "anything"), token)).IsSuccess)
             throw new InvalidDataException("Native library allowed deletion before authoritative discovery.");
         if (!(await client.ChangeLibraryDirectoryAsync(new(root), token)).IsSuccess || (await old).IsSuccess
             || Read().RootDirectory != root || Read().SelectedInstanceId != "renamed-game" || source.Active != 0)
