@@ -148,10 +148,10 @@ internal sealed partial class LaunchPageController
         }
         else if (command == PageBackCommand)
         {
-            if (_shell.Stage.Navigation.Pop())
+            if (_shell.Stage.Navigation.Pop(out var focus))
             {
                 UpdateTitleBar();
-                if (_returnFocus.TryPop(out XsrUiEntityId focus))
+                if (focus.IsAssigned)
                     _shell.Renderer.Focus(focus, IsKeyboardIntent(e.Intent.Source));
             }
         }

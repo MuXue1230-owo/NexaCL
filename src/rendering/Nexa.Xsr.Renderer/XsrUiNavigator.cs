@@ -36,7 +36,7 @@ public sealed class XsrUiNavigator
     private readonly XsrUiTree _tree;
     private readonly IXsrUiNavigatorObserver? _observer;
     private readonly XsrUiEntityId _host;
-    private readonly Stack<XsrUiEntityId> _back = [];
+    private readonly Stack<(XsrUiEntityId Page, XsrUiEntityId ReturnFocus)> _back = [];
     private XsrUiEntityId _current;
     private long _presentationRevision;
 
@@ -54,13 +54,26 @@ public sealed class XsrUiNavigator
 
     public XsrUiEntityId Current => _current;
 
+    /// <summary>Includes the attached page and each detached return destination.</summary>
+    public bool Contains(XsrUiEntityId page)
+    {
+        if (!page.IsAssigned) return false;
+        if (page == _current) return true;
+        foreach (var entry in _back)
+            if (entry.Page == page) return true;
+        return false;
+    }
+
     public int Depth => _current.IsAssigned ? _back.Count + 1 : _back.Count;
 
     /// <summary>
     /// Pushes one page on top of the stack and attaches it under the host. The previous page is
     /// detached but stays alive.
     /// </summary>
-    public void Push(XsrUiEntityId page)
+    public void Push(XsrUiEntityId page) => Push(page, default);
+
+    /// <summary>Keeps the return target with its page even when another controller pops the stack.</summary>
+    public void Push(XsrUiEntityId page, XsrUiEntityId returnFocus)
     {
         RequireAlive(page);
         if (page.Equals(_current))
@@ -72,7 +85,7 @@ public sealed class XsrUiNavigator
         if (_current.IsAssigned)
         {
             _tree.Detach(_current);
-            _back.Push(_current);
+            _back.Push((_current, returnFocus));
         }
 
         XsrUiEntityId from = _current;
@@ -84,8 +97,12 @@ public sealed class XsrUiNavigator
     /// <summary>
     /// Pops the current page and re-attaches the one below it. Returns false on the last page.
     /// </summary>
-    public bool Pop()
+    public bool Pop() => Pop(out _);
+
+    /// <summary>Restores the previous page and reports its original focus target, if still alive.</summary>
+    public bool Pop(out XsrUiEntityId returnFocus)
     {
+        returnFocus = default;
         if (_back.Count == 0)
         {
             return false;
@@ -93,7 +110,9 @@ public sealed class XsrUiNavigator
 
         XsrUiEntityId from = _current;
         _tree.Detach(_current);
-        _current = _back.Pop();
+        var target = _back.Pop();
+        _current = target.Page;
+        if (_tree.IsAlive(target.ReturnFocus)) returnFocus = target.ReturnFocus;
         _tree.Attach(_current, _host);
         Notify(new XsrUiNavigationRecord(XsrUiNavigationKind.Pop, from, _current));
         return true;

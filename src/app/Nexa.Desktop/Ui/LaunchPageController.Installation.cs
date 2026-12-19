@@ -152,7 +152,6 @@ internal sealed partial class LaunchPageController
     private void ClearSubpageHistory()
     {
         while (_shell.Stage.Navigation.Depth > 1) _shell.Stage.Navigation.Pop();
-        _returnFocus.Clear();
         UpdateTitleBar();
     }
 
@@ -161,8 +160,7 @@ internal sealed partial class LaunchPageController
     {
         if (_shell.Stage.Navigation.Current == page) return;
         bool keyboard = IsKeyboardIntent(source);
-        _returnFocus.Push(source);
-        _shell.Stage.Navigation.Push(page);
+        _shell.Stage.Navigation.Push(page, source);
         UpdateTitleBar();
         _shell.Renderer.Focus(_titleEntities["TitleBack"], keyboard);
     }

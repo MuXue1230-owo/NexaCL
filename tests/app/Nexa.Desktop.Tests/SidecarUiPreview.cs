@@ -16,6 +16,7 @@ namespace Nexa.Desktop.Tests;
 internal static partial class Program
 {
     private static readonly int[] SidecarPreviewWidths = [1040, 800];
+    private static readonly string[] ClonePreviewOptions = ["Mods", "Config", "Resources", "Shaders", "Worlds"];
     private static async Task SidecarUiPreview(string source, string output)
     {
         static byte[][] Read(string path)
@@ -45,7 +46,7 @@ internal static partial class Program
             using var edge = adapter.Attach(shell, fixture.Intents, fixture.Store, warnings.Add, shell.Stage.Navigation.Current,
                 openLink: uri => opened = uri, copyText: text => { copied = text; return Task.CompletedTask; });
             var (session, peer) = await ActivateCaptionPatch(new(), "", declarations: declarations,
-                features: SidecarFeatures.All, initialState: states, nxml: adapter);
+                features: SidecarFeatures.All, initialState: states, nxml: adapter, packageName: "Nexa.Cloud.Market.Sidecar");
             using (session) using (peer)
             {
                 var window = new Window { Width = 1040, Height = 760, ShowInTaskbar = false };
@@ -89,34 +90,126 @@ internal static partial class Program
                     bool hasGroups = session.Mirror!.Store.TryResolve(XsrSemanticId.Parse("nsc.online.group.active"), out _);
                     if (hasGroups)
                     {
-                        Set("nsc.online.mode.fast","true"); Set("nsc.online.mode.compatible","false");
+                        Set("nsc.online.mode.fast", "true"); Set("nsc.online.mode.compatible", "false");
                         await Capture("online-fast");
-                        Set("nsc.online.mode.fast","false"); Set("nsc.online.mode.compatible","true");
+                        Set("nsc.online.mode.fast", "false"); Set("nsc.online.mode.compatible", "true");
                     }
                     Set("nsc.online.play.selected", "false"); Set("nsc.online.friends.selected", "true");
-                    Set("nsc.online.friends.empty", "false"); Set("nsc.online.friend.0.visible", "true");
-                    Set("nsc.online.friend.0.name", "Nexa 玩家"); Set("nsc.online.friend.0.status", "游戏中 · 生存");
-                    if (hasGroups)
+                    bool hasFriendPages = session.Mirror!.Store.TryResolve(XsrSemanticId.Parse("nsc.online.friends.list"), out _);
+                    bool hasHostPages = session.Mirror!.Store.TryResolve(XsrSemanticId.Parse("nsc.online.add.permission.status.allow"), out _);
+                    string draft = hasHostPages ? "nsc.online.add.permission." : "nsc.online.permission.";
+                    void Friend(string key, string value = "true") => Set("nsc.online." + key, value);
+                    if (hasFriendPages)
                     {
-                        Set("nsc.online.choice.0.clone.visible","true"); Set("nsc.online.choice.0.world.visible","true");
-                        Set("nsc.online.choice.0.clone","克隆"); Set("nsc.online.choice.0.world","申请含世界");
+                        Friend("friends.empty");
+                        await Capture("online-friends-empty");
+                        Friend("friends.title", "好友列表 · 4");
+                        Friend("requests.label", "好友申请 · 2");
+                        Friend("friends.handle.visible"); Friend("friends.handle", "nexa_player");
+                        var sampleFriends = new[] { ("Nexa 玩家", "游戏中 · 生存"), ("星野", "在线"), ("Akira", "游戏中 · Better MC 26.1.2"), ("南风", "离线") };
+                        for (int i = 0; i < sampleFriends.Length; i++)
+                        {
+                            var (name, status) = sampleFriends[i];
+                            Friend($"friend.{i}.visible"); Friend($"friend.{i}.name", name + "（@player_" + i + "）");
+                            Friend($"friend.{i}.status", status); Friend($"chat.friend.{i}.initial", name[..1]);
+                            Friend($"choice.{i}.clone.visible", i % 2 == 0 ? "true" : "false");
+                        }
                     }
+                    Set("nsc.online.friends.empty", "false"); Set("nsc.online.friend.0.visible", "true");
+                    if (!hasFriendPages)
+                    {
+                        Set("nsc.online.friend.0.name", "Nexa 玩家"); Set("nsc.online.friend.0.status", "游戏中 · 生存");
+                    }
+                    if (hasGroups) Friend("choice.0.clone.visible");
                     await Capture("online-friends");
+                    if (hasFriendPages)
+                    {
+                        Friend("clone.ticket", "preview-ticket"); Friend("clone.ready"); Friend("clone.target", "Nexa 玩家 · 生存");
+                        Friend("clone.hint", "提交后对方将打包所选内容，接收完成后自动安装。请仅克隆信任的版本包。");
+                        Friend("clone.worlds.enabled"); Friend("clone.worlds.hint", "勾选后将向对方申请世界存档");
+                        shell.Render(new(1040, 700));
+                        var read = adapter.ReadDialogsAsync(session, 0, default).AsTask();
+                        shell.Render(new(1040, 700));
+                        var dialog = (await read).Dialogs.Single(d => d.Target == "#NscCloneInstance");
+                        async Task CloneDialog(bool open)
+                        {
+                            var change = adapter.ChangeDialogAsync(session, 0, dialog.Document, open, default).AsTask();
+                            shell.Render(new(1040, 700));
+                            await change;
+                        }
+                        await CloneDialog(true);
+                        await Capture("online-clone");
+                        Friend("clone.worlds"); Friend("clone.config", "false"); Friend("clone.resources", "false"); Friend("clone.shaders", "false");
+                        Friend("clone.action", "发送申请"); Friend("clone.hint", "选中的内容会合并为一次申请。对方同意后才会打包并传输。");
+                        await Capture("online-clone-ask");
+                        Friend("clone.action", "开始克隆"); Friend("clone.hint", "提交后对方将打包所选内容，接收完成后自动安装。请仅克隆信任的版本包。");
+                        Friend("clone.worlds", "false"); Friend("clone.worlds.enabled", "false"); Friend("clone.worlds.hint", "对方未开放世界存档");
+                        Friend("clone.config"); Friend("clone.resources"); Friend("clone.shaders");
+                        await Capture("online-clone-restricted");
+                        await CloneDialog(false);
+                        if (hasHostPages) Activate("ui.sidecar.page.open", "#NscFriendsAddPage");
+                        Friend("friends.list", "false"); Friend("friends.add"); Friend("permission.visible");
+                        Friend("permission.hint", "对方接受申请后生效。选择“需要申请”时，每次克隆只询问一次。");
+                        await Capture("online-add");
+                    }
                     if (hasGroups)
                     {
-                        Set("nsc.online.permission.clone.allow","false"); Set("nsc.online.permission.clone.ask","true");
-                        Set("nsc.online.permission.world.deny","false"); Set("nsc.online.permission.world.ask","true");
+                        Set(draft + "clone.allow", "false"); Set(draft + "clone.ask", "true");
+                        Set(draft + "world.deny", "false"); Set(draft + "world.ask", "true");
                         await Capture("online-ask");
-                        Set("nsc.online.permission.clone.ask","false"); Set("nsc.online.permission.clone.deny","true");
-                        Set("nsc.online.permission.world.visible","false");
+                        Set(draft + "clone.ask", "false"); Set(draft + "clone.deny", "true");
+                        Set(draft + "world.visible", "false");
                         await Capture("online-no-clone");
-                        Set("nsc.online.permission.status.allow","false"); Set("nsc.online.permission.status.deny","true");
-                        Set("nsc.online.permission.clone.visible","false");
+                        Set(draft + "status.allow", "false"); Set(draft + "status.deny", "true");
+                        Set(draft + "clone.visible", "false");
                         await Capture("online-private");
-                        Set("nsc.online.group.selecting","true"); Set("nsc.online.choice.0.selected","true");
-                        Set("nsc.online.group.selection","已选 1 位好友");
+                        if (hasFriendPages)
+                        {
+                            if (hasHostPages)
+                            {
+                                Activate("ui.sidecar.page.open", "#NscFriendsRequestsPage");
+                                AssertEqual(3, shell.Stage.Navigation.Depth);
+                            }
+                            Friend("friends.add", "false"); Friend("requests.selected"); Friend("permission.visible", "false");
+                            Friend("permission.status.allow"); Friend("permission.status.deny", "false"); Friend("permission.clone.visible");
+                            Friend("permission.clone.deny", "false"); Friend("permission.clone.allow"); Friend("permission.world.visible");
+                            Friend("permission.world.ask", "false"); Friend("permission.world.deny");
+                            Friend("requests.visible", "false");
+                            await Capture("online-requests-empty");
+                            Friend("requests.incoming.label", "收到的 · 2"); Friend("requests.outgoing.label", "已发出 · 1");
+                            Friend("request.0.visible"); Friend("request.0.name", "萤火虫（@firefly）");
+                            Friend("request.1.visible"); Friend("request.1.name", "很长很长的玩家名字也需要保留右侧按钮（@player_12）");
+                            Friend("requests.visible"); Friend("permission.visible");
+                            Friend("permission.hint", "接受申请时使用以下权限。接受后仍可在好友列表中修改。");
+                            await Capture("online-requests");
+                            Friend("request.1.visible", "false"); Friend("request.0.name", "明月（@moon）");
+                            Friend("requests.incoming", "false"); Friend("requests.outgoing"); Friend("permission.visible", "false");
+                            await Capture("online-sent");
+                            if (hasHostPages)
+                            {
+                                Activate("ui.page.back");
+                                AssertEqual("NscFriendsAddPage", shell.Tree.Name(shell.Stage.Navigation.Current));
+                                Activate("ui.page.back");
+                                AssertEqual("NexaMcOnlinePage", shell.Tree.Name(shell.Stage.Navigation.Current));
+                                var pages = adapter.ReadPagesAsync(session, 0, default).AsTask();
+                                shell.Render(new(1040, 700));
+                                var editor = (await pages).Pages.Single(p => p.Target == "#NscFriendsPermissionPage");
+                                var open = adapter.ChangePageAsync(session, 0, editor.Document, true, default).AsTask();
+                                shell.Render(new(1040, 700));
+                                await open;
+                            }
+                            Friend("requests.selected", "false"); Friend("permission.visible"); Friend("permission.editing");
+                            Friend("permission.title", "好友权限 · 星野");
+                            Friend("permission.hint", "修改立即生效。拒绝上一级后，下级权限也会关闭。");
+                            await Capture("online-permissions");
+                            if (hasHostPages) Activate("ui.page.back");
+                            Friend("permission.visible", "false"); Friend("permission.editing", "false");
+                            Friend("friends.list"); Friend("friends.title", "选择群成员");
+                        }
+                        Set("nsc.online.group.selecting", "true"); Set("nsc.online.choice.0.selected", "true");
+                        Set("nsc.online.group.selection", "已选 1 位好友");
                         await Capture("online-create-group");
-                        Set("nsc.online.group.selecting","false");
+                        Set("nsc.online.group.selecting", "false");
                     }
                     Set("nsc.online.friends.selected", "false"); Set("nsc.online.chat.selected", "true");
                     var contacts = new[] { ("Nexa 玩家", "游戏中 · 生存"), ("星野", "在线"), ("Akira", "离开"), ("南风", "离线") };
@@ -151,9 +244,8 @@ internal static partial class Program
                     }
                     if (hasGroups)
                     {
-                        Set("nsc.online.chat.private","true"); Set("nsc.online.chat.clone.visible","true");
-                        Set("nsc.online.chat.world.visible","true"); Set("nsc.online.chat.clone","克隆");
-                        Set("nsc.online.chat.world","申请含世界");
+                        Set("nsc.online.chat.private", "true"); Set("nsc.online.chat.clone.visible", "true");
+
                     }
                     await Capture("online-chat");
                     Set("nsc.online.chat.older", "true"); Set("nsc.online.chat.newer", "true");
@@ -165,48 +257,48 @@ internal static partial class Program
                     if (hasGroups)
                     {
                         void Online(string key, string value = "true") => Set("nsc.online." + key, value);
-                        Online("chat.private","false"); Online("groups.empty","false"); Online("group.active");
-                        Online("chat.friend.0.selected","false"); Online("group.0.visible"); Online("group.0.selected");
-                        Online("group.0.title","山谷铁路施工队"); Online("group.0.summary","4 人 · 联机中");
-                        Online("chat.peer","山谷铁路施工队"); Online("chat.status","4 位成员");
-                        Online("group.can.join"); Online("group.invitation"); Online("group.invitation.text","星野 发起了联机");
-                        Online("group.member.title","群成员"); Online("chat.message.0.author","星野");
-                        Online("chat.friend.0.name","Nexa 玩家"); Online("chat.older","false"); Online("chat.newer","false");
+                        Online("chat.private", "false"); Online("groups.empty", "false"); Online("group.active");
+                        Online("chat.friend.0.selected", "false"); Online("group.0.visible"); Online("group.0.selected");
+                        Online("group.0.title", "山谷铁路施工队"); Online("group.0.summary", "4 人 · 联机中");
+                        Online("chat.peer", "山谷铁路施工队"); Online("chat.status", "4 位成员");
+                        Online("group.can.join"); Online("group.invitation"); Online("group.invitation.text", "星野 发起了联机");
+                        Online("group.member.title", "群成员"); Online("chat.message.0.author", "星野");
+                        Online("chat.friend.0.name", "Nexa 玩家"); Online("chat.older", "false"); Online("chat.newer", "false");
                         await Capture("online-group");
-                        Online("group.members.visible"); Online("group.member.title","返回聊天"); Online("group.can.leave");
+                        Online("group.members.visible"); Online("group.member.title", "返回聊天"); Online("group.can.leave");
                         for (int i = 0; i < contacts.Length - 1; i++)
                         {
                             string prefix = $"member.{i}.";
-                            Online(prefix + "visible"); Online(prefix + "name",contacts[i].Item1);
-                            Online(prefix + "status",contacts[i].Item2);
+                            Online(prefix + "visible"); Online(prefix + "name", contacts[i].Item1);
+                            Online(prefix + "status", contacts[i].Item2);
                         }
-                        Online("member.0.clone","克隆"); Online("member.0.world","申请含世界");
-                        Online("member.0.clone.visible"); Online("member.0.world.visible");
+
+                        Online("member.0.clone.visible");
                         await Capture("online-members");
-                        Online("group.members.visible","false");
+                        Online("group.members.visible", "false");
                         Online("transfer.visible"); Online("transfer.approve.visible"); Online("transfer.cancel.visible");
-                        Online("transfer.text","星野 申请克隆「生存」（含世界）");
+                        Online("transfer.text", "星野 申请克隆「生存」（模组、世界存档）");
                         await Capture("online-approval");
-                        Online("transfer.visible","false"); Online("temporary.active"); Online("temporary.visible");
-                        Online("temporary.code","U/TU0H-QLKA-KKCY-G3BT"); Online("temporary.extra"); Online("temporary.extra.code","B3D7AU");
-                        Online("temporary.route","多启动器兼容 · 陶瓦联机"); Online("temporary.sendable");
-                        Online("temporary.can.create"); Online("temporary.can.bind"); Online("temporary.empty","false");
-                        Online("temporary.hint","已通过陶瓦隧道连接，消息与房间成员互通。");
+                        Online("transfer.visible", "false"); Online("temporary.active"); Online("temporary.visible");
+                        Online("temporary.code", "U/TU0H-QLKA-KKCY-G3BT"); Online("temporary.extra"); Online("temporary.extra.code", "B3D7AU");
+                        Online("temporary.route", "多启动器兼容 · 陶瓦联机"); Online("temporary.sendable");
+                        Online("temporary.can.create"); Online("temporary.can.bind"); Online("temporary.empty", "false");
+                        Online("temporary.hint", "已通过陶瓦隧道连接，消息与房间成员互通。");
                         for (int i = 0; i < messages.Length; i++)
                         {
                             var (person, time, body) = messages[i];
                             string prefix = $"temporary.message.{i}.";
-                            Online(prefix + "visible"); Online(prefix + "header",person.Length > 0 ? "true" : "false");
-                            Online(prefix + "initial",person.Length > 0 ? person[..1] : "");
-                            Online(prefix + "self",person == "星尘" ? "true" : "false");
-                            Online(prefix + "author",person); Online(prefix + "time",time); Online(prefix + "body",body);
+                            Online(prefix + "visible"); Online(prefix + "header", person.Length > 0 ? "true" : "false");
+                            Online(prefix + "initial", person.Length > 0 ? person[..1] : "");
+                            Online(prefix + "self", person == "星尘" ? "true" : "false");
+                            Online(prefix + "author", person); Online(prefix + "time", time); Online(prefix + "body", body);
                         }
                         await Capture("online-temporary");
                         Online("temporary.binding"); await Capture("online-bind");
-                        Online("temporary.binding","false"); Online("temporary.extra","false"); Online("temporary.code","B3D7AU");
-                        Online("temporary.route","快速代理 · IPv6 直连"); Online("temporary.hint","消息仅在本次房间内显示。");
+                        Online("temporary.binding", "false"); Online("temporary.extra", "false"); Online("temporary.code", "B3D7AU");
+                        Online("temporary.route", "快速代理 · IPv6 直连"); Online("temporary.hint", "消息仅在本次房间内显示。");
                         await Capture("online-direct");
-                        Online("temporary.visible","false"); Online("temporary.active","false");
+                        Online("temporary.visible", "false"); Online("temporary.active", "false");
                     }
                     Activate("ui.sidecar.page.open", "#NexaMcMarketPage");
                     Set("nsc.market.ready", "true"); Set("nsc.market.home", "true");
@@ -258,6 +350,20 @@ internal static partial class Program
                             string stem = $"{name}-{width}-{(dark ? "dark" : "light")}";
                             bitmap.Save(Path.Combine(output, stem + ".png"), PngBitmapEncoderOptions.Default);
                             File.WriteAllLines(Path.Combine(output, stem + ".txt"), surface.Scene!.Nodes.Select(n => $"{shell.Tree.Name(n.Entity)} | {n.Rect} | {n.Text}"));
+                            if (name.StartsWith("online-clone", StringComparison.Ordinal))
+                            {
+                                foreach (string option in ClonePreviewOptions)
+                                {
+                                    var choice = FindByKey(shell, surface.Scene, "NscChoose" + option);
+                                    AssertEqual("nsc.online.clone.option", shell.Tree.GetComponent<XsrUiCommandBinding>(choice.Entity)?.Command.Value);
+                                    AssertEqual(option.ToLowerInvariant(), shell.Renderer.ReadIntentArgument(choice.Entity));
+                                    AssertEqual(option != "Worlds" || name != "online-clone-restricted", choice.IsEnabled);
+                                }
+                                var submit = FindByKey(shell, surface.Scene, "NscCloneSubmit");
+                                AssertTrue(submit.IsEnabled);
+                                AssertEqual("preview-ticket", shell.Renderer.ReadIntentArgument(submit.Entity));
+                                AssertEqual(name == "online-clone-ask" ? "发送申请" : "开始克隆", submit.Text);
+                            }
                             if (name == "online-guest")
                             {
                                 var actions = surface.Scene.Nodes.Where(n => n.IsEnabled)

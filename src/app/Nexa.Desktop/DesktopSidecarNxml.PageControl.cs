@@ -93,13 +93,13 @@ internal sealed partial class DesktopSidecarNxml
                             throw new InvalidOperationException("Onboarding owns navigation.");
                         if (item.Open)
                         {
-                            if (_shell.Stage.Navigation.Current != page.Root)
-                            {
-                                if (_opened == default || !_pages.TryGetValue(_opened, out var prior) || _shell.Stage.Navigation.Current != prior.Root)
-                                { _returnPage = _shell.Stage.Navigation.Current; _returnNavigation = _shell.SelectedNavigationId; }
-                                _opened = document.Exposure;
-                                _shell.Stage.Navigation.Replace(page.Root);
-                            }
+                            if (!OpenStandalonePage(document.Exposure, page, document.Source.Target))
+                                throw new InvalidOperationException("A subpage needs a current parent from its own session.");
+                        }
+                        else if (_shell.Stage.Navigation.Current == page.Root && IsSubpage(page))
+                        {
+                            if (!_shell.Stage.Navigation.Pop(out var focus)) throw new InvalidOperationException("Missing subpage parent.");
+                            if (focus.IsAssigned) _shell.Renderer.Focus(focus, false);
                         }
                         else if (_shell.Stage.Navigation.Current == page.Root)
                         {

@@ -35,7 +35,7 @@ internal sealed partial class LaunchPageController
     {
         ProjectLaunchAttempts();
         if (Interlocked.Exchange(ref _returnFromJavaChoice, 0) != 0 && _shell.Stage.Navigation.Current == _javaChoicePage)
-        { _shell.Stage.Navigation.Pop(); _returnFocus.TryPop(out _); UpdateTitleBar(); }
+        { _shell.Stage.Navigation.Pop(); UpdateTitleBar(); }
         if (Interlocked.Exchange(ref _showJavaChoices, 0) != 0)
         {
             var choices = AggregateLaunchSnapshot.Attempts.FirstOrDefault(item => item.Id == _javaChoiceAttempt)?.JavaChoices

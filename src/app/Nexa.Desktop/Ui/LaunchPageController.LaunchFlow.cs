@@ -157,8 +157,7 @@ internal sealed partial class LaunchPageController
     {
         if (_shell.Stage.Navigation.Current == _launchingPage) return;
         _launchingViaKeyboard = IsKeyboardIntent(source);
-        _returnFocus.Push(source);
-        _shell.Stage.Navigation.Push(_launchingPage);
+        _shell.Stage.Navigation.Push(_launchingPage, source);
         UpdateTitleBar();
         _shell.Renderer.Focus(_launchingEntities.GetValueOrDefault("LaunchingCancelButton"), _launchingViaKeyboard);
     }
@@ -188,15 +187,15 @@ internal sealed partial class LaunchPageController
         UpdateLaunchButton();
         DismissAcquisitionDialog();
         if (_javaChoicePage.IsAssigned && _shell.Stage.Navigation.Current == _javaChoicePage)
-        { _shell.Stage.Navigation.Pop(); _returnFocus.TryPop(out _); }
+            _shell.Stage.Navigation.Pop();
         if (_shell.Stage.Navigation.Current != _launchingPage)
         {
             return;
         }
 
-        _ = _shell.Stage.Navigation.Pop();
+        _ = _shell.Stage.Navigation.Pop(out var focus);
         UpdateTitleBar();
-        if (_returnFocus.TryPop(out XsrUiEntityId focus))
+        if (focus.IsAssigned)
         {
             _shell.Renderer.Focus(focus, _launchingViaKeyboard);
         }

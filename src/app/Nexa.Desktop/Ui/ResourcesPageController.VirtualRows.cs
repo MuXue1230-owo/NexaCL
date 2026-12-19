@@ -242,7 +242,9 @@ internal sealed partial class ResourcesPageController
             ["downloadCaption"] = L(project.Kind == ResourceKind.Modpack ? DesktopResourcesText.Raw("modpack.install") : DesktopResourcesText.Raw("copy.4673a2306165")),
             ["download"] = "ResourceQuickDownload." + name,
             ["installError"] = "ResourceInstallError." + name,
-            ["installStatus"] = "", ["installReady"] = "true", ["installFailed"] = "false",
+            ["installStatus"] = "",
+            ["installReady"] = "true",
+            ["installFailed"] = "false",
             ["installFailureCaption"] = L(DesktopResourcesText.Raw("mod.failed"))
         });
         _shell.Renderer.ProtectVirtualGeometry(row);

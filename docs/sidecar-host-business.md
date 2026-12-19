@@ -237,6 +237,14 @@ set, each with its document index, target and actual `Visible` value. Targets ar
 informational: requests cannot address another session by target. Onboarding pages
 are excluded. An empty source set produces an empty result.
 
+An ordinary `<Page Label="Friend requests" DismissCommand="ui.page.back">`
+opens as a subpage. The Host displays the label and Back button in the window
+title bar. Both `ui.sidecar.page.open` and `presentation.pages.open` require a
+visible parent page in the same session. Opening a page already on the back
+stack is rejected. Back and `presentation.pages.close` restore the parent,
+its input values and the original focus target when available. Omitting the
+dismiss command retains ordinary top-level navigation.
+
 ```csharp
 using Nexa.Sidecar.Host;
 using Nexa.Sidecar.Host.PageControl.Data;
@@ -711,6 +719,13 @@ including non-modal documents. A state entry contains that index, the source
 `Target` and whether it is currently `Open`. Targets are informational; they do not
 let a caller select another session. A new modal document starts closed.
 
+The Host displays the verified package name and a close button above the
+scrollable document. The dimmed area outside the card blocks background
+interaction. A Sidecar may use a single modal to select instance contents
+before requesting a transfer. Bind submission to that selection and check
+the current open state before sending. Closing the Host frame or cancelling
+the selection grants no transfer or installation permission.
+
 ```csharp
 using Nexa.Sidecar.Host;
 using Nexa.Sidecar.Host.DialogControl.Data;
@@ -1066,6 +1081,12 @@ The Host rechecks the activation and the selected root before dispatch. The
 existing installer owns validation, conflict handling, publication and library
 refresh. On success, the reply contains version 1 followed by a length-prefixed
 UTF-8 instance ID. Closing a transfer never consents to a partial installation.
+
+For a selective clone, the sender and receiver enforce the same selection
+before the inbox handoff. The game version and loader stay in the manifest.
+Mods, configuration (including default configs), resource packs and shaders
+are optional. Worlds require a separate permission and start unchecked.
+Applications that require approval include all requested parts in one decision.
 
 The opaque GUID is the only input used to construct a path. Keep the archive
 until the final reply and clean it up afterwards. An older Host may report an

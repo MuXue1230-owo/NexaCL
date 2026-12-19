@@ -10,6 +10,9 @@ and UI assets remain inside the PluginSidecar image.
 
 `eng/release/market-sidecar-source.lock.json` pins the private Market repository,
 full source revision, its Host ABI reference and its independent runtime version.
+Market 1.2.0 requires a Host with title-bar navigation for NXML subpages and
+the instance inbox. The minimum for independent updates is 2.0.0.alpha.35.
+Alpha 34 uses its original Market 1.1.2 and only replaces ordinary pages.
 Configure `MARKET_SIDECAR_READ_TOKEN` on the NexaCL repository with Contents read
 access to the private Market repository. Checkout credentials are discarded before
 building, and only the executable and its provenance leave the build step. A

@@ -237,7 +237,8 @@ internal sealed class DesktopFeedbackService : IDisposable
             if (_disposed || _dialog is not null) return false;
             dialogId = Guid.NewGuid();
             _dialog = new DesktopDialog(dialogId, key, title, message, acceptLabel, cancelLabel, resolve,
-                alternateLabel, alternate, localizeMessage, localizeTitle) { Links = links ?? [] };
+                alternateLabel, alternate, localizeMessage, localizeTitle)
+            { Links = links ?? [] };
         }
         RaiseChanged();
         return true;

@@ -23,7 +23,8 @@ public sealed class SidecarModpackInbox
 
     public SidecarModpackInbox(Func<SidecarHostCaller, bool> active, XsrStateStore store)
         : this(active, () => (store.ReadAppliedValue(store.Resolve(MinecraftLibraryContract.StateKey)) as MinecraftLibrarySnapshot)?.RootDirectory,
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NexaMC", "pack-inbox")) { }
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NexaMC", "pack-inbox"))
+    { }
 
     internal SidecarModpackInbox(Func<SidecarHostCaller, bool> active, Func<string?> root, string inbox)
     {

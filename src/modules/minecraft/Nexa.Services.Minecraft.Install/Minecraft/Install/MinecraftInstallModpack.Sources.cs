@@ -115,7 +115,10 @@ public sealed partial class MinecraftInstallService
             || !slug.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) return null;
         string section = project["classId"]?.GetValue<int>() switch
         {
-            6 => "mc-mods", 12 => "texture-packs", 6552 => "shaders", _ => "",
+            6 => "mc-mods",
+            12 => "texture-packs",
+            6552 => "shaders",
+            _ => "",
         };
         return section.Length == 0 ? null : $"https://www.curseforge.com/minecraft/{section}/{slug}/files/{fileId}";
     }
@@ -164,6 +167,7 @@ public sealed partial class MinecraftInstallService
             return await ReadPackPublicationAsync("version_files", new JsonObject { ["hashes"] = hashes, ["algorithm"] = "sha1" }, token).ConfigureAwait(false);
         }
         catch (Exception error) when (error is HttpRequestException or JsonException or IOException
-            || error is OperationCanceledException && !token.IsCancellationRequested) { return null; }
+            || error is OperationCanceledException && !token.IsCancellationRequested)
+        { return null; }
     }
 }

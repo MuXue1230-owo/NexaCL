@@ -147,7 +147,10 @@ internal static partial class Program
             {
                 var manifest = new JsonObject
                 {
-                    ["manifestVersion"] = 1, ["manifestType"] = "minecraftModpack", ["name"] = "Recovery", ["version"] = "1",
+                    ["manifestVersion"] = 1,
+                    ["manifestType"] = "minecraftModpack",
+                    ["name"] = "Recovery",
+                    ["version"] = "1",
                     ["minecraft"] = new JsonObject { ["version"] = "1.20.1", ["modLoaders"] = new JsonArray(new JsonObject { ["id"] = "fabric-0.16.9", ["primary"] = true }) },
                     ["files"] = new JsonArray(new JsonObject { ["projectID"] = 1, ["fileID"] = 101, ["required"] = true },
                         new JsonObject { ["projectID"] = 2, ["fileID"] = 102, ["required"] = true }),
@@ -241,8 +244,10 @@ internal static partial class Program
         public int BulkCalls, SingleCalls, GameDownloads;
         private JsonObject FileRow(int project) => new()
         {
-            ["id"] = project + 100, ["modId"] = scenario == "identity" && project == 1 ? 3 : project,
-            ["fileName"] = project == 1 ? "example.jar" : "available.jar", ["fileLength"] = project == 1 ? 7 : 8,
+            ["id"] = project + 100,
+            ["modId"] = scenario == "identity" && project == 1 ? 3 : project,
+            ["fileName"] = project == 1 ? "example.jar" : "available.jar",
+            ["fileLength"] = project == 1 ? 7 : 8,
             ["isAvailable"] = project == 2 || scenario != "unavailable",
             ["downloadUrl"] = project == 2 ? "https://edge.forgecdn.net/files/1/2/available.jar"
                 : BackOnline ? "https://edge.forgecdn.net/files/1/1/example.jar" : null,

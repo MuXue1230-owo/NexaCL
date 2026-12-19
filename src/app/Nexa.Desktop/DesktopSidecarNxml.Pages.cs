@@ -53,6 +53,36 @@ internal sealed partial class DesktopSidecarNxml
             foreach (var key in _pages.Keys.Where(key => !keep.Contains(key)).ToArray()) RetirePage(key);
         }
 
+        private bool OpenStandalonePage(Guid exposure, PageInstance page, string target, XsrUiEntityId source = default)
+        {
+            var navigation = _shell.Stage.Navigation;
+            if (navigation.Current == page.Root) return true;
+            if (IsSubpage(page))
+            {
+                // Child pages may only extend an active page from the same Sidecar session.
+                var parent = _pages.FirstOrDefault(pair => pair.Value.Root == navigation.Current);
+                if (parent.Value?.Operation != SidecarNxmlOperation.Page || navigation.Contains(page.Root)
+                    || !_owner.Runtime.TryResolvePage(parent.Key, target, out var child) || child?.Exposure != exposure)
+                    return false;
+                var focus = source.IsAssigned ? source : _shell.Renderer.Focused;
+                navigation.Push(page.Root, focus.IsAssigned && parent.Value.Owns(focus) ? focus : default);
+                return true;
+            }
+
+            // A sidebar destination replaces the root. Never retain a child as the return target.
+            while (navigation.Depth > 1) navigation.Pop();
+            if (_opened == default || !_pages.TryGetValue(_opened, out var prior) || navigation.Current != prior.Root)
+            {
+                _returnPage = navigation.Current;
+                _returnNavigation = _shell.SelectedNavigationId;
+            }
+            _opened = exposure;
+            if (navigation.Current != page.Root) navigation.Replace(page.Root);
+            return true;
+        }
+
+        private bool IsSubpage(PageInstance page) => _shell.Tree.GetComponent<XsrUiDismissBinding>(page.Root)?.Command.Value == "ui.page.back";
+
         private bool TryGetPageExposure(XsrUiEntityId source, out Guid exposure)
         {
             foreach (var page in _pages)
@@ -95,10 +125,7 @@ internal sealed partial class DesktopSidecarNxml
                 if (_owner.Runtime.TryResolvePage(exposure, target, out var module)
                     && _pages.TryGetValue(module!.Exposure, out var page))
                 {
-                    if (_opened == default || !_pages.TryGetValue(_opened, out var prior) || _shell.Stage.Navigation.Current != prior.Root)
-                    { _returnPage = _shell.Stage.Navigation.Current; _returnNavigation = _shell.SelectedNavigationId; }
-                    _opened = module.Exposure;
-                    _shell.Stage.Navigation.Replace(page.Root);
+                    if (!OpenStandalonePage(module.Exposure, page, target, intent.Source)) return true;
                     if (_shell.Tree.GetComponent<XsrUiSemantic>(intent.Source)?.Role == XsrUiSemanticRole.NavigationItem)
                         _shell.SelectAuxiliaryNavigation(intent.Source);
                 }
@@ -166,9 +193,7 @@ internal sealed partial class DesktopSidecarNxml
             });
             if (count != 1 || binding is null || _owner.Runtime.ReadCommandRoute(module.Exposure, binding.Command) != XsrNxmlCommandRoute.Sidecar)
             { _warn("Extension page does not accept external activation."); return; }
-            if (_shell.Stage.Navigation.Current != page.Root)
-            { _returnPage = _shell.Stage.Navigation.Current; _returnNavigation = _shell.SelectedNavigationId; }
-            _opened = module.Exposure; _shell.Stage.Navigation.Replace(page.Root);
+            if (IsSubpage(page) || !OpenStandalonePage(module.Exposure, page, module.Source.Target)) return;
             _ = Dispatch(module.Exposure, binding.Command, request.Argument, page.Stop.Token);
         }
 
@@ -241,7 +266,10 @@ internal sealed partial class DesktopSidecarNxml
         {
             if (!_pages.Remove(exposure, out var page)) return;
             page.Stop.Cancel();
-            if (_shell.Stage.Navigation.Current == page.Root)
+            // A retiring parent must not leave a destroyed page in the back stack.
+            var navigation = _shell.Stage.Navigation;
+            while (navigation.Depth > 1 && navigation.Contains(page.Root)) navigation.Pop();
+            if (navigation.Current == page.Root)
             {
                 var fallback = exposure == _onboarding ? _onboardingFallback : _returnPage;
                 if (_shell.Tree.IsAlive(fallback)) _shell.Stage.Navigation.Replace(fallback);

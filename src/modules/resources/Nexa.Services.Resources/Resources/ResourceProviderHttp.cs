@@ -58,8 +58,11 @@ public sealed class ResourceProviderHttp(HttpClient http, string? curseForgeKey 
                 || error is OperationCanceledException && !token.IsCancellationRequested)
             {
                 last = error;
-                if (error is HttpRequestException { StatusCode: System.Net.HttpStatusCode.BadGateway or System.Net.HttpStatusCode.ServiceUnavailable
-                    or System.Net.HttpStatusCode.GatewayTimeout or (System.Net.HttpStatusCode)522 or (System.Net.HttpStatusCode)524 })
+                if (error is HttpRequestException
+                    {
+                        StatusCode: System.Net.HttpStatusCode.BadGateway or System.Net.HttpStatusCode.ServiceUnavailable
+                    or System.Net.HttpStatusCode.GatewayTimeout or (System.Net.HttpStatusCode)522 or (System.Net.HttpStatusCode)524
+                    })
                     retry ??= root;
             }
         }

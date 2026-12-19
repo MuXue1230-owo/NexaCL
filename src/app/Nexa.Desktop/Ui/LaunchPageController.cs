@@ -154,7 +154,6 @@ internal sealed partial class LaunchPageController : IDisposable, IAsyncDisposab
     private XsrUiEntityId _titleTransitionPage;
     private int _titleTransitionEpoch;
     private int _titleNavigationDepth = 1;
-    private readonly Stack<XsrUiEntityId> _returnFocus = [];
     private readonly Dictionary<string, XsrUiEntityId> _pageEntities;
     private readonly Dictionary<int, XsrUiEntityId> _accountRowEntities = [];
     private readonly Dictionary<XsrUiEntityId, int> _accountRowIndexes = [];
