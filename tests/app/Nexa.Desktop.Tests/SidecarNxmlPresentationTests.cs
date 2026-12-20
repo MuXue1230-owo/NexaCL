@@ -154,12 +154,12 @@ internal static partial class Program
             fixture.Shell.Renderer.ReducedMotion = true;
             void Click(string key)
             {
-                var scene = fixture.Shell.Render(new(1000,650));
+                var scene = fixture.Shell.Render(new(1000, 650));
                 AssertTrue(fixture.Shell.Renderer.Activate(FindByKey(fixture.Shell, scene, key).Entity));
             }
             void Page(string key, int depth)
             {
-                fixture.Shell.Render(new(1000,650));
+                fixture.Shell.Render(new(1000, 650));
                 AssertEqual(key, fixture.Shell.Tree.Name(fixture.Shell.Stage.Navigation.Current));
                 AssertEqual(depth, fixture.Shell.Stage.Navigation.Depth);
             }
@@ -171,28 +171,28 @@ internal static partial class Program
                 peer.SendAsync(new(SidecarProtocol.Version, SidecarMessageType.CommandResult, SidecarFrameTraits.Final,
                     request.CorrelationId, SidecarDataMessages.EncodeBinaryResult(true, new(0, []), null))).AsTask().GetAwaiter().GetResult();
             }
-            Click("OpenStore"); Page("Store",1);
-            Click("Browse"); Page("Catalog",2); Receive("plugin");
+            Click("OpenStore"); Page("Store", 1);
+            Click("Browse"); Page("Catalog", 2); Receive("plugin");
             var scene = fixture.Shell.Render(new(1000, 650));
             var listings = fixture.Shell.Tree.GetComponent<XsrUiScroll>(FindByKey(fixture.Shell, scene, "Listings").Entity)!;
             var search = FindByKey(fixture.Shell, scene, "SearchDraft").Entity;
             fixture.Shell.Renderer.SetTextInputValue(search, "find me");
             listings.OffsetY = 16;
-            Click("Item"); Page("Detail",3); Receive("pack-7");
+            Click("Item"); Page("Detail", 3); Receive("pack-7");
             var draft = FindByKey(fixture.Shell, fixture.Shell.Render(new(1000, 650)), "ReviewDraft").Entity;
             fixture.Shell.Renderer.SetTextInputValue(draft, "private comment");
             AssertEqual("private comment", fixture.Shell.Tree.GetComponent<XsrUiTextInput>(draft)!.ReadDraft());
-            fixture.Shell.Stage.Navigation.Pop(); Page("Catalog",2);
+            fixture.Shell.Stage.Navigation.Pop(); Page("Catalog", 2);
             AssertEqual("find me", fixture.Shell.Tree.GetComponent<XsrUiTextInput>(search)!.ReadDraft());
             AssertTrue(Math.Abs(listings.OffsetY - 16) < .1);
-            fixture.Shell.Stage.Navigation.Pop(); Page("Store",1);
+            fixture.Shell.Stage.Navigation.Pop(); Page("Store", 1);
             adapter.EnqueueExternal("nexacl://extension/Store?argument=pack-8");
-            Page("Detail",2); Receive("pack-8");
+            Page("Detail", 2); Receive("pack-8");
             AssertEqual("", fixture.Shell.Tree.GetComponent<XsrUiTextInput>(draft)!.ReadDraft());
-            fixture.Shell.Stage.Navigation.Pop(); Page("Store",1);
+            fixture.Shell.Stage.Navigation.Pop(); Page("Store", 1);
             AssertEqual(0, warnings.Count);
             adapter.EnqueueExternal("nexacl://extension/Blocked?argument=pack-9");
-            Page("Store",1); AssertEqual(1, warnings.Count);
+            Page("Store", 1); AssertEqual(1, warnings.Count);
             session.Dispose(); loop.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
         }
     }
