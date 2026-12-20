@@ -37,6 +37,8 @@ public sealed partial class MinecraftInstallService
             MinecraftModpackArchive.CheckPath(root);
             if (journal is null && Path.Exists(Nexa.Core.PathIdentity.Contained(root, "versions/" + command.Pack.InstanceId)))
                 throw new IOException("此整合包版本已经存在，未覆盖任何文件。");
+            if (!LiveCatalog && journal is null && command.Pack is { Format: "CurseForge", RequiredFiles: > 0 })
+                throw new IOException(ResourceCatalogGateway.Unavailable);
             journal ??= await ModpackInstallJournal.CreateAsync(root, command, token).ConfigureAwait(false);
             retryJournal = journal;
             lease = journal.Acquire();

@@ -71,6 +71,9 @@ internal static partial class Program
         f.Click("ResourceProvider");
         f.RenderFrames(1);
         AssertTrue(f.Scene.Nodes.Any(node => f.Fixture.Shell.Tree.Name(node.Entity) == "ResourceFilterCard"));
+        AssertTrue(FindByKey(f.Fixture.Shell, f.Scene, "ResourceFilterOption.modrinth").IsClickable);
+        AssertFalse(FindByKey(f.Fixture.Shell, f.Scene, "ResourceProviderUnavailable").IsEnabled);
+        AssertFalse(f.Scene.Nodes.Any(node => f.Fixture.Shell.Tree.Name(node.Entity) == "ResourceFilterOption.curseforge"));
         f.Click("ResourceFilterDismiss");
         AssertEqual(1, f.Reads.Count);
         f.Complete(0, ContinuousProjects("First", 20), hasMore: true);

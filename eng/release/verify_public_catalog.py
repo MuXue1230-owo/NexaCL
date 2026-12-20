@@ -7,7 +7,7 @@ import argparse
 from pathlib import Path
 
 SENTINEL = "NX_PUBLIC_CATALOG_TEST_ONLY_b716b5e478bb"
-MARKERS = ("NexaCurseForgeApiKey", "CURSEFORGE_API_KEY", "--validate-resource-credentials", SENTINEL)
+MARKERS = ("NexaCurseForgeApiKey", "CURSEFORGE_API_KEY", "--validate-resource-credentials", "NEXACL_RESOURCE_CATALOG", SENTINEL)
 PATTERNS = tuple(value.encode(codec) for value in MARKERS for codec in ("utf-8", "utf-16le", "utf-16be"))
 OVERLAP = max(map(len, PATTERNS)) - 1
 

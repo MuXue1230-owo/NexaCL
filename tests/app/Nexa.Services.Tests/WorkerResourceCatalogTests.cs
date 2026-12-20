@@ -81,13 +81,16 @@ internal static partial class Program
         using var client = new HttpClient(new WorkerLoopback(port));
         using var cache = new ResourceOnlineInformationCache();
         var transport = new ResourceProviderHttp(client, "test-only") { CountryPolicy = new("CN") };
-        var original = Environment.GetEnvironmentVariable(WorkerResourceCatalog.ModeVariable);
+        const string removedFlag = "NEXACL_RESOURCE_CATALOG";
+        var original = Environment.GetEnvironmentVariable(removedFlag);
         try
         {
-            Environment.SetEnvironmentVariable(WorkerResourceCatalog.ModeVariable, null);
+            Environment.SetEnvironmentVariable(removedFlag, null);
             using var legacy = (MergedResourceCatalog)WorkerResourceCatalog.Compose(client, transport, cache, () => "en");
-            Environment.SetEnvironmentVariable(WorkerResourceCatalog.ModeVariable, "worker-v1");
-            var catalog = (WorkerResourceCatalog)WorkerResourceCatalog.Compose(client, transport, cache, () => "zh-Hans");
+            Environment.SetEnvironmentVariable(removedFlag, "worker-v1");
+            using var locked = (MergedResourceCatalog)WorkerResourceCatalog.Compose(client, transport, cache, () => "zh-Hans");
+            AssertTrue(locked.ModrinthOnly);
+            var catalog = new WorkerResourceCatalog(transport, () => "zh-Hans");
             if (live)
             {
                 await WorkerLiveCatalogRoutes(catalog, client, stop.Token);
@@ -102,7 +105,7 @@ internal static partial class Program
             AssertEqual("api.pcln.top", transport.LastResolution!.SelectedHost);
             Console.WriteLine("PASS Worker catalog preview through Host search, detail, refresh, translation and selected version.");
         }
-        finally { Environment.SetEnvironmentVariable(WorkerResourceCatalog.ModeVariable, original); }
+        finally { Environment.SetEnvironmentVariable(removedFlag, original); }
     }
 
     private sealed class WorkerLoopback(int port) : DelegatingHandler(new SocketsHttpHandler

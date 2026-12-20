@@ -43,10 +43,15 @@ internal static partial class Program
         foreach (string path in new[] { "pack-files", "search", "search?source=all", "search?source=curseforge",
             "version?source=curseforge&id=1&version=2", "detail?modrinth=ABC&curseforge=1", "detail?%63urseforge=1" })
             AssertFalse(NetworkProviderAdmission.IsAllowed(policy, new Uri(gateway + path)));
-        AssertTrue(NetworkProviderAdmission.IsAllowed(policy, new Uri(gateway + "search?source=modrinth&q=curseforge")));
-        AssertTrue(NetworkProviderAdmission.IsAllowed(policy, new Uri(gateway + "detail?modrinth=ABC")));
+        AssertFalse(NetworkProviderAdmission.IsAllowed(policy, new Uri(gateway + "search?source=modrinth&q=curseforge")));
+        AssertFalse(NetworkProviderAdmission.IsAllowed(policy, new Uri(gateway + "detail?modrinth=ABC")));
         var onlyLive = policy with { ModrinthProviderEnabled = false, CurseForgeProviderEnabled = true };
-        AssertTrue(NetworkProviderAdmission.IsAllowed(onlyLive, new Uri(gateway + "detail?curseforge=1")));
+        AssertFalse(NetworkProviderAdmission.IsAllowed(onlyLive, new Uri(gateway + "detail?curseforge=1")));
+        var restored = new NetworkPreferences { CurseForgeProviderEnabled = true, MirrorProviderEnabled = true };
+        foreach (var url in new[] { "https://api.curseforge.com/v1/mods", "https://edge.forgecdn.net/files/1/2/a.jar",
+            "https://mod.mcimirror.top/curseforge/v1/mods", "https://mcim-files.pysio.online/files/1/2/a.jar", gateway + "pack-files" })
+            AssertFalse(NetworkProviderAdmission.IsAllowed(restored, new Uri(url)));
+        AssertTrue(NetworkProviderAdmission.IsAllowed(restored, new Uri("https://api.modrinth.com/v2/search")));
         AssertFalse(NetworkProviderAdmission.IsAllowed(onlyLive, new Uri(gateway + "search?source=modrinth")));
         for (int index = 0; index < 270; index++) using (var response = await client.GetAsync("https://api.modrinth.com/ok")) { }
         AssertEqual(256, pool.TraceSnapshot().Count);

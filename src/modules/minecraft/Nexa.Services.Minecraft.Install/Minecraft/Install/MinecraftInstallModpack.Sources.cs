@@ -14,6 +14,7 @@ public sealed partial class MinecraftInstallService
         CancellationToken token, List<UnresolvedPackFile>? unresolved = null, ITaskCenterTask? task = null, int concurrency = 4)
     {
         var items = references.ToArray();
+        if (!LiveCatalog && items.Length > 0) throw new IOException(ResourceCatalogGateway.Unavailable);
         int completed = 0, workers = Math.Min(concurrency, 4);
         List<ModpackFile> result = [];
         // Keep only the current group. A user retry starts a fresh live lookup.
@@ -64,7 +65,7 @@ public sealed partial class MinecraftInstallService
     private async Task<PackMetadataBatch> ReadPackBatchAsync(CurseForgePackFile[] items, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (!LiveCatalog) return new([], "当前资源目录尚未启用 CurseForge。");
+        if (!LiveCatalog) return new([], ResourceCatalogGateway.Unavailable);
         Dictionary<long, CurseForgePackFile> wanted = [];
         var values = new JsonArray();
         foreach (var item in items)

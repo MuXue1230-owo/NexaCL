@@ -116,7 +116,7 @@ class PublisherInputs(unittest.TestCase):
         ui.write_bytes(b"safe")
         self.assertGreaterEqual(check_payload(self.root), 2)
         for encoding in ("utf-8", "utf-16le", "utf-16be"):
-            for value in (SENTINEL, "NexaCurseForgeApiKey", "CURSEFORGE_API_KEY"):
+            for value in (SENTINEL, "NexaCurseForgeApiKey", "CURSEFORGE_API_KEY", "NEXACL_RESOURCE_CATALOG"):
                 ui.write_bytes(b"-" * (1024 * 1024 - 6) + value.encode(encoding))
                 with self.assertRaises(ValueError) as failure:
                     check_payload(self.root)

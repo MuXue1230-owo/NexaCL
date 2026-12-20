@@ -162,7 +162,7 @@ internal static partial class Program
                     }
                     ResourceModpackOnlineService Create(ResourceOnlineInformationCache cache, ResourceInstanceService ids, IResourceCatalogSource sourceCatalog)
                         => new(fixture.Install, ids, sourceCatalog, new(sourceCatalog, new DownloadService(fixture.Store), fixture.Tasks, http)
-                        { CountryPolicy = new("US") }, cache, archives)
+                        { CountryPolicy = new("US"), LiveCatalog = provider == ResourceProvider.CurseForge }, cache, archives)
                         { IdentifyArchive = provider == ResourceProvider.CurseForge ? KnownArchive : ids.IdentifyAsync };
                     var service = Create(information, identities, catalog);
                     var query = new ResourceModpackOnlineQuery(instance, MirrorFirst: false);

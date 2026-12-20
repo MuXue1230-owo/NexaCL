@@ -191,7 +191,7 @@ public static class SettingsPolicySchema
         new("appearance.window-opacity", SettingsValueKind.Number, "100", false, false, null, SettingsApplyTiming.Immediate, "%", 40, 100),
         new("appearance.window-blur", SettingsValueKind.Boolean, "false", false, false, null, SettingsApplyTiming.Immediate),
         new("network.provider-modrinth", SettingsValueKind.Boolean, "true", false, false, null, SettingsApplyTiming.NextTask),
-        new("network.provider-curseforge", SettingsValueKind.Boolean, "true", false, false, null, SettingsApplyTiming.NextTask),
+        new("network.provider-curseforge", SettingsValueKind.Boolean, "false", false, false, null, SettingsApplyTiming.NextTask),
         new("network.provider-official", SettingsValueKind.Boolean, "true", false, false, null, SettingsApplyTiming.NextTask),
         new("network.provider-mirror", SettingsValueKind.Boolean, "true", false, false, null, SettingsApplyTiming.NextTask),
         new("network.trace", SettingsValueKind.Boolean, "false", false, false, null, SettingsApplyTiming.NextTask),

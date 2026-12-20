@@ -11,7 +11,7 @@ namespace Nexa.Services.Network;
 public sealed class NetworkManualProbeService(Func<HttpClient> createClient, bool mainlandChina)
 {
     public NetworkManualProbeService(Func<HttpClient> createClient) : this(createClient, false) { }
-    private static readonly string[] OfficialHosts = ["piston-meta.mojang.com", "api.modrinth.com", "api.curseforge.com"];
+    private static readonly string[] OfficialHosts = ["piston-meta.mojang.com", "api.modrinth.com"];
     private static readonly string[] MainlandHosts = [.. OfficialHosts, "bmclapi2.bangbang93.com", "mod.mcimirror.top"];
     private static readonly HttpRequestOptionsKey<bool> DiagnosticProbe = new("Nexa.Network.DiagnosticProbe");
     private int _active;

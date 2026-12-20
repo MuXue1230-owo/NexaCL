@@ -183,15 +183,22 @@ internal static partial class Program
         {
             byte[] data = Encoding.UTF8.GetBytes("valid archive payload");
             string hash = Convert.ToHexString(SHA512.HashData(data));
-            foreach (string scenario in new[] { "success", "hash", "extra", "short", "overwrite", "redirect", "cancel" })
+            foreach (string scenario in new[] { "success", "hash", "extra", "short", "overwrite", "redirect", "cancel", "forgecdn", "mirror-files" })
             {
                 string name = scenario + ".jar";
                 if (scenario == "overwrite") await File.WriteAllTextAsync(Path.Combine(directory, name), "keep");
-                var file = new ResourceFile(name, "https://cdn.modrinth.com/data/test/file.jar", data.Length, null, hash);
+                string url = scenario switch
+                {
+                    "forgecdn" => "https://edge.forgecdn.net/files/1/2/file.jar",
+                    "mirror-files" => "https://mod.mcimirror.top/files/1/2/file.jar",
+                    _ => "https://cdn.modrinth.com/data/test/file.jar"
+                };
+                var file = new ResourceFile(name, url, data.Length, null, hash);
                 var catalog = new CatalogStub((_, _) => throw new NotSupportedException()) { File = file };
                 using var cancel = new CancellationTokenSource();
                 using var http = new HttpClient(new ResourceHttp(_ =>
                 {
+                    AssertFalse(scenario is "forgecdn" or "mirror-files");
                     if (scenario == "cancel") { cancel.Cancel(); throw new OperationCanceledException(cancel.Token); }
                     if (scenario == "redirect") { var r = new HttpResponseMessage(HttpStatusCode.Redirect); r.Headers.Location = new("http://127.0.0.1/private"); return r; }
                     byte[] payload = scenario switch { "hash" => Enumerable.Repeat((byte)0, data.Length).ToArray(), "extra" => [.. data, 1], "short" => data[..^1], _ => data };

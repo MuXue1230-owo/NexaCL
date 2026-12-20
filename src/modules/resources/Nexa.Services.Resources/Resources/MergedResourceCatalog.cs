@@ -5,12 +5,17 @@ public sealed class MergedResourceCatalog(IResourceCatalogSource modrinth, IReso
 {
     public MergedResourceCatalog(IResourceCatalogSource modrinth, IResourceCatalogSource curseForge) : this(modrinth, curseForge, null, null) { }
     internal bool ModrinthOnly { get; init; }
+    private void RequireAvailable(ResourceProvider? provider)
+    {
+        if (ModrinthOnly && provider == ResourceProvider.CurseForge) throw new IOException(ResourceCatalogGateway.Unavailable);
+    }
     private readonly ResourceOnlineInformationCache _information = information ?? new();
     public void Dispose() { if (information is null) _information.Dispose(); }
     private string Policy(bool mirror) => ResourceOnlineInformationCache.Identity(sourcePolicyIdentity?.Invoke() ?? "provider-default-v3", mirror.ToString());
     public Task<ResourceChangelog> ReadChangelogAsync(ResourceChangelogQuery query, CancellationToken token)
     {
         if (!Enum.IsDefined(query.Source.Provider)) throw new ArgumentException("资源站无效。");
+        RequireAvailable(query.Source.Provider);
         var source = query.Source.Provider == ResourceProvider.Modrinth ? modrinth : curseForge;
         return source is IResourceChangelogSource logs ? logs.ReadChangelogAsync(query, token) : Task.FromResult(new ResourceChangelog(""));
     }
@@ -18,6 +23,7 @@ public sealed class MergedResourceCatalog(IResourceCatalogSource modrinth, IReso
     {
         token.ThrowIfCancellationRequested();
         if (!Enum.IsDefined(command.Provider)) throw new ArgumentException("资源站无效。");
+        RequireAvailable(command.Provider);
         var source = command.Provider == ResourceProvider.Modrinth ? modrinth : curseForge;
         if (source is not IResourceFileSource files) throw new NotSupportedException("资源提供方不支持直接下载。");
         if (command.Provider == ResourceProvider.CurseForge)
@@ -42,6 +48,7 @@ public sealed class MergedResourceCatalog(IResourceCatalogSource modrinth, IReso
     {
         token.ThrowIfCancellationRequested();
         if (query.Provider is { } provider && !Enum.IsDefined(provider)) throw new ArgumentException("资源来源无效。");
+        RequireAvailable(query.Provider);
         ResourceSearchCategories.Validate(query.Tag);
         if (ModrinthOnly && query.Provider is null) query = query with { Provider = ResourceProvider.Modrinth };
         if (query.Provider != ResourceProvider.Modrinth) return SearchCoreAsync(query, token);
@@ -90,6 +97,12 @@ public sealed class MergedResourceCatalog(IResourceCatalogSource modrinth, IReso
     {
         token.ThrowIfCancellationRequested();
         var sources = Sources(query);
+        if (ModrinthOnly && sources.Any(s => s.Provider == ResourceProvider.CurseForge))
+        {
+            sources = sources.Where(s => s.Provider == ResourceProvider.Modrinth).ToArray();
+            if (sources.Length == 0) throw new IOException(ResourceCatalogGateway.Unavailable);
+            query = query with { ProjectId = sources[0].ProjectId, Sources = sources };
+        }
         if (sources.Any(s => s.Provider == ResourceProvider.CurseForge)) return DetailCoreAsync(query, token);
         string identity = ResourceOnlineInformationCache.Identity(Policy(query.MirrorFirst), query.ProjectId, query.GameVersion, query.Loader,
             string.Join(",", sources.Select(source => source.Provider + ":" + source.ProjectId).Order(StringComparer.Ordinal)));

@@ -179,9 +179,12 @@ explicit, bounded and reproducible; failures cannot produce a successful export.
 
 The managed and native resource catalogs use the same first-party adapter.
 Built-in Plugin Sidecar requests stay on Host query routes. Custom providers
-keep their own implementations. During preview, `NEXACL_RESOURCE_CATALOG=worker-v1`
-selects `/v2/launcher/resources/` on the existing pcln-api Worker. The local
-fallback supports Modrinth only. No launcher build, environment override,
+keep their own implementations. Alpha 35 uses the direct Modrinth catalog.
+Only isolated tests compose the preview Worker adapter. Neither process flags
+nor saved settings can opt a public build into that adapter or CurseForge.
+This includes diagnostics, old links, icons, dependencies and pack downloads.
+Local files and format support survive the cutover. Online operations that
+require CurseForge fail before instance changes. No launcher build, environment override,
 installer or native service receives or resolves a CurseForge API key. Reserved
 nullable wire fields remain empty for compatibility. A missing provider never
 permits direct CurseForge calls or a mirror fallback.

@@ -28,10 +28,27 @@ public sealed partial class MinecraftInstallService
             var references = plan.CurseFiles.Where(f => !f.Optional || command.IncludeOptional && !excluded.Contains("cf:" + f.ProjectId));
             files.AddRange(await ResolveCurseForgePackFilesAsync(references, token, interactive ? unresolved : null, task, concurrency).ConfigureAwait(false));
         }
+        RestrictPackSources(files);
         ValidatePackSelection(plan, files);
         // Only a complete plan can stand in for the archive on a subsequent process restart.
         if (!live && pinned is null && unresolved.Count == 0) await journal.SaveFilesAsync(files.ToArray(), token).ConfigureAwait(false);
         return new(files, unresolved);
+    }
+
+    // Check both fresh and resumed plans. A Modrinth archive can list multiple CDNs per file.
+    private void RestrictPackSources(List<ModpackFile> files)
+    {
+        if (LiveCatalog) return;
+        for (int i = 0; i < files.Count; i++)
+        {
+            var file = files[i];
+            if (file.CurseSource is not null) throw new IOException(ResourceCatalogGateway.Unavailable);
+            if (file.Urls is not { Length: > 0 and <= 16 }) throw new InvalidDataException("整合包下载地址无效。");
+            var urls = file.Urls.Where(url => !new Uri(MinecraftModpackArchive.DownloadUrl(url)).IdnHost
+                .EndsWith(".forgecdn.net", StringComparison.Ordinal)).ToArray();
+            if (urls.Length == 0) throw new IOException(ResourceCatalogGateway.Unavailable);
+            if (urls.Length != file.Urls.Length) files[i] = file with { Urls = urls };
+        }
     }
 
     private static void ValidatePackSelection(ModpackPlan plan, List<ModpackFile> files)

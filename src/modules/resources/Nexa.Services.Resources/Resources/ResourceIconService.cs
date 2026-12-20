@@ -54,7 +54,7 @@ public sealed class ResourceIconService : IDisposable
     public async Task<ResourceIconResult> ReadAsync(ResourceIconQuery query, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (!IsAllowed(query.Url)) return new(null);
+        if (!IsAllowed(query.Url) || !ResourceCatalogGateway.Enabled && new Uri(query.Url).Host != "cdn.modrinth.com") return new(null);
         lock (_gate)
         {
             if (_disposed) return new(null);

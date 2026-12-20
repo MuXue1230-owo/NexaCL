@@ -12,6 +12,7 @@ public sealed class ResourceCatalogService(HttpClient http, ResourceProviderHttp
 
     public async Task<ResourceSearchResult> SearchAsync(ResourceSearchQuery query, CancellationToken token)
     {
+        if (query.Provider == ResourceProvider.CurseForge) throw new IOException(ResourceCatalogGateway.Unavailable);
         if (!Enum.IsDefined(query.Kind) || !Enum.IsDefined(query.Order) || query.Page is < 0 or > 499)
             throw new ArgumentException("资源筛选无效。");
         ValidateFilter(query.Text, 200); ValidateFilter(query.GameVersion, 40); ValidateFilter(query.Loader, 40);
@@ -48,6 +49,8 @@ public sealed class ResourceCatalogService(HttpClient http, ResourceProviderHttp
 
     public async Task<ResourceDetail> DetailAsync(ResourceDetailQuery query, CancellationToken token)
     {
+        if (query.Sources.Count > 0 && !query.Sources.Any(source => source.Provider == ResourceProvider.Modrinth && source.ProjectId == query.ProjectId))
+            throw new IOException(ResourceCatalogGateway.Unavailable);
         if (!Identifier(query.ProjectId)) throw new ArgumentException("资源标识无效。");
         ValidateFilter(query.GameVersion, 40); ValidateFilter(query.Loader, 40);
         string suffix = "?";
@@ -84,6 +87,7 @@ public sealed class ResourceCatalogService(HttpClient http, ResourceProviderHttp
 
     public async Task<ResourceVersion?> ReadVersionAsync(ResourceDownloadCommand command, CancellationToken token)
     {
+        if (command.Provider == ResourceProvider.CurseForge) throw new IOException(ResourceCatalogGateway.Unavailable);
         if ((command.ProjectId.Length > 0 && !Identifier(command.ProjectId)) || !Identifier(command.VersionId)) throw new ArgumentException("资源版本标识无效。");
         using var document = await ReadAsync("version/" + command.VersionId, token, command.MirrorFirst).ConfigureAwait(false);
         var item = document.RootElement;

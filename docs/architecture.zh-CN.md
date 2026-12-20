@@ -66,8 +66,10 @@ operation IDs and public Sidecar protocol/SDK contracts remain unchanged.
 也能识别校验值不符的截断内容。归档摘要和来源校验继续保留。
 
 托管版和原生 Minecraft 共用资源目录适配器，内置插件沿用 Host 查询路由。
-预览时设置 `NEXACL_RESOURCE_CATALOG=worker-v1`，访问现有 pcln-api 网关
-`/v2/launcher/resources/`。本地回退仅支持 Modrinth。启动器、安装服务和
+Alpha 35 直连 Modrinth，只有隔离测试可注入 Worker 预览适配器。
+进程变量和既有设置均不能开启预览或 CurseForge。诊断、旧链接、图标、依赖和
+整合包下载遵守同一限制。保留本地文件和格式支持，需要在线访问 CurseForge
+的操作在改动实例前返回说明。启动器、安装服务和
 原生模块均不打包、读取或转发 CurseForge 密钥，原协议保留的可空槽位写空。
 目录不可用时不得改走 CurseForge 直连或镜像。
 

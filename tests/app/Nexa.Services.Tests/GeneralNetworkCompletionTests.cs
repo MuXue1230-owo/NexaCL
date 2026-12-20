@@ -28,7 +28,7 @@ internal static partial class Program
             try
             {
                 await release.Task.WaitAsync(token);
-                if (request.RequestUri.Host == "api.curseforge.com") throw new HttpRequestException("private-token=must-not-be-retained");
+                if (request.RequestUri.Host == "api.modrinth.com") throw new HttpRequestException("private-token=must-not-be-retained");
                 return new(HttpStatusCode.NotFound) { Content = new ProbeUnreadBody() };
             }
             finally { Interlocked.Decrement(ref active); }
@@ -39,10 +39,10 @@ internal static partial class Program
         try { await service.ProbeAsync(); } catch (InvalidOperationException) { secondRejected = true; }
         AssertTrue(secondRejected); release.SetResult();
         var result = await running;
-        AssertEqual(5, result.Endpoints.Count); AssertEqual(5, requested.Distinct(StringComparer.Ordinal).Count());
+        AssertEqual(4, result.Endpoints.Count); AssertEqual(4, requested.Distinct(StringComparer.Ordinal).Count());
         AssertTrue(maximum <= 2); AssertTrue(result.CompletedAt >= result.StartedAt);
-        AssertTrue(result.Endpoints.Where(entry => entry.Host != "api.curseforge.com").All(entry => entry.StatusCode == 404));
-        AssertEqual("HttpRequestException", result.Endpoints.Single(entry => entry.Host == "api.curseforge.com").ErrorKind);
+        AssertTrue(result.Endpoints.Where(entry => entry.Host != "api.modrinth.com").All(entry => entry.StatusCode == 404));
+        AssertEqual("HttpRequestException", result.Endpoints.Single(entry => entry.Host == "api.modrinth.com").ErrorKind);
         AssertFalse(result.ToString().Contains("private-token", StringComparison.Ordinal));
         await service.ProbeAsync(); // Completed observations do not hold the single-round gate.
 
@@ -77,8 +77,8 @@ internal static partial class Program
             })), new RegionalPolicy(country).IsMainlandChina);
             var observed = await regional.ProbeAsync();
             string[] expected = country == "CN"
-                ? ["piston-meta.mojang.com", "api.modrinth.com", "api.curseforge.com", "bmclapi2.bangbang93.com", "mod.mcimirror.top"]
-                : ["piston-meta.mojang.com", "api.modrinth.com", "api.curseforge.com"];
+                ? ["piston-meta.mojang.com", "api.modrinth.com", "bmclapi2.bangbang93.com", "mod.mcimirror.top"]
+                : ["piston-meta.mojang.com", "api.modrinth.com"];
             AssertEqual(expected.Length, regionalRequests.Count);
             AssertEqual(string.Join(',', expected.Order(StringComparer.Ordinal)), string.Join(',', regionalRequests.Order(StringComparer.Ordinal)));
             AssertEqual(string.Join(',', expected), string.Join(',', observed.Endpoints.Select(endpoint => endpoint.Host)));
@@ -91,8 +91,8 @@ internal static partial class Program
             Interlocked.Increment(ref defaultRequests);
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
         })));
-        AssertEqual(3, (await internationalDefault.ProbeAsync()).Endpoints.Count);
-        AssertEqual(3, defaultRequests);
+        AssertEqual(2, (await internationalDefault.ProbeAsync()).Endpoints.Count);
+        AssertEqual(2, defaultRequests);
     }
 
     private static async ValueTask ResourceDependenciesRespectOptOutWithoutOmittingRequiredGraph()

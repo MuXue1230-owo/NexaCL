@@ -228,6 +228,7 @@ public sealed partial class MinecraftInstallService
         var excluded = MinecraftModpackArchive.ValidateSelection(plan, excludedFiles ?? []);
         var result = plan.Files.Where(file => !file.Optional || (optional && !excluded.Contains("path:" + file.Path))).ToList();
         var references = plan.CurseFiles.Where(file => !file.Optional || (optional && !excluded.Contains("cf:" + file.ProjectId)));
+        RestrictPackSources(result);
         result.AddRange(await ResolveCurseForgePackFilesAsync(references, token).ConfigureAwait(false));
         return result;
     }

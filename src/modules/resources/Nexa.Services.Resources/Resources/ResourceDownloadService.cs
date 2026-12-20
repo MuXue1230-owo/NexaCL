@@ -6,6 +6,7 @@ namespace Nexa.Services.Resources;
 
 public sealed class ResourceDownloadService(IResourceCatalogSource catalog, DownloadService downloads, TaskCenterService tasks, HttpClient http)
 {
+    internal bool LiveCatalog { get; init; } = ResourceCatalogGateway.Enabled;
     public Func<string>? SourcePriority { get; init; }
     public RegionalPolicy CountryPolicy { get; init; } = RegionalPolicy.Current;
     public Task DownloadAsync(ResourceDownloadCommand command, CancellationToken token) => DownloadOwnedAsync(command, token);
@@ -39,6 +40,7 @@ public sealed class ResourceDownloadService(IResourceCatalogSource catalog, Down
         string? stage = null;
         try
         {
+            if (!LiveCatalog && command.Provider == ResourceProvider.CurseForge) throw new IOException(ResourceCatalogGateway.Unavailable);
             ResourceFile? file;
             if (catalog is IResourceFileSource files) file = await files.ReadFileAsync(command, token).ConfigureAwait(false);
             else
@@ -50,6 +52,8 @@ public sealed class ResourceDownloadService(IResourceCatalogSource catalog, Down
             if (file is null) throw new IOException("作者未开放此文件的直接下载，请前往项目主页下载。");
             if (command.ExpectedFile is { } expectedFile && expectedFile != file) throw new IOException("The reviewed resource file changed; prepare installation again.");
             Validate(file, CountryPolicy);
+            if (command.Provider != ResourceProvider.CurseForge && new Uri(file.Url).IdnHost.EndsWith(".forgecdn.net", StringComparison.Ordinal))
+                throw new IOException(ResourceCatalogGateway.Unavailable);
             string directory = Path.GetFullPath(command.DestinationDirectory);
             CheckDirectory(directory);
             string destination = Path.Combine(directory, file.Name);
@@ -102,7 +106,8 @@ public sealed class ResourceDownloadService(IResourceCatalogSource catalog, Down
     }
     private static bool Allowed(string url, RegionalPolicy country) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == "https" && uri.IsDefaultPort && uri.UserInfo.Length == 0 && uri.Fragment.Length == 0
         && (uri.Host is "cdn.modrinth.com" or "edge.forgecdn.net" or "mediafilez.forgecdn.net" or "media.forgecdn.net"
-            || country.IsMainlandChina && uri.Host is "mod.mcimirror.top" or "mcim-files.pysio.online");
+            || country.IsMainlandChina && uri.Host is "mod.mcimirror.top" or "mcim-files.pysio.online"
+                && uri.AbsolutePath.StartsWith("/data/", StringComparison.Ordinal));
     private static string[] Sources(string url, bool mirrorFirst, RegionalPolicy country)
     {
         var uri = new Uri(url);

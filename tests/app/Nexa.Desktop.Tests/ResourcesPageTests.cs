@@ -314,7 +314,7 @@ internal static partial class Program
         AssertTrue(fixture.Shell.Tree.GetComponent<XsrUiTextInput>(page.Find("ResourceGame")) is null);
         AssertTrue(fixture.Shell.Tree.GetComponent<XsrUiTextInput>(page.Find("ResourceLoader")) is null);
         Pick("Loader", "fabric"); AssertEqual("fabric", source.Last!.Loader);
-        Pick("Provider", "curseforge"); AssertEqual(ResourceProvider.CurseForge, source.Last!.Provider!.Value);
+        Pick("Provider", "modrinth"); AssertEqual(ResourceProvider.Modrinth, source.Last!.Provider!.Value);
         Pick("Tag", "412/technology"); AssertEqual("412/technology", source.Last!.Tag);
         Emit(fixture.Intents, "ui.resources.action", page.Find("ResourceCategory.6"));
         scene = fixture.Shell.Render(new(1000, 650));

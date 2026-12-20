@@ -1,10 +1,73 @@
+using System.Security.Cryptography;
+using Nexa.Services.Accounts;
+using Nexa.Services.Composition;
+using Nexa.Services.Foundation;
+using Nexa.Services.Minecraft.Install;
 using Nexa.Services.Network;
 using Nexa.Services.Resources;
+using Nexa.Services.Settings;
 
 namespace Nexa.Services.Tests;
 
 internal static partial class Program
 {
+    // Use the same Host queries and download command as the desktop, with an empty profile.
+    private static async Task LiveModrinthHostSmoke()
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        var root = CreateTempDirectory();
+        try
+        {
+            await using var host = FoundationComposer.Compose(new InMemorySettingsPort(), LauncherDefaults.CreateSchema(),
+                new LaunchProfileFilePort(Path.Combine(root, "profiles.json")), minecraftRootDirectory: root);
+            using var installer = new MinecraftInstallService(host.Tasks, host.Downloads);
+            using var app = ResourceCatalogRuntimeComposer.Compose(host: host, favoritesPath: Path.Combine(root, "favorites.json"), installer: installer);
+            AssertTrue(app.Queries.TryResolve(ResourceCatalogContract.Search, out var search));
+            AssertTrue(app.Queries.TryResolve(ResourceCatalogContract.Detail, out var detail));
+            AssertTrue(app.Commands!.TryResolve(ResourceCatalogContract.Download, out var download));
+            var results = await app.Queries.QueryAsync<ResourceSearchQuery, ResourceSearchResult>(search,
+                new(ResourceKind.Mod, "sodium", "1.21.1", "fabric"), cancellationToken: stop.Token);
+            AssertTrue(results.IsSuccess, results.Error?.Message ?? "search");
+            AssertTrue(results.Value!.Projects.All(row => row.Sources is [{ Provider: ResourceProvider.Modrinth }]));
+            var project = results.Value.Projects.Single(row => row.Id == "AANobbMI");
+            var versions = await app.Queries.QueryAsync<ResourceDetailQuery, ResourceDetail>(detail,
+                new(project.Id, "1.21.1", "fabric") { Sources = project.Sources }, cancellationToken: stop.Token);
+            AssertTrue(versions.IsSuccess, versions.Error?.Message ?? "detail");
+            var compatible = versions.Value!.Versions.Where(row => row.File?.Sha512?.Length == 128
+                && row.Provider == ResourceProvider.Modrinth && row.Games.Contains("1.21.1")
+                && row.Loaders.Contains("fabric", StringComparer.OrdinalIgnoreCase)).Take(2).ToArray();
+            AssertTrue(compatible.Length > 0);
+            var version = compatible[^1];
+            var file = version.File!;
+            AssertEqual("cdn.modrinth.com", new Uri(file.Url).Host);
+            var result = await app.Commands.Dispatch(download,
+                new ResourceDownloadCommand(version.Provider, project.Id, version.Id, root) { ExpectedFile = file },
+                cancellationToken: stop.Token).Completion;
+            AssertTrue(result.IsSuccess, result.Error?.Message ?? "download");
+            await using var stream = File.OpenRead(Path.Combine(root, file.Name));
+            AssertEqual(file.Size, stream.Length);
+            var hash = Convert.ToHexString(await SHA512.HashDataAsync(stream, stop.Token));
+            AssertTrue(hash.Equals(file.Sha512, StringComparison.OrdinalIgnoreCase));
+            string instance = ResourceInstanceFixture(root);
+            AssertTrue(app.Queries.TryResolve(ResourceCatalogContract.PlanMod, out var plan));
+            AssertTrue(app.Commands.TryResolve(ResourceCatalogContract.InstallMod, out var install));
+            var command = new ResourceModInstallCommand(project.Sources.Single(), version.Id, new(root, "fixture", false));
+            var preview = await app.Queries.QueryAsync<ResourceModPlanQuery, ResourceInstallPlan>(plan,
+                new(command), cancellationToken: stop.Token);
+            AssertTrue(preview.IsSuccess, preview.Error?.Message ?? "plan");
+            var selected = preview.Value!.Versions;
+            AssertTrue(selected.Any(row => row.ProjectId == project.Id && row.Id == version.Id));
+            AssertTrue(selected.All(row => row.Provider == ResourceProvider.Modrinth));
+            var installed = await app.Commands.Dispatch(install, command with
+            { ExpectedPlanFingerprint = ResourceInstallPlanIdentity.Fingerprint(selected) }, cancellationToken: stop.Token).Completion;
+            AssertTrue(installed.IsSuccess, installed.Error?.Message ?? "install");
+            await using var mod = File.OpenRead(Path.Combine(instance, "mods", file.Name));
+            AssertEqual(hash, Convert.ToHexString(await SHA512.HashDataAsync(mod, stop.Token)));
+            Console.WriteLine($"PASS Host Modrinth installed={selected.Count} search={results.Value.Projects.Count} project={project.Id} compatible={versions.Value.Versions.Count} selected={version.Id} file={file.Name} bytes={stream.Length} sha512={hash}");
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     // Opt-in network evidence, kept out of the deterministic Services suite.
     private static async Task LiveResourceCatalogSmoke()
     {

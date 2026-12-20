@@ -90,9 +90,10 @@ internal sealed class NativeDownloadHttpConnection(NativeDownloadSource source,
         && first.Port == second.Port && string.Equals(first.IdnHost, second.IdnHost, StringComparison.OrdinalIgnoreCase);
     private static bool ModpackAllowed(Uri uri) => uri.Scheme == "https" && uri.IsDefaultPort && uri.UserInfo.Length == 0
         && uri.IdnHost.ToLowerInvariant() is "cdn.modrinth.com" or "github.com" or "raw.githubusercontent.com" or "gitlab.com"
-            or "release-assets.githubusercontent.com" or "objects.githubusercontent.com" or "edge.forgecdn.net" or "mediafilez.forgecdn.net" or "media.forgecdn.net";
+            or "release-assets.githubusercontent.com" or "objects.githubusercontent.com";
     private static bool ResourceAllowed(Uri uri, bool mainland) => uri.Scheme == "https" && uri.IsDefaultPort
         && uri.UserInfo.Length == 0 && uri.Fragment.Length == 0
-        && (uri.IdnHost.ToLowerInvariant() is "cdn.modrinth.com" or "edge.forgecdn.net" or "mediafilez.forgecdn.net" or "media.forgecdn.net"
-            || mainland && uri.IdnHost.ToLowerInvariant() is "mod.mcimirror.top" or "mcim-files.pysio.online");
+        && (uri.IdnHost.ToLowerInvariant() is "cdn.modrinth.com"
+            || mainland && uri.IdnHost.ToLowerInvariant() is "mod.mcimirror.top" or "mcim-files.pysio.online"
+                && uri.AbsolutePath.StartsWith("/data/", StringComparison.Ordinal));
 }

@@ -165,10 +165,10 @@ internal static partial class Program
         preferences = preferences with { CurseForgeProviderEnabled = true, MirrorProviderEnabled = false };
         AssertTrue((await icons.ReadAsync(new("https://media.forgecdn.net/avatars/1/2/icon.png?token=temp"), default)).Image is null);
         AssertEqual(0, actual);
-        AssertTrue((await icons.ReadAsync(new("https://media.forgecdn.net/avatars/1/2/icon.png"), default)).Image is not null);
+        AssertTrue((await icons.ReadAsync(new("https://media.forgecdn.net/avatars/1/2/icon.png"), default)).Image is null);
+        AssertEqual(0, actual);
+        AssertTrue((await icons.ReadAsync(new("https://cdn.modrinth.com/data/ABC/icon.png"), default)).Image is not null);
         AssertEqual(1, actual);
-        AssertTrue((await icons.ReadAsync(new("https://media.forgecdn.net/avatars/1/2/icon.png"), default)).Image is not null);
-        AssertEqual(2, actual);
     }
 
     private static async ValueTask ResourceLiveDownloadsStayOnProvider()
@@ -205,7 +205,7 @@ internal static partial class Program
                 var store = builder.Build();
                 var catalog = new WorkerResourceCatalog(new(http), () => "en");
                 var downloader = new ResourceDownloadService(catalog, new(store), new TaskCenterService(store), http)
-                { CountryPolicy = new("CN"), SourcePriority = () => "mirrors-first" };
+                { CountryPolicy = new("CN"), SourcePriority = () => "mirrors-first", LiveCatalog = true };
                 bool failed = false;
                 try { await downloader.DownloadAsync(new(ResourceProvider.CurseForge, "123", "17", directory, true), default); }
                 catch (Exception error) when (error is IOException or InvalidDataException) { failed = true; }

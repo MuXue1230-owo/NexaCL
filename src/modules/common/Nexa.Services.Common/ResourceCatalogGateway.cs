@@ -7,9 +7,10 @@ namespace Nexa.Services;
 /// <summary>Shared, keyless client for the first-party metadata API. Live responses are operation-scoped.</summary>
 internal static class ResourceCatalogGateway
 {
-    internal const string ModeVariable = "NEXACL_RESOURCE_CATALOG";
+    internal const string Unavailable = "Alpha 35 暂不支持 CurseForge，请使用 Modrinth。";
     internal const string Host = "api.pcln.top";
-    internal static bool Enabled => Environment.GetEnvironmentVariable(ModeVariable) == "worker-v1";
+    // Alpha 35 ships the direct Modrinth catalog. Only test fixtures inject the preview adapter.
+    internal static bool Enabled => false;
 
     internal static async Task<JsonDocument> ReadAsync(HttpClient http, string route, CancellationToken token,
         string? json = null, bool requireLive = false)

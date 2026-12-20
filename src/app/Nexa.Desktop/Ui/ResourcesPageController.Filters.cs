@@ -32,7 +32,7 @@ internal sealed partial class ResourcesPageController
     {
         Caption(_game, _filter.GameVersion.Length == 0 ? DesktopResourcesText.Raw("copy.8be216be7a84") : _filter.GameVersion);
         Caption(_loader, _filter.Loader.Length == 0 ? DesktopResourcesText.Raw("copy.7a2bd8b6cb0e") : _filter.Loader);
-        Caption(_entities["ResourceProvider"], _filter.Provider?.ToString() ?? DesktopResourcesText.Raw("copy.9f357adb6100"));
+        Caption(_entities["ResourceProvider"], nameof(ResourceProvider.Modrinth));
         // The category label is declared alongside its dual-provider identity in NXML.
         string tag = DesktopResourcesText.Raw("copy.a1054434857f");
         void FindTag(NxmlIrNode node)
@@ -125,7 +125,7 @@ internal sealed partial class ResourcesPageController
             "Game" => _filter with { GameVersion = value },
             "Loader" => _filter with { Loader = value },
             "Tag" => _filter with { Tag = value },
-            "Provider" => _filter with { Provider = value switch { "modrinth" => ResourceProvider.Modrinth, "curseforge" => ResourceProvider.CurseForge, _ => null } },
+            "Provider" => _filter with { Provider = ResourceProvider.Modrinth },
             _ => _filter,
         };
         CloseFilter(true); UpdateFilterCaptions(); Search();
@@ -171,6 +171,7 @@ internal sealed partial class ResourcesPageController
     private void FitFilterHeight(bool searchable)
     {
         int count = _filterActions.Count(entity => _shell.Tree.Name(entity).StartsWith("ResourceFilterOption.", StringComparison.Ordinal));
+        if (_openFilterKind == "Provider") count++; // Include the non-interactive availability row.
         var metric = DesktopResourcesText.Metric("overlay");
         double height = Math.Min(Math.Max(metric.MinHeight!.Value, _shell.Renderer.Viewport.Height - metric.Margin.Left),
             Math.Min(metric.MaxHeight!.Value, metric.Padding.Left + count * metric.Width!.Value + (searchable ? metric.Spacing : 0)));

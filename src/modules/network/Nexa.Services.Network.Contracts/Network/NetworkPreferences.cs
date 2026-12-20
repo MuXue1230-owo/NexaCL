@@ -11,7 +11,7 @@ public sealed record NetworkPreferences
     public string IpStack { get; init; } = "auto";
     public bool OfficialProviderEnabled { get; init; } = true;
     public bool ModrinthProviderEnabled { get; init; } = true;
-    public bool CurseForgeProviderEnabled { get; init; } = true;
+    public bool CurseForgeProviderEnabled { get; init; }
     public bool MirrorProviderEnabled { get; init; } = true;
     public bool TraceEnabled { get; init; }
     public bool AutoDiagnose { get; init; }

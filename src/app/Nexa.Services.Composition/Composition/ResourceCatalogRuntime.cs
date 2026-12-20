@@ -36,8 +36,8 @@ public static class ResourceCatalogRuntimeComposer
         string SourcePriority() => !RegionalPolicy.Current.IsMainlandChina ? "official-first"
             : host?.SettingsPolicy.Read(new()).Value?.Values.FirstOrDefault(item => item.Key == "network.resource-source")?.Value.Value ?? "follow-request";
         bool AutoDependencies() => host?.SettingsPolicy.Read(new()).Value?.Values.FirstOrDefault(item => item.Key == "network.auto-install-dependencies")?.Value.Value != "false";
-        bool Enabled(ResourceProvider provider) => host?.SettingsPolicy.Read(new()).Value?.Values
-            .FirstOrDefault(item => item.Key == (provider == ResourceProvider.CurseForge ? "network.provider-curseforge" : "network.provider-modrinth"))?.Value.Value != "false";
+        bool Enabled(ResourceProvider provider) => provider == ResourceProvider.Modrinth && host?.SettingsPolicy.Read(new()).Value?.Values
+            .FirstOrDefault(item => item.Key == "network.provider-modrinth")?.Value.Value != "false";
         var transport = http is null ? null : new ResourceProviderHttp(http) { SourcePriority = SourcePriority, ProviderEnabled = Enabled };
         var information = new ResourceOnlineInformationCache(host?.SharedStateCache,
             host?.CacheDirectory is null ? null : Path.Combine(host.CacheDirectory, "resource-information"));

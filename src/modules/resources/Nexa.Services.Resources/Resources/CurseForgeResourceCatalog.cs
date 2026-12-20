@@ -7,7 +7,7 @@ public sealed class CurseForgeResourceCatalog(ResourceProviderHttp transport) : 
     private WorkerResourceCatalog Live(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        return WorkerResourceCatalog.Enabled ? _worker : throw new IOException("当前资源目录尚未启用 CurseForge。");
+        return WorkerResourceCatalog.Enabled ? _worker : throw new IOException(ResourceCatalogGateway.Unavailable);
     }
 
     public Task<ResourceSearchResult> SearchAsync(ResourceSearchQuery query, CancellationToken token)

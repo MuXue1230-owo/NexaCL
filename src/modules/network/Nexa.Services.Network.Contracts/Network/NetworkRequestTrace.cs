@@ -11,9 +11,10 @@ public static class NetworkProviderAdmission
     public static NetworkContentProvider Classify(Uri uri)
     {
         ArgumentNullException.ThrowIfNull(uri);
-        string host = uri.IdnHost;
+        string host = uri.IdnHost.TrimEnd('.');
         if (host is "api.modrinth.com" or "cdn.modrinth.com") return NetworkContentProvider.Modrinth;
-        if (host is "api.curseforge.com" or "media.forgecdn.net" or "mediafilez.forgecdn.net" or "edge.forgecdn.net") return NetworkContentProvider.CurseForge;
+        if (host is "curseforge.com" or "forgecdn.net" || host.EndsWith(".curseforge.com", StringComparison.Ordinal)
+            || host.EndsWith(".forgecdn.net", StringComparison.Ordinal)) return NetworkContentProvider.CurseForge;
         if (host is "piston-meta.mojang.com" or "piston-data.mojang.com" or "libraries.minecraft.net"
             or "resources.download.minecraft.net" or "launchermeta.mojang.com" or "launcher.mojang.com") return NetworkContentProvider.Official;
         if (host is "bmclapi2.bangbang93.com" or "bmclapi.bangbang93.com" or "download.mcbbs.net"
@@ -23,21 +24,9 @@ public static class NetworkProviderAdmission
 
     public static bool IsAllowed(NetworkPreferences preferences, Uri uri)
     {
+        // Disallow the preview API even when an older client saved an enabled provider.
         if (uri.IdnHost == "api.pcln.top" && uri.AbsolutePath.StartsWith("/v2/launcher/resources/", StringComparison.Ordinal))
-        {
-            if (uri.AbsolutePath == "/v2/launcher/resources/pack-files") return preferences.CurseForgeProviderEnabled;
-            bool modrinth = false, curseForge = false;
-            foreach (string part in uri.Query.TrimStart('?').Split('&'))
-            {
-                var field = part.Split('=', 2);
-                if (field.Length != 2) continue;
-                string name = Uri.UnescapeDataString(field[0]), value = Uri.UnescapeDataString(field[1]);
-                modrinth |= name == "modrinth" || name == "source" && value is "all" or "modrinth";
-                curseForge |= name == "curseforge" || name == "source" && value is "all" or "curseforge";
-            }
-            if (!modrinth && !curseForge) return preferences.ModrinthProviderEnabled && preferences.CurseForgeProviderEnabled;
-            return (!modrinth || preferences.ModrinthProviderEnabled) && (!curseForge || preferences.CurseForgeProviderEnabled);
-        }
+            return false;
         if (uri.IdnHost is "mod.mcimirror.top" or "mcim-files.pysio.online")
         {
             if (!preferences.MirrorProviderEnabled) return false;
@@ -45,13 +34,13 @@ public static class NetworkProviderAdmission
                 || uri.AbsolutePath.StartsWith("/data/", StringComparison.Ordinal)) return preferences.ModrinthProviderEnabled;
             if (uri.AbsolutePath.StartsWith("/curseforge/", StringComparison.Ordinal)
                 || uri.AbsolutePath.StartsWith("/files/", StringComparison.Ordinal)
-                || uri.AbsolutePath.StartsWith("/avatars/", StringComparison.Ordinal)) return preferences.CurseForgeProviderEnabled;
+                || uri.AbsolutePath.StartsWith("/avatars/", StringComparison.Ordinal)) return false;
         }
         return Classify(uri) switch
         {
             NetworkContentProvider.Official => preferences.OfficialProviderEnabled,
             NetworkContentProvider.Modrinth => preferences.ModrinthProviderEnabled,
-            NetworkContentProvider.CurseForge => preferences.CurseForgeProviderEnabled,
+            NetworkContentProvider.CurseForge => false,
             NetworkContentProvider.Mirror => preferences.MirrorProviderEnabled,
             _ => true,
         };

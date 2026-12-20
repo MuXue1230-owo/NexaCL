@@ -4,7 +4,7 @@
 
 ## 启用与回退
 
-默认使用本地 Modrinth 目录。在已部署兼容接口的测试环境中，启动前将进程环境变量 `NEXACL_RESOURCE_CATALOG` 设为 `worker-v1`。清除变量并重启即可恢复本地 Modrinth。客户端固定访问 `https://api.pcln.top/v2/launcher/resources/`，预览开关不允许传入其他地址。新接口尚未上线时请使用本地联调。
+Alpha 35 直接使用 Modrinth，无需部署 Worker。旧环境变量 `NEXACL_RESOURCE_CATALOG=worker-v1` 和历史设置不能启用预览。下面的双源协议与整合包实时查询只用于隔离测试。测试程序显式注入适配器，固定验证 `https://api.pcln.top/v2/launcher/resources/` 请求契约。
 
 此分支的网关默认只启用 Modrinth，测试夹具单独模拟 CurseForge 实时查询。合并搜索会标注未启用或暂不可用的来源，单独选择未启用的提供方会收到说明。客户端不会在请求失败后私自绕回另一个 API。启用 CurseForge 需要可核验的[第三方 API 许可](https://support.curseforge.com/support/solutions/articles/9000207405-curse-forge-3rd-party-api-terms-and-conditions)，范围必须覆盖公开启动器、标明应用及请求地域的 Cloudflare Worker、实时只读元数据和文件分发规则。密钥仅允许由网关的 Secret 提供，桌面端忽略旧构造参数和环境变量。预览不向 Worker 发送提供方密钥、个人凭据或本地文件指纹。
 

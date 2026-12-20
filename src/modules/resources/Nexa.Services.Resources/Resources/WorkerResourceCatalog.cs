@@ -9,8 +9,6 @@ namespace Nexa.Services.Resources;
 internal sealed partial class WorkerResourceCatalog(ResourceProviderHttp http, Func<string?> interfaceLanguage)
     : IResourceCatalogSource, IResourceFileSource, IResourceChangelogSource
 {
-    internal const string ModeVariable = ResourceCatalogGateway.ModeVariable;
-
     internal static bool Enabled => ResourceCatalogGateway.Enabled;
 
     internal static IResourceCatalogSource Compose(HttpClient client, ResourceProviderHttp transport,

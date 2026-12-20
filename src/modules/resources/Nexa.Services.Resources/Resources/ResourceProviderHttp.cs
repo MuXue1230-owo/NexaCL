@@ -26,7 +26,7 @@ public sealed class ResourceProviderHttp
         string priority = SourcePriority?.Invoke() ?? "follow-request";
         bool requestedMirrorFirst = mirrorFirst;
         mirrorFirst = ResourceSourcePriority.Apply(priority, mirrorFirst);
-        if (provider != ResourceProvider.Modrinth) throw new IOException("CurseForge 仅通过实时资源目录提供。");
+        if (provider != ResourceProvider.Modrinth) throw new IOException(ResourceCatalogGateway.Unavailable);
         const string official = "https://api.modrinth.com/v2/";
         const string mirror = Mirror + "/modrinth/v2/";
         if (!CountryPolicy.IsMainlandChina) mirrorFirst = false;

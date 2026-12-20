@@ -46,8 +46,8 @@ internal sealed partial class MinecraftServiceSession
             var installation = _installation ?? throw new InvalidOperationException("Installation is not configured.");
             var region = _installationRegion!;
             _resourceHttp = CreateInstallationHttp(false); _resourceHttp.Timeout = TimeSpan.FromSeconds(45);
-            bool Enabled(ResourceProvider provider) => Volatile.Read(ref _resourcePolicy)?.Values
-                .FirstOrDefault(item => item.Key == (provider == ResourceProvider.CurseForge ? "network.provider-curseforge" : "network.provider-modrinth"))?.Value.Value != "false";
+            bool Enabled(ResourceProvider provider) => provider == ResourceProvider.Modrinth && Volatile.Read(ref _resourcePolicy)?.Values
+                .FirstOrDefault(item => item.Key == "network.provider-modrinth")?.Value.Value != "false";
             _resourceTransport = new(_resourceHttp) { SourcePriority = ResourcePriority, CountryPolicy = region, ProviderEnabled = Enabled };
             string? cache = _catalogCacheDirectory is null ? null : Path.GetDirectoryName(_catalogCacheDirectory);
             _resourceInformation = new(_cache, cache is null ? null : Path.Combine(cache, "resource-information"));

@@ -359,6 +359,8 @@ internal static partial class Program
         ("resource download validates bytes hashes publication and cancellation", ResourceDownloadsValidateActualBytesHashAndNeverOverwrite),
         ("resource failed task retries retained partial and fresh metadata", ResourceFailedTaskRetriesWithRetainedPartialAndFreshMetadata),
         ("resource Worker keeps local file identification separate from catalog data", WorkerCatalogKeepsFingerprintsOutOfGateway),
+        ("resource Alpha 35 ignores stale Worker flags and blocks old provider commands", PublicCatalogRejectsLiveRoutes),
+        ("resource Alpha 35 checks pack manifest and alternate file sources before install", PublicCatalogChecksPackFiles),
         ("resource Worker rejects cached live responses and unsafe links", WorkerLiveMetadataBoundaries),
         ("resource Worker catalog routes downloads and privacy", WorkerResourceCatalogUsesRealRoutes),
         ("resource Worker catalog rejects stale mismatched and unsafe metadata", WorkerResourceCatalogValidatesBoundaries),

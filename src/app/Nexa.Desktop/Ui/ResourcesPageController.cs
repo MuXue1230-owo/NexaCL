@@ -112,7 +112,7 @@ internal sealed partial class ResourcesPageController : IDisposable
         {
             ["game"] = L(DesktopResourcesText.Raw("copy.8be216be7a84")),
             ["loader"] = L(DesktopResourcesText.Raw("copy.7a2bd8b6cb0e")),
-            ["provider"] = L(DesktopResourcesText.Raw("copy.9f357adb6100")),
+            ["provider"] = nameof(ResourceProvider.Modrinth),
             ["tag"] = L(DesktopResourcesText.Raw("copy.a1054434857f")),
             ["loaderVisible"] = "true",
             ["hideInstalled"] = L(DesktopResourcesText.Raw("copy.b55ae05faf55")),
