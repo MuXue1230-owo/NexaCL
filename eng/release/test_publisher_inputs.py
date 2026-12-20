@@ -4,7 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from publisher_inputs import ROOT, INPUTS, check, missing_inputs
+from publisher_inputs import ROOT, INPUTS, OAUTH, check, missing_inputs, require_oauth
 
 
 class PublisherInputs(unittest.TestCase):
@@ -31,15 +31,60 @@ class PublisherInputs(unittest.TestCase):
             result = check({**self.env, **changes}, self.root)
         return result, capture.getvalue()
 
-    def test_preflight_only_receives_secret_presence_flags(self):
+    def test_preflight_and_packaging_resolve_the_same_oauth_inputs(self):
         workflow = (ROOT / ".github/workflows/launcher-build.yml").read_text()
+        package = (ROOT / ".github/workflows/launcher-package.yml").read_text()
         flags = workflow.split("id: inputs", 1)[1].split("run: python eng/release/publisher_inputs.py", 1)[0]
-        for key in INPUTS:
-            self.assertIn("HAS_" + key + ": ${{ secrets." + key + " != ''", flags)
-        for alias in ("MS_CLIENT_ID", "PCL_MS_CLIENT_ID"):
-            self.assertIn("secrets." + alias + " != ''", flags)
-        self.assertEqual((0, ""), self.result())
-        self.assertFalse(self.output.exists())
+        passed = workflow.split("    uses: ./.github/workflows/launcher-package.yml", 1)[1].split("  distribution:", 1)[0]
+        aliases = {"CLIENT_ID": ("PCL_MS_CLIENT_ID", "MS_CLIENT_ID", "CLIENT_ID"),
+                   "LITTLESKIN_CLIENT_ID": ("PCL_LITTLESKIN_CLIENT_ID", "LITTLESKIN_CLIENT_ID")}
+        for name, names in aliases.items():
+            expression = " || ".join(f"{source}.{alias}" for source in ("secrets", "vars") for alias in names)
+            self.assertIn("HAS_" + name + ": ${{ (" + expression + ") != '' }}", flags)
+            self.assertIn("      " + name + ": ${{ " + expression + " }}", passed)
+            self.assertIn("      " + name + ":\n        required: true", package)
+            self.assertEqual(3, package.count(OAUTH[name] + ": ${{ secrets." + name + " }}"))
+            self.assertNotIn("-p:" + OAUTH[name], package)
+        for name in set(INPUTS) - aliases.keys():
+            self.assertIn("HAS_" + name + ": ${{ secrets." + name + " != '' }}", flags)
+            self.assertIn("      " + name + ": ${{ secrets." + name + " }}", passed)
+            self.assertNotIn("vars." + name, workflow + package)
+        self.assertNotIn("vars.", package)
+        self.assertNotIn("secrets: inherit", workflow)
+        self.assertLess(package.index("publisher_inputs.py --oauth"), package.index("Restore Cloudflare API identity"))
+        self.assertIn("workflow_call:", package)
+        self.assertNotIn("workflow_dispatch:", package)
+        self.assertNotIn("api-client.pfx", workflow)
+
+    def test_branch_with_complete_inputs_only_reports_readiness(self):
+        result, message = self.result()
+        self.assertEqual(0, result)
+        self.assertIn("All required publisher inputs are present", message)
+        self.assertIn("LITTLESKIN_CLIENT_ID", message)
+        self.assertEqual("source_only=true\n", self.output.read_text())
+        workflow = (ROOT / ".github/workflows/launcher-build.yml").read_text()
+        self.assertEqual(2, workflow.count("github.event_name != 'push' || github.ref_type == 'tag'"))
+        self.assertIn("if: steps.inputs.outputs.source_only != 'true'", workflow)
+
+    def test_resolved_msbuild_inputs_are_required_and_never_logged(self):
+        sample = {"NexaMicrosoftClientId": "microsoft-fixture", "NexaLittleSkinClientId": "skin-fixture"}
+        with contextlib.redirect_stdout(io.StringIO()) as capture:
+            self.assertEqual(0, require_oauth(sample))
+        self.assertEqual("", capture.getvalue())
+        for name, prop in OAUTH.items():
+            for invalid in ("", "  ", "injected\nvalue", "fixture\r", " fixture", "fixture\x00"):
+                with self.subTest(name=name), contextlib.redirect_stdout(io.StringIO()) as capture:
+                    self.assertEqual(1, require_oauth({**sample, prop: invalid}))
+                self.assertIn(name, capture.getvalue())
+                self.assertNotIn("fixture", capture.getvalue())
+                self.assertNotIn("injected", capture.getvalue())
+
+    def test_complete_manual_and_tag_inputs_allow_packaging(self):
+        for event, ref in [("workflow_dispatch", "refs/heads/main"), ("push", "refs/tags/v2.0.0.alpha.35")]:
+            result, message = self.result(GITHUB_EVENT_NAME=event, GITHUB_REF=ref)
+            self.assertEqual(0, result)
+            self.assertNotIn("pending", message)
+            self.assertFalse(self.output.exists())
 
     def test_partial_setup_reports_all_missing_inputs_only_on_branch_pushes(self):
         result, message = self.result(HAS_MARKET_SIDECAR_READ_TOKEN="false", HAS_CURSEFORGE_API_KEY="false")
@@ -57,6 +102,13 @@ class PublisherInputs(unittest.TestCase):
                     self.assertEqual(1, result)
                     self.assertIn(name, message)
                     self.assertFalse(self.output.exists())
+
+    def test_littleskin_missing_on_branch_is_reported(self):
+        result, message = self.result(HAS_LITTLESKIN_CLIENT_ID="false")
+        self.assertEqual(0, result)
+        self.assertIn("Packaging inputs pending: LITTLESKIN_CLIENT_ID", message)
+        self.assertNotIn("OAuth preflight passed", message)
+        self.assertEqual("source_only=true\n", self.output.read_text())
 
     def test_preflight_requires_both_source_locks_with_one_abi(self):
         self.assertEqual([], missing_inputs(self.env, self.root))

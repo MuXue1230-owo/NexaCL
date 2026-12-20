@@ -21,9 +21,11 @@ $pluginId = 1503969183
 $destinationId = 1502946555
 $marketId = 1503901259
 $generated = @('GPG_PRIVATE_KEY','GPG_PASSPHRASE','NEXA_SHELL_SIGNING_PFX_BASE64','NEXA_SHELL_SIGNING_PFX_PASSWORD')
-$requiredExternal = @('MARKET_SIDECAR_READ_TOKEN','CLIENT_ID','PCLN_API_CLIENT_PFX_BASE64','CURSEFORGE_API_KEY')
-$external = $requiredExternal + @('LITTLESKIN_CLIENT_ID')
-$aliasesForProvider = @{ CLIENT_ID = @('MS_CLIENT_ID','PCL_MS_CLIENT_ID'); LITTLESKIN_CLIENT_ID = @('PCL_LITTLESKIN_CLIENT_ID') }
+$external = @('MARKET_SIDECAR_READ_TOKEN','CLIENT_ID','LITTLESKIN_CLIENT_ID','PCLN_API_CLIENT_PFX_BASE64','CURSEFORGE_API_KEY')
+$oauthNames = @{
+    CLIENT_ID = @('PCL_MS_CLIENT_ID','MS_CLIENT_ID','CLIENT_ID')
+    LITTLESKIN_CLIENT_ID = @('PCL_LITTLESKIN_CLIENT_ID','LITTLESKIN_CLIENT_ID')
+}
 $utf8 = [Text.UTF8Encoding]::new($false)
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $vault = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) "NexaCL/Publisher/$destinationId"
@@ -79,15 +81,19 @@ function Get-PublisherJson([string]$ApiPath) {
     return ConvertFrom-Json -InputObject $raw -Depth 20 -NoEnumerate
 }
 
-function Get-PublisherSecretNames {
+function Get-PublisherInputNames {
     $data = Get-PublisherJson "repos/$destination/actions/secrets?per_page=100"
     if ($data.total_count -ne $data.secrets.Count) { throw 'Unexpected secret list pagination.' }
     $names = @($data.secrets | ForEach-Object { $_.name })
     foreach ($name in $names) { $name }
-    foreach ($canonical in $aliasesForProvider.Keys) {
-        if ($names -notcontains $canonical -and @($aliasesForProvider[$canonical] | Where-Object { $names -contains $_ }).Count) {
-            $canonical
-        }
+    # Keep only names. Variables can satisfy the two public OAuth IDs and nothing else.
+    $listed = Invoke-PublisherTool gh @('api','--hostname','github.com','--paginate',
+        "repos/$destination/actions/variables?per_page=100",'--jq','.variables[] | select(.value != "") | .name')
+    $variables = @($listed -split '\r?\n')
+    foreach ($canonical in $oauthNames.Keys) {
+        if ($names -notcontains $canonical -and @($oauthNames[$canonical] | Where-Object {
+            $names -contains $_ -or $variables -contains $_
+        }).Count) { $canonical }
     }
 }
 
@@ -201,12 +207,11 @@ function Invoke-PublisherIsolation([scriptblock]$Body) {
 function Get-PublisherInputs {
     $values = @{}
     foreach ($name in $external) {
-        $value = [Environment]::GetEnvironmentVariable($name)
-        if (!$value -and $aliasesForProvider.ContainsKey($name)) {
-            foreach ($aliasName in $aliasesForProvider[$name]) {
-                $value = [Environment]::GetEnvironmentVariable($aliasName)
-                if ($value) { break }
-            }
+        $candidates = if ($oauthNames.ContainsKey($name)) { $oauthNames[$name] } else { @($name) }
+        $value = $null
+        foreach ($candidate in $candidates) {
+            $value = [Environment]::GetEnvironmentVariable($candidate)
+            if ($value) { break }
         }
         if (!$value) { continue }
         if ($value -match '[\r\n\x00]' -or $utf8.GetByteCount($value) -gt 49152 -or $value.Trim() -ne $value) { throw "Invalid input $name" }
@@ -242,7 +247,7 @@ if ((Get-PublisherJson 'user').login -cne 'MuXue1230-owo') { throw 'Unexpected G
 Assert-PublisherRepository $destination $destinationId $false
 Assert-PublisherRepository $market $marketId $true
 Assert-PublisherRepository $plugin $pluginId $false $false
-$existing = @(Get-PublisherSecretNames)
+$existing = @(Get-PublisherInputNames)
 if ($Apply) {
     if (!$IsWindows -or $env:GITHUB_ACTIONS) { throw 'Provision only from a trusted local Windows desktop.' }
     $provided = if ($IncludeServiceInputs) { Get-PublisherInputs } else { @{} }
@@ -284,11 +289,10 @@ if ($Apply) {
             Write-Host "Configured $name."
         }
     }
-    $existing = @(Get-PublisherSecretNames)
+    $existing = @(Get-PublisherInputNames)
     if (@($generated | Where-Object { $existing -notcontains $_ }).Count) { throw 'Missing signing inputs after provisioning.' }
     Write-Host "Public key: $publicFile"
 }
-$missing = @(($generated + $requiredExternal) | Where-Object { $existing -notcontains $_ })
-Write-Host "Required publisher inputs configured: $(($generated.Count + $requiredExternal.Count) - $missing.Count) of $($generated.Count + $requiredExternal.Count)."
-if ($existing -notcontains 'LITTLESKIN_CLIENT_ID') { Write-Host 'Optional LittleSkin client ID is absent.' }
+$missing = @(($generated + $external) | Where-Object { $existing -notcontains $_ })
+Write-Host "Required publisher inputs configured: $(($generated.Count + $external.Count) - $missing.Count) of $($generated.Count + $external.Count)."
 if ($missing.Count) { Write-Host "Pending inputs: $($missing -join ', ')" }

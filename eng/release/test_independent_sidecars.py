@@ -138,7 +138,9 @@ class LauncherWorkflowTests(unittest.TestCase):
         self.assertIn('token: ${{ inputs.market-token }}', action)
         self.assertEqual(2, action.count('ref: ${{ steps.source.outputs.commit }}'))
         check = (workflows / 'sidecar-sources.yml').read_text()
-        launcher = (workflows / 'launcher-build.yml').read_text()
+        caller = (workflows / 'launcher-build.yml').read_text()
+        self.assertIn('uses: ./.github/workflows/launcher-package.yml', caller)
+        launcher = (workflows / 'launcher-package.yml').read_text()
         for workflow in (check, launcher):
             self.assertIn('component: plugin', workflow)
             self.assertIn('component: market', workflow)

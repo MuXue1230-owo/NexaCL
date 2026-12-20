@@ -14,9 +14,18 @@ a draft that already contains `SHA256SUMS.asc`. The numbered steps below cover n
 
 Run `pwsh -NoProfile -File eng/release/configure_publisher.ps1` from a trusted Windows checkout for a names-only inventory. Use `-SelfTest` to exercise disposable signing keys offline. With `-Apply`, the script provisions a dedicated OpenPGP key and Explorer signing identity and stores their recovery bundle under the Windows user's DPAPI protection. Back it up securely. Never use a personal Git signing key as a release key. The repository and runtime fingerprints must match before publishing.
 
-Use `-Apply -IncludeServiceInputs` only when the current process holds provider-issued values. It fills missing repository secrets without printing them or replacing existing entries. Set `MARKET_SIDECAR_READ_TOKEN` to a separate fine-grained token limited to read access to Market contents. Supply a registered Microsoft application ID in `CLIENT_ID`, `MS_CLIENT_ID` or `PCL_MS_CLIENT_ID`, a CurseForge-issued `CURSEFORGE_API_KEY` and the Base64-encoded Cloudflare API client certificate with its private key in `PCLN_API_CLIENT_PFX_BASE64`. LittleSkin is optional. Keep the credentials out of source files, workflow outputs and command arguments.
+Use `-Apply -IncludeServiceInputs` only on a trusted workstation. The script checks existing Secret names and recognizes configured OAuth Variables. It fills missing entries without overwriting existing ones.
 
-On ordinary branch pushes outside `Nexa-MC/NexaCL`, a missing packaging input limits Launcher Build to the release tests and metadata checks. A tag, release or manual packaging run instead fails before provisioning the six runners. This check also compares the independently published Worker artifacts with the required source record. Without an Explorer signing identity the Windows installer workflow still builds and tests the helper and native fixtures.
+Official packaging requires both Microsoft and LittleSkin application IDs. Within each row, the first nonempty Secret wins. If it is absent, the workflow checks Actions Variables in the same order.
+
+| Provider | Names in priority order |
+| --- | --- |
+| Microsoft | `PCL_MS_CLIENT_ID`, `MS_CLIENT_ID`, `CLIENT_ID` |
+| LittleSkin | `PCL_LITTLESKIN_CLIENT_ID`, `LITTLESKIN_CLIENT_ID` |
+
+Only public OAuth IDs can use Variables. Use Secrets for `MARKET_SIDECAR_READ_TOKEN` with read-only Contents access to Market, `CURSEFORGE_API_KEY`, the API client certificate and private key in `PCLN_API_CLIENT_PFX_BASE64`, and publisher signing credentials. Keep all values out of logs, outputs and command arguments.
+
+A branch push runs release tests and reports input readiness using presence flags. Even with complete inputs, it skips packaging so the embedded API certificate stays out of branch artifacts. Tags, releases and manual packaging require both IDs and the remaining publisher inputs. Launcher Build checks the two Sidecar locks before calling `launcher-package.yml`. It passes the resolved IDs as masked workflow secrets and injects them as MSBuild environment properties for publishing and UI reproducibility checks. Without an Explorer signing identity the Windows installer workflow still builds and tests the helper and native fixtures.
 
 Alpha 35 changes the release key. The [new fingerprint](security.md) also needs to be pinned on the update mirror before publication. Clients through Alpha 34 need a one-time manual upgrade from the public release page. The previous public key is only used to authenticate legacy differential sources.
 

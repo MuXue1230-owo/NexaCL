@@ -133,7 +133,11 @@ internal static partial class Program
             || !transport.Contains("Nexa-Delta.json.asc", StringComparison.Ordinal))
             failures.Add("Differential discovery must use the independent fixed-repository publisher transport.");
         string workflow = File.ReadAllText(RepositoryPath(root, ".github", "workflows", "launcher-build.yml"));
-        foreach (string required in new[] { "delta_history.py", "delta.py", "'automatic update native'", "eng/release/sign.py" })
+        string packaging = File.ReadAllText(RepositoryPath(root, ".github", "workflows", "launcher-package.yml"));
+        if (!workflow.Contains("uses: ./.github/workflows/launcher-package.yml", StringComparison.Ordinal)
+            || !packaging.Contains("'automatic update native'", StringComparison.Ordinal))
+            failures.Add("Launcher packaging must run the native update transaction tests.");
+        foreach (string required in new[] { "delta_history.py", "delta.py", "eng/release/sign.py" })
             if (!workflow.Contains(required, StringComparison.Ordinal))
                 failures.Add($"Differential publishing/native transaction validation is missing {required}.");
     }

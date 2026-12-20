@@ -8,9 +8,18 @@
 
 在可信的 Windows 工作区执行 `pwsh -NoProfile -File eng/release/configure_publisher.ps1`，默认只核对仓库和密钥名称。`-SelfTest` 在离线环境验证临时密钥。`-Apply` 配置独立的 OpenPGP 发布密钥与资源管理器签名身份，恢复文件由 Windows 当前用户的 DPAPI 保护，请妥善备份。个人 Git 签名密钥与发行密钥分开保管。发布前须确认仓库公钥和客户端固定指纹一致。
 
-使用 `-Apply -IncludeServiceInputs` 可从进程环境中补齐服务凭据，脚本不会输出凭据值或覆盖已有配置。为 `MARKET_SIDECAR_READ_TOKEN` 配置仅允许读取 Market 仓库内容的独立细粒度令牌。微软应用 ID 可用 `CLIENT_ID`、`MS_CLIENT_ID` 或 `PCL_MS_CLIENT_ID`。另需提供 CurseForge 签发的 `CURSEFORGE_API_KEY` 以及含私钥的 Cloudflare 客户端证书 `PCLN_API_CLIENT_PFX_BASE64`。LittleSkin 为可选项。凭据请勿写进源码、工作流输出或命令参数。
+只在可信工作区执行 `-Apply -IncludeServiceInputs`。脚本核对已有 Secret 名称，也会识别已配置的 OAuth Variables，仅补齐缺失项。
 
-在 `Nexa-MC/NexaCL` 之外，普通分支推送缺少打包输入时，Launcher Build 会明确提示缺项，仅运行发布工具测试与元数据检查。标签、正式发布和手动打包会在启动六平台任务前检查所需凭据和独立 Worker 的来源记录。未配置资源管理器签名身份时，Windows 安装器工作流仍会构建并验证更新助手和原生测试组件。
+正式打包必须同时配置微软和 LittleSkin 应用 ID。每行从左到右优先取首个非空的 Secret，均未设置时按相同顺序查找 Actions Variables。
+
+| 服务 | 名称优先级 |
+| --- | --- |
+| 微软 | `PCL_MS_CLIENT_ID`、`MS_CLIENT_ID`、`CLIENT_ID` |
+| LittleSkin | `PCL_LITTLESKIN_CLIENT_ID`、`LITTLESKIN_CLIENT_ID` |
+
+只有这两项公开应用 ID 可以使用 Variables。仅读取 Market 仓库内容的 `MARKET_SIDECAR_READ_TOKEN`、`CURSEFORGE_API_KEY`、含私钥的 API 客户端证书 `PCLN_API_CLIENT_PFX_BASE64` 及签名凭据仍须使用 Secrets。请勿将值写入日志、工作流输出或命令参数。
+
+分支推送会运行发布工具测试和元数据预检，只报告输入是否齐全。即使输入齐全，也会跳过打包，防止嵌有 API 客户端证书的安装包进入分支附件。标签、发布和手动打包都要求两项 ID 及其他发布输入齐全。Launcher Build 核对两份 Sidecar 源码锁后，调用 `launcher-package.yml`，通过受遮蔽的工作流密钥传递应用 ID。正式编译和 UI 可复现性检查都通过相同的 MSBuild 环境属性读取 ID。未配置资源管理器签名身份时，Windows 安装器工作流仍会构建并验证更新助手和原生测试组件。
 
 Alpha 35 更换发布密钥，同步前须先让更新仓固定[新指纹](security.zh-CN.md)。Alpha 34 及更早的用户需从新发布页手动升级一次。历史公钥只用于验证旧版差分来源。
 
