@@ -235,10 +235,6 @@ internal static partial class Program
 
     private static async ValueTask CursePackResolvesFilesAndHonorsDownloadRestrictions(RegionalPolicy countryPolicy)
     {
-        string[] names = ["NEXA_CURSEFORGE_API_KEY", "Nexa_CURSEFORGE_API_KEY", "CURSEFORGE_API_KEY"];
-        var original = names.ToDictionary(name => name, Environment.GetEnvironmentVariable);
-        foreach (string name in names) Environment.SetEnvironmentVariable(name, null);
-        const string packagedKey = "packaged-curseforge-install-fixture";
         string temporary = Path.Combine(Path.GetTempPath(), "nexa-cf-pack-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(temporary);
         try
         {
@@ -264,20 +260,21 @@ internal static partial class Program
                 try { await MinecraftModpackArchive.InspectAsync(invalidPack); throw new InvalidOperationException("Invalid pack version accepted."); }
                 catch (InvalidDataException) { }
             }
-            foreach (string mode in new[] { "allowed", "download-url", "blocked", "hash", "wrong-hash", "wrong-size", "unavailable" })
+            foreach (string mode in new[] { "allowed", "disabled", "denied", "blocked", "signed", "wrong-hash", "wrong-size", "unavailable", "wrong-origin" })
             {
-                bool allowed = mode is "allowed" or "download-url" or "hash";
-                using var http = new HttpClient(new PackCurseHandler(mode, packagedKey));
+                bool allowed = mode == "allowed";
+                var handler = new PackCurseHandler(mode);
+                using var http = new HttpClient(handler);
                 using var fixture = new InstallFixture(PackMetadata(), http: http, countryPolicy: countryPolicy,
-                    packagedCurseForgeApiKey: packagedKey);
+                    liveCatalog: mode != "disabled");
                 string root = Path.Combine(temporary, mode); Directory.CreateDirectory(root);
                 var result = await fixture.Install.InstallModpackAsync(new(preview, root));
+                AssertEqual(mode == "disabled" ? 0 : 1, handler.Calls);
                 AssertEqual(allowed, result.IsSuccess);
                 if (mode == "unavailable")
                 {
                     string message = result.Error!.Message;
-                    AssertTrue(message.Contains("textures.zip", StringComparison.Ordinal)
-                        && message.Contains("123", StringComparison.Ordinal) && message.Contains("456", StringComparison.Ordinal));
+                    AssertTrue(message.Contains("123", StringComparison.Ordinal) && message.Contains("456", StringComparison.Ordinal));
                 }
                 string instance = Path.Combine(root, "versions", preview.InstanceId);
                 if (allowed)
@@ -293,56 +290,42 @@ internal static partial class Program
         }
         finally
         {
-            foreach (string name in names) Environment.SetEnvironmentVariable(name, original[name]);
             Directory.Delete(temporary, true);
         }
     }
 
-    private sealed class PackCurseHandler(string mode, string expectedKey) : HttpMessageHandler
+    private sealed class PackCurseHandler(string mode) : HttpMessageHandler
     {
-        private bool _downloadUrlRequested;
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        internal int Calls { get; private set; }
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            if (request.RequestUri!.Host == "api.modrinth.com")
+            Calls++;
+            AssertLiveRequest(request);
+            AssertEqual(HttpMethod.Post, request.Method);
+            AssertEqual("/v2/launcher/resources/pack-files", request.RequestUri!.AbsolutePath);
+            var pair = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!["files"]!.AsArray().Single()!;
+            AssertEqual(123, pair["projectId"]!.GetValue<int>());
+            AssertEqual(456, pair["fileId"]!.GetValue<int>());
+            if (mode == "denied") return new(HttpStatusCode.Forbidden);
+            if (mode == "unavailable") return LiveReply("pack-files", "\"files\":[]");
+            var row = new JsonObject
             {
-                AssertTrue(mode is not ("allowed" or "download-url"));
-                AssertTrue(_downloadUrlRequested);
-                AssertFalse(request.Headers.Contains("x-api-key"));
-                AssertEqual("/v2/version_file/" + Sha1Hex("MODJAR!"), request.RequestUri.AbsolutePath);
-                if (mode == "blocked") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
-                var version = new JsonObject
+                ["projectId"] = 123,
+                ["fileId"] = 456,
+                ["classId"] = 12,
+                ["slug"] = "textures",
+                ["name"] = "textures.zip",
+                ["size"] = mode == "wrong-size" ? 8 : 7,
+                ["sha1"] = mode == "wrong-hash" ? new string('0', 40) : Sha1Hex("MODJAR!"),
+                ["access"] = mode == "blocked" ? "restricted" : "public",
+                ["url"] = mode switch
                 {
-                    ["files"] = new JsonArray(new JsonObject
-                    {
-                        ["hashes"] = new JsonObject { ["sha1"] = mode == "wrong-hash" ? new string('0', 40) : Sha1Hex("MODJAR!") },
-                        ["size"] = mode == "wrong-size" ? 8 : 7,
-                        ["url"] = "https://cdn.modrinth.com/data/pack/versions/1/content.jar"
-                    })
-                };
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(version.ToJsonString()) });
-            }
-            AssertTrue(request.RequestUri.Host is "api.curseforge.com" or "mod.mcimirror.top");
-            if (request.RequestUri.Host == "api.curseforge.com") AssertTrue(request.Headers.GetValues("x-api-key").Single() == expectedKey);
-            else AssertFalse(request.Headers.Contains("x-api-key"));
-            if (request.RequestUri.AbsolutePath.EndsWith("/download-url", StringComparison.Ordinal))
-            {
-                _downloadUrlRequested = true;
-                return Task.FromResult(new HttpResponseMessage(mode == "download-url" ? HttpStatusCode.OK : HttpStatusCode.Forbidden)
-                { Content = new StringContent("{\"data\":\"https://edge.forgecdn.net/files/1/1/textures.zip\"}") });
-            }
-            var data = request.RequestUri!.AbsolutePath.EndsWith("/files/456", StringComparison.Ordinal)
-                ? new JsonObject
-                {
-                    ["id"] = 456,
-                    ["modId"] = 123,
-                    ["fileName"] = "textures.zip",
-                    ["fileLength"] = 7,
-                    ["isAvailable"] = mode != "unavailable",
-                    ["downloadUrl"] = mode is "allowed" or "unavailable" ? "https://edge.forgecdn.net/files/1/1/textures.zip" : null,
-                    ["hashes"] = new JsonArray(new JsonObject { ["algo"] = 1, ["value"] = Sha1Hex("MODJAR!") })
+                    "wrong-origin" => "https://other.example/files/1/1/textures.zip",
+                    "signed" => "https://edge.forgecdn.net/files/1/1/textures.zip?token=temporary",
+                    _ => "https://edge.forgecdn.net/files/1/1/textures.zip"
                 }
-                : new JsonObject { ["id"] = 123, ["classId"] = 12 };
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(new JsonObject { ["data"] = data }.ToJsonString(), Encoding.UTF8, "application/json") });
+            };
+            return LiveReply("pack-files", "\"files\":[" + row.ToJsonString() + "]");
         }
     }
 

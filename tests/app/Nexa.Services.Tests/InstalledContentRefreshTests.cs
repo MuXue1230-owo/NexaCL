@@ -20,28 +20,33 @@ internal static partial class Program
                 var file = new FileInfo(path); queries.Add(new(instance, "mods", file.Name, file.Length, file.LastWriteTimeUtc.Ticks));
                 mapping[Convert.ToHexString(SHA512.HashData(bytes)).ToLowerInvariant()] = new JsonObject { ["id"] = "A1", ["project_id"] = "A" };
             }
-            int modrinth = 0, curseforge = 0; bool partial = true;
+            int modrinth = 0, unexpected = 0; bool partial = true;
             using var http = new HttpClient(new ResourceHttp(request =>
             {
-                if (request.RequestUri!.AbsolutePath.EndsWith("version_files", StringComparison.Ordinal))
-                { Interlocked.Increment(ref modrinth); return new(HttpStatusCode.OK) { Content = new StringContent(mapping.ToJsonString()) }; }
-                Interlocked.Increment(ref curseforge);
-                if (partial) throw new HttpRequestException("Fixture provider unavailable.");
-                return new(HttpStatusCode.OK) { Content = new StringContent("{\"data\":{\"exactMatches\":[]}}") };
+                if (!request.RequestUri!.AbsolutePath.EndsWith("version_files", StringComparison.Ordinal))
+                {
+                    Interlocked.Increment(ref unexpected);
+                    throw new HttpRequestException("Unexpected identity provider.");
+                }
+                Interlocked.Increment(ref modrinth);
+                var rows = mapping.DeepClone().AsObject();
+                if (partial) rows.Remove(mapping.Last().Key);
+                return new(HttpStatusCode.OK) { Content = new StringContent(rows.ToJsonString()) };
             }));
             var catalog = new RefreshOnlineCatalog(); var transport = new ResourceProviderHttp(http, "");
             var service = new ResourceContentOnlineService(new(transport), catalog, new ResourceTranslationService(transport));
             var first = await service.ReadBatchAsync(new(queries), default);
-            AssertEqual(1, modrinth); AssertEqual(1, curseforge); // No repeated per-file identity lookups on partial failure.
-            AssertTrue(first.Matches.All(match => match.Content.Project is not null && match.Content.Notice is { Length: > 0 }));
-            AssertTrue(first.Matches.All(match => match.Content.UpdateAvailable == true));
+            AssertEqual(1, modrinth); AssertEqual(0, unexpected); // No repeated per-file identity lookups on partial failure.
+            AssertEqual(3, first.Matches.Count(match => match.Content.Project is not null && match.Content.UpdateAvailable == true));
+            var unknown = first.Matches.Single(match => match.Content.Project is null).Content;
+            AssertTrue(unknown.Notice is { Length: > 0 } && unknown.UpdateVersion is null);
             AssertTrue(catalog.Queries.All(query => !query.Refresh));
             partial = false;
-            await service.ReadBatchAsync(new(queries), default); AssertEqual(2, modrinth); AssertEqual(2, curseforge);
-            await service.ReadBatchAsync(new(queries), default); AssertEqual(2, modrinth); AssertEqual(2, curseforge);
+            await service.ReadBatchAsync(new(queries), default); AssertEqual(2, modrinth); AssertEqual(0, unexpected);
+            await service.ReadBatchAsync(new(queries), default); AssertEqual(2, modrinth); AssertEqual(0, unexpected);
             catalog.Queries.Clear();
             await service.ReadBatchAsync(new(queries) { Refresh = true }, default);
-            AssertEqual(3, modrinth); AssertEqual(3, curseforge); AssertTrue(catalog.Queries.All(query => query.Refresh));
+            AssertEqual(3, modrinth); AssertEqual(0, unexpected); AssertTrue(catalog.Queries.All(query => query.Refresh));
         }
         finally { Directory.Delete(root, true); }
     }

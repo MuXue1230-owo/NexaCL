@@ -25,10 +25,10 @@ public static class ResourceCatalogRuntimeComposer
 
     public static ResourceCatalogRuntime Compose(IResourceCatalogSource? source, IXsrDispatchObserver? observer,
         FoundationHost? host, string? favoritesPath, MinecraftInstallService? installer, string? packagedCurseForgeApiKey)
-        => ComposeWithInstallation(source, observer, host, favoritesPath, installer, packagedCurseForgeApiKey);
+        => ComposeWithInstallation(source, observer, host, favoritesPath, installer);
 
     public static ResourceCatalogRuntime ComposeWithInstallation(IResourceCatalogSource? source, IXsrDispatchObserver? observer,
-        FoundationHost? host, string? favoritesPath, IMinecraftInstallationPort? installer, string? packagedCurseForgeApiKey)
+        FoundationHost? host, string? favoritesPath, IMinecraftInstallationPort? installer, string? packagedCurseForgeApiKey = null)
     {
         HttpClient? http = source is null ? host?.CreateHttpClient(allowAutoRedirect: false)
             ?? Nexa.Services.Downloads.PooledHttpClient.Create(allowAutoRedirect: false) : null;
@@ -36,7 +36,9 @@ public static class ResourceCatalogRuntimeComposer
         string SourcePriority() => !RegionalPolicy.Current.IsMainlandChina ? "official-first"
             : host?.SettingsPolicy.Read(new()).Value?.Values.FirstOrDefault(item => item.Key == "network.resource-source")?.Value.Value ?? "follow-request";
         bool AutoDependencies() => host?.SettingsPolicy.Read(new()).Value?.Values.FirstOrDefault(item => item.Key == "network.auto-install-dependencies")?.Value.Value != "false";
-        var transport = http is null ? null : new ResourceProviderHttp(http, WorkerResourceCatalog.Enabled ? "" : ResourceProviderHttp.ResolveApiKey(packagedCurseForgeApiKey)) { SourcePriority = SourcePriority };
+        bool Enabled(ResourceProvider provider) => host?.SettingsPolicy.Read(new()).Value?.Values
+            .FirstOrDefault(item => item.Key == (provider == ResourceProvider.CurseForge ? "network.provider-curseforge" : "network.provider-modrinth"))?.Value.Value != "false";
+        var transport = http is null ? null : new ResourceProviderHttp(http) { SourcePriority = SourcePriority, ProviderEnabled = Enabled };
         var information = new ResourceOnlineInformationCache(host?.SharedStateCache,
             host?.CacheDirectory is null ? null : Path.Combine(host.CacheDirectory, "resource-information"));
         string? Language() => host?.SettingsPolicy.Read(new()).Value?.Values.FirstOrDefault(item => item.Key == "general.language")?.Value.Value;
@@ -65,7 +67,7 @@ public static class ResourceCatalogRuntimeComposer
         if (host is not null && http is not null)
         {
             var downloader = new ResourceDownloadService(source, host.Downloads, host.Tasks, http) { SourcePriority = SourcePriority };
-            var instances = new ResourceInstanceService(transport!, information) { ModrinthOnly = source is WorkerResourceCatalog };
+            var instances = new ResourceInstanceService(transport!, information);
             var content = new ResourceContentOnlineService(instances, source, translations);
             queries.Register<ResourceContentOnlineQuery, ResourceContentOnline>(ResourceCatalogContract.ContentOnline,
                 async (query, token) => XsrResult.Success(await content.ReadAsync(query, token).ConfigureAwait(false)));

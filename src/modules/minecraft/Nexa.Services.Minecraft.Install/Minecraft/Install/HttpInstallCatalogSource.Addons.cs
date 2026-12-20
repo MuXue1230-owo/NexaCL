@@ -3,7 +3,6 @@ namespace Nexa.Services.Minecraft.Install;
 
 public sealed partial class HttpInstallCatalogSource
 {
-    private readonly string? _curseForgeKey = CurseForgeCredentials.ResolveApiKey(curseForgeApiKey);
     private sealed record AddonSourceResult(IReadOnlyList<InstallCatalogVersion> Versions, string? Error);
     private async Task<IReadOnlyList<InstallCatalogVersion>> ReadMergedAddonAsync(InstallLoader loader, string game, CancellationToken token)
     {
@@ -12,7 +11,7 @@ public sealed partial class HttpInstallCatalogSource
             try { return new(await read().ConfigureAwait(false), null); }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
-            { return new([], name + " 获取失败：" + error.Message); }
+            { return new([], name + " 获取失败，请稍后重试。"); }
         }
         Task<AddonSourceResult> modrinth = Read("Modrinth", () => ReadModrinthAddonAsync(loader, game, token));
         Task<AddonSourceResult> curseForge = Read("CurseForge", () => ReadCurseForgeAddonAsync(loader, game, token));
@@ -22,22 +21,18 @@ public sealed partial class HttpInstallCatalogSource
         foreach (InstallCatalogVersion candidate in sources.SelectMany(source => source.Versions))
         {
             InstallDownload file = candidate.Downloads![0];
-            int duplicate = merged.FindIndex(existing => existing.Downloads!.Any(download =>
-                !string.IsNullOrEmpty(download.Sha1) && !string.IsNullOrEmpty(file.Sha1)
-                    ? string.Equals(download.Sha1, file.Sha1, StringComparison.OrdinalIgnoreCase)
-                    : string.Equals(download.FileName, file.FileName, StringComparison.OrdinalIgnoreCase)));
-            if (duplicate < 0) merged.Add(candidate);
-            else merged[duplicate] = merged[duplicate] with
-            {
-                Downloads = Array.AsReadOnly(merged[duplicate].Downloads!.Concat(candidate.Downloads!).DistinctBy(download => download.Url).ToArray()),
-                Detail = "Modrinth · CurseForge"
-            };
+            // Equal display names alone do not identify files across providers.
+            if (file.Sha1 is { Length: 40 } hash && hash.All(char.IsAsciiHexDigit) && file.Size > 0 &&
+                merged.Any(existing => existing.Downloads!.Any(download => download.Size == file.Size &&
+                    string.Equals(download.Sha1, hash, StringComparison.OrdinalIgnoreCase)))) continue;
+            merged.Add(candidate);
         }
         if (merged.Count == 0 && warning.Length > 0) throw new IOException(warning);
         return Array.AsReadOnly(merged.Select(version => version with { Warning = warning.Length > 0 ? warning : null }).ToArray());
     }
     private async Task<IReadOnlyList<InstallCatalogVersion>> ReadModrinthAddonAsync(InstallLoader loader, string game, CancellationToken token)
     {
+        if (LiveCatalog) return await ReadWorkerAddonAsync(loader, game, false, token).ConfigureAwait(false);
         string project = loader == InstallLoader.FabricApi ? "fabric-api" : "qsl";
         string required = loader == InstallLoader.FabricApi ? "fabric" : "quilt";
         string games = Uri.EscapeDataString("[\"" + game + "\"]");
@@ -57,44 +52,54 @@ public sealed partial class HttpInstallCatalogSource
         }
         return versions.AsReadOnly();
     }
-    private async Task<IReadOnlyList<InstallCatalogVersion>> ReadCurseForgeAddonAsync(InstallLoader loader, string game, CancellationToken token)
+    private Task<IReadOnlyList<InstallCatalogVersion>> ReadCurseForgeAddonAsync(InstallLoader loader, string game, CancellationToken token)
+        => LiveCatalog ? ReadWorkerAddonAsync(loader, game, true, token) : Task.FromResult<IReadOnlyList<InstallCatalogVersion>>([]);
+
+    private async Task<IReadOnlyList<InstallCatalogVersion>> ReadWorkerAddonAsync(InstallLoader loader, string game,
+        bool live, CancellationToken token)
     {
-        string project = loader switch { InstallLoader.FabricApi => "306612", InstallLoader.OptiFabric => "322385", _ => "634179" };
-        int loaderType = loader == InstallLoader.Qsl ? 5 : 4;
+        string project = live ? loader switch { InstallLoader.FabricApi => "306612", InstallLoader.OptiFabric => "322385", _ => "634179" }
+            : loader == InstallLoader.FabricApi ? "P7dR8mSH" : "qvIfYCYJ";
+        string source = live ? "curseforge" : "modrinth";
+        string required = loader == InstallLoader.Qsl ? "quilt" : "fabric";
+        string route = $"detail?{source}={project}&game={Uri.EscapeDataString(game)}&loader={required}&lang=en&translate=0";
+        using var client = CatalogHttpFactory?.Invoke(false);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        using var json = await ResourceCatalogGateway.ReadAsync(client ?? http, route, timeout.Token, requireLive: live).ConfigureAwait(false);
+        JsonElement root = json.RootElement, card = root.GetProperty("project");
+        if (ResourceCatalogGateway.IsLive(root) != live || Text(root, "lang") != "en" || Text(card, "source") != source || Text(card, "id") != project ||
+            Text(card, "kind") != "mod") throw new InvalidDataException("附加组件的来源或项目不匹配。");
         List<InstallCatalogVersion> versions = [];
-        HashSet<long> seen = [];
-        for (int index = 0; index < 10000; index += 50)
+        HashSet<string> seen = [];
+        foreach (var version in root.GetProperty("versions").EnumerateArray())
         {
-            string path = $"/mods/{project}/files?gameVersion={Uri.EscapeDataString(game)}&modLoaderType={loaderType}&pageSize=50&index={index}";
-            string? body = null;
-            if (!string.IsNullOrWhiteSpace(_curseForgeKey))
-            {
-                try { body = await ReadAsync("https://api.curseforge.com/v1" + path, token).ConfigureAwait(false); }
-                catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-                catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException) { /* Legacy official-to-MCIM fallback. */ }
-            }
-            if (body is null && !_regionalPolicy.IsMainlandChina)
-                throw new IOException("此地区使用 CurseForge 官方接口，请配置 API Key 并检查网络连接。");
-            body ??= await ReadAsync("https://mod.mcimirror.top/curseforge/v1" + path, token).ConfigureAwait(false);
-            using JsonDocument json = JsonDocument.Parse(body);
-            JsonElement data = json.RootElement.GetProperty("data");
-            int added = 0;
-            foreach (JsonElement file in data.EnumerateArray())
-            {
-                if (!seen.Add(Number(file, "id"))) continue;
-                added++;
-                string filename = Text(file, "fileName");
-                if (filename.Length == 0 || !DownloadUri(Text(file, "downloadUrl"), out Uri? url)) continue;
-                // Exact game match guards against mirrors ignoring the query filter.
-                if (file.TryGetProperty("gameVersions", out JsonElement games) && !games.EnumerateArray().Any(value => value.GetString() == game)) continue;
-                string? sha1 = file.TryGetProperty("hashes", out JsonElement hashes)
-                    ? hashes.EnumerateArray().Where(hash => Number(hash, "algo") == 1).Select(hash => Text(hash, "value")).FirstOrDefault() : null;
-                InstallDownload download = new("CurseForge", filename, url!, sha1, Number(file, "fileLength"));
-                string id = filename.EndsWith(".jar", StringComparison.OrdinalIgnoreCase) ? filename[..^4] : filename;
-                versions.Add(new(id, "CurseForge", Number(file, "releaseType") == 1, Array.AsReadOnly(new[] { download })));
-            }
-            if (added == 0 || data.GetArrayLength() < 50) break;
-            if (json.RootElement.TryGetProperty("pagination", out JsonElement pagination) && index + data.GetArrayLength() >= Number(pagination, "totalCount")) break;
+            token.ThrowIfCancellationRequested();
+            string id = Text(version, "id");
+            if (Text(version, "source") != source || Text(version, "projectId") != project || !seen.Add(id) ||
+                (live ? !int.TryParse(id, out int fileId) || fileId <= 0 || id[0] == '0' || !id.All(char.IsAsciiDigit)
+                    : id.Length is 0 or > 64 || !id.All(char.IsAsciiLetterOrDigit)))
+                throw new InvalidDataException("附加组件版本身份不匹配。");
+            if (!version.GetProperty("games").EnumerateArray().Any(value => value.GetString() == game) ||
+                !version.GetProperty("loaders").EnumerateArray().Any(value => value.GetString() == required)) continue;
+            var files = version.GetProperty("files");
+            var file = files.EnumerateArray().SingleOrDefault(f => f.GetProperty("primary").ValueKind == JsonValueKind.True);
+            if (file.ValueKind == JsonValueKind.Undefined && !live && files.GetArrayLength() > 0) file = files[0];
+            if (file.ValueKind != JsonValueKind.Object || Text(file, "access") != "public") continue;
+            string filename = Text(file, "name"), url = Text(file, "url"), sha1 = Text(file, "sha1");
+            long size = Number(file, "size");
+            string build = live && filename.Length > 4 ? filename[..^4] : Text(version, "number");
+            bool approved = live ? ResourceCatalogGateway.IsApprovedFile(url, filename)
+                : Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == "https" && uri.Host == "cdn.modrinth.com" &&
+                uri.IsDefaultPort && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0 &&
+                Uri.UnescapeDataString(uri.AbsolutePath) == $"/data/{project}/versions/{id}/{filename}";
+            if (!MinecraftVersionPaths.IsSafeReference(filename) || !filename.EndsWith(".jar", StringComparison.OrdinalIgnoreCase) ||
+                build.Length is 0 or > 256 || !approved ||
+                sha1.Length != 40 || !sha1.All(char.IsAsciiHexDigit) || size is <= 0 or > MinecraftModpackArchive.MaxFile)
+                throw new InvalidDataException("附加组件校验信息无效。");
+            string provider = live ? "CurseForge" : "Modrinth";
+            InstallDownload download = new(provider, filename, new Uri(url), sha1, size);
+            versions.Add(new(build, provider, Text(version, "channel") == "release", Array.AsReadOnly(new[] { download })));
         }
         return versions.AsReadOnly();
     }

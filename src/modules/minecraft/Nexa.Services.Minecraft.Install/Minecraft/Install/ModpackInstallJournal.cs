@@ -69,7 +69,8 @@ internal sealed partial class ModpackInstallJournal
         return JsonSerializer.Deserialize(await ReadAsync(Stage, "files.json", 16 * 1024 * 1024, token).ConfigureAwait(false), ModpackJournalJson.Default.ModpackFileArray)
             ?? throw new InvalidDataException("整合包下载计划为空。");
     }
-    internal Task SaveFilesAsync(ModpackFile[] files, CancellationToken token) => WriteAsync(Stage, "files.json", JsonSerializer.SerializeToUtf8Bytes(files, ModpackJournalJson.Default.ModpackFileArray), token);
+    internal Task SaveFilesAsync(ModpackFile[] files, CancellationToken token) => files.Any(f => f.CurseSource is not null)
+        ? throw new InvalidDataException("实时资源不可写入恢复记录。") : WriteAsync(Stage, "files.json", JsonSerializer.SerializeToUtf8Bytes(files, ModpackJournalJson.Default.ModpackFileArray), token);
     internal async Task PrepareAsync(CancellationToken token)
     {
         List<ModpackPublishedFile> files = [];

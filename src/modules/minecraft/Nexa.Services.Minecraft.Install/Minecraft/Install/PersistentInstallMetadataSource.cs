@@ -36,16 +36,36 @@ internal sealed class PersistentInstallMetadataSource(string stage, IMinecraftIn
         return content;
     }
 
+    internal async Task<string?> LiveSelectionAsync(MinecraftInstallAddon addon, CancellationToken token)
+    {
+        if (addon.Downloads is { Count: > 0 } downloads)
+            return downloads.FirstOrDefault(InstallCatalogInformationCache.IsLive) is { } selected
+                ? InstallTaskJournal.SelectionDigest(selected) : null;
+        if (pack is not null || !File.Exists(Path.Combine(stage, InstallTaskJournal.DirectoryName, "plan.json"))) return null;
+        string root = Directory.GetParent(stage)?.Parent?.FullName ?? throw new InvalidDataException("安装任务位置无效。");
+        var plan = await InstallTaskJournal.ReadAsync(root, stage, token).ConfigureAwait(false);
+        return plan.LiveSelections?.GetValueOrDefault(addon.Kind.ToString());
+    }
+
     internal async Task<IReadOnlyList<InstallDownload>> FetchAddonDownloadsAsync(string game, MinecraftInstallAddon addon,
         Func<CancellationToken, Task<IReadOnlyList<InstallDownload>>> fetch, CancellationToken token)
     {
-        string request = "addon:" + JsonSerializer.Serialize(new[] { addon.Kind.ToString(), game, addon.Version }, MetadataJsonContext.Default.StringArray);
+        // The addon may be supplied by the live provider. Never read an old link
+        // or persist a newly resolved one, even on a failed installation.
+        if (InstallCatalogService.MayIncludeLive(addon.Kind))
+        {
+            var live = (await fetch(token).ConfigureAwait(false)).ToArray();
+            ValidateDownloads(live);
+            return Array.AsReadOnly(live);
+        }
+        string request = "addon-v2:" + JsonSerializer.Serialize(new[] { addon.Kind.ToString(), game, addon.Version }, MetadataJsonContext.Default.StringArray);
         var document = await GetAsync(request, async cancellation =>
         {
             var fetched = await fetch(cancellation).ConfigureAwait(false);
             if (fetched.Count is < 1 or > 16) throw new InvalidDataException("安装附属组件下载数量无效。");
             var downloads = fetched.ToArray();
             ValidateDownloads(downloads);
+            if (downloads.Any(InstallCatalogInformationCache.IsLive)) throw new InvalidDataException("实时资源不可写入恢复记录。");
             return new JsonObject { ["downloads"] = JsonSerializer.SerializeToNode(downloads, MetadataJsonContext.Default.InstallDownloadArray) };
         }, token).ConfigureAwait(false);
         var result = document["downloads"]?.Deserialize(MetadataJsonContext.Default.InstallDownloadArray)

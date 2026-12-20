@@ -177,18 +177,33 @@ stores. Launcher-mediated launch scripts refresh identity through the launcher
 rather than embedding account tokens. Embedded launcher/runtime selection must be
 explicit, bounded and reproducible; failures cannot produce a successful export.
 
-Resources can opt into schema 1 of the existing pcln-api Worker's
-`/v2/launcher/resources/` routes with `NEXACL_RESOURCE_CATALOG=worker-v1`.
-The default composition keeps the existing providers until rollout. Managed and
-native Minecraft composition use the same adapter. Built-in Plugin Sidecar
-catalog requests still use the Host query router. Custom providers are separate.
-The Worker owns metadata, source attribution, reviewed project mappings and
-fixed-expiry caching. Repeated reads, including refresh, never extend a lease.
-Only Modrinth is enabled. A missing source cannot authorize a direct fallback.
-Translated text must match the original and respect the existing regional
-policy. The client owns presentation, dependency planning, destination checks,
-approved CDN downloads and hash verification. Neither credentials nor binary
-downloads are part of the Worker catalog protocol. See [catalog migration](resource-catalog-worker.md).
+The managed and native resource catalogs use the same first-party adapter.
+Built-in Plugin Sidecar requests stay on Host query routes. Custom providers
+keep their own implementations. During preview, `NEXACL_RESOURCE_CATALOG=worker-v1`
+selects `/v2/launcher/resources/` on the existing pcln-api Worker. The local
+fallback supports Modrinth only. No launcher build, environment override,
+installer or native service receives or resolves a CurseForge API key. Reserved
+nullable wire fields remain empty for compatibility. A missing provider never
+permits direct CurseForge calls or a mirror fallback.
+
+Only Modrinth may enter the fixed-expiry catalog cache. A hit never extends it.
+CurseForge requires verified permission for identified Worker access, a separate
+Worker secret and rate limiting. Its unapproved adapter stays off. Only bounded
+read-only metadata operations are permitted. A live or mixed response carries
+`expiresAt=0` and explicit live attribution, is never stored or logged, and
+cannot populate a translation, inventory, icon or metadata cache. Requests
+never send local fingerprints to the Worker. Missing identity evidence cannot
+authorize removal, replacement, or a name-based match. Only approved project
+pairs can merge. The launcher retains local file checks, dependency planning,
+explicit missing-file decisions and direct verified downloads. Never synthesize
+a restricted URL or relay a binary.
+
+Only tasks with a selected live add-on use install plan schema 3. The authenticated
+plan keeps a one-way digest of the user's file selection per loader and omits
+the download records. Installation and recovery resolve that selection again
+and reject a changed, unavailable or differently sourced file. Existing schema
+1 and 2 plans remain readable. Legacy links are discarded before use.
+See [catalog migration](resource-catalog-worker.md).
 
 Online modpack inspection uses the existing Resources owner before installation;
 the confirmed archive SHA-256 and optional-file IDs travel in typed private
@@ -202,8 +217,8 @@ that directory case-insensitively. This exception applies only to bundled files.
 Archive path, link and size checks still cover all entries. Download destinations
 and other protected paths retain their restrictions.
 
-If an available CurseForge file has no permitted API download and no matching
-independent publication, the player can place the official download in
+If an available CurseForge file has no permitted API download, the player can
+place the official download in
 `CurseForge/` under the selected game root. Minecraft.Install reads only the
 exact basename supplied by the file metadata. It validates the file and project
 IDs, destination class, size, published SHA-1 and link-free path before use.
@@ -212,13 +227,15 @@ sources to the same manifest entry. The installer never searches personal
 download folders or constructs an unofficial CDN URL.
 
 Minecraft.Install resolves CurseForge metadata in bounded batches keyed by
-project and file ID, with individual lookups for omitted rows. A new install
+project and file ID. Omitted rows become explicit gaps. A new install
 continues work on other files when a source is missing or unreachable. It
 retains verified files in the private staging area. Before publishing with
 missing files the installer must receive an explicit decision from the player
 for the current list. Retry covers just the outstanding items. Closing the
 dialog, cancellation, headless operation or loss of the UI never grants consent.
-A partial install records its omissions for the player. Identity mismatches,
+Only manifest IDs and local reasons are recorded for missing CurseForge files.
+Recovery re-resolves live rows and rechecks verified local bytes. A user bookmark
+retains provider IDs and resource kind only if any source is live. Identity mismatches,
 unsafe paths, corrupt bytes, game or loader failures and update transactions
 remain blocking. The managed Host supplies an asynchronous decision port.
 The native Minecraft service uses a bounded, numeric Host callback with the

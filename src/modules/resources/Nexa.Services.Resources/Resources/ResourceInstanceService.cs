@@ -10,7 +10,6 @@ public sealed class ResourceInstanceService(ResourceProviderHttp http, ResourceO
 {
     public ResourceInstanceService(ResourceProviderHttp http) : this(http, null) { }
     // Installed-file fingerprints stay off the public metadata gateway.
-    internal bool ModrinthOnly { get; init; }
     internal sealed record Fingerprint(string Name, long Size, long Modified, string Sha512, string Sha1, uint CurseForge, bool Enabled);
     private readonly ResourceOnlineInformationCache _information = information ?? new();
     public void Dispose() { if (information is null) _information.Dispose(); }
@@ -74,7 +73,6 @@ public sealed class ResourceInstanceService(ResourceProviderHttp http, ResourceO
     {
         token.ThrowIfCancellationRequested();
         string policy = ResourceOnlineInformationCache.Identity(http.CachePolicyIdentity, mirror.ToString());
-        if (ModrinthOnly) policy = ResourceOnlineInformationCache.Identity(policy, "worker-modrinth-only");
         var identified = new Dictionary<string, ResourceIdentityMetadata>(StringComparer.OrdinalIgnoreCase);
         var missing = new List<Fingerprint>();
         foreach (var file in files.DistinctBy(file => file.Sha512, StringComparer.OrdinalIgnoreCase))
@@ -94,16 +92,15 @@ public sealed class ResourceInstanceService(ResourceProviderHttp http, ResourceO
         string batchIdentity = ResourceOnlineInformationCache.Identity(policy, string.Join(",", files.Select(file => file.Sha512).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal)));
         async Task<ResourceIdentityBatchMetadata> Read(CancellationToken ct)
         {
-            var modrinth = ReadModrinth(missing, mirror, ct);
-            (ResourceInstalledFile[] Files, bool Complete)[] results = ModrinthOnly
-                ? [await modrinth.ConfigureAwait(false)]
-                : await Task.WhenAll(modrinth, ReadCurseForge(missing, mirror, ct)).ConfigureAwait(false);
-            bool complete = results.All(result => result.Complete);
-            var matches = results.SelectMany(result => result.Files).ToLookup(match => match.Sha512, StringComparer.OrdinalIgnoreCase);
+            var result = await ReadModrinth(missing, mirror, ct).ConfigureAwait(false);
+            var matches = result.Files.ToLookup(match => match.Sha512, StringComparer.OrdinalIgnoreCase);
             var values = new Dictionary<string, ResourceIdentityMetadata>(StringComparer.OrdinalIgnoreCase);
             foreach (var file in missing)
             {
-                var value = new ResourceIdentityMetadata(matches[file.Sha512].DistinctBy(match => (match.Source, match.VersionId)).ToArray(), complete);
+                // A negative Modrinth lookup says nothing about other providers.
+                // Never authorize an update or record an "unlisted" identity from a miss.
+                var exact = matches[file.Sha512].DistinctBy(match => (match.Source, match.VersionId)).ToArray();
+                var value = new ResourceIdentityMetadata(exact, result.Complete && exact.Length == 1);
                 values[file.Sha512] = value;
                 if (Verified(value, file.Sha512))
                     await _information.SaveAsync("identity", ResourceOnlineInformationCache.Identity(policy, file.Sha512), value,
@@ -130,10 +127,9 @@ public sealed class ResourceInstanceService(ResourceProviderHttp http, ResourceO
         return identified;
         async Task Refresh() { try { await Fetch(CancellationToken.None).ConfigureAwait(false); } catch (Exception error) when (ResourceOnlineInformationCache.Recoverable(error)) { } }
     }
-    private static bool Verified(ResourceIdentityMetadata value, string hash) => value.Complete && value.Files.Length is > 0 and <= 2
-        && value.Files.All(match => Enum.IsDefined(match.Source.Provider) && match.Sha512.Equals(hash, StringComparison.OrdinalIgnoreCase)
-            && (match.Source.Provider == ResourceProvider.Modrinth ? ModrinthId(match.Source.ProjectId) && ModrinthId(match.VersionId)
-                : CurseForgeId(match.Source.ProjectId) && CurseForgeId(match.VersionId)));
+    private static bool Verified(ResourceIdentityMetadata value, string hash) => value.Complete && value.Files.Length == 1
+        && value.Files.All(match => match.Source.Provider == ResourceProvider.Modrinth && match.Sha512.Equals(hash, StringComparison.OrdinalIgnoreCase)
+            && ModrinthId(match.Source.ProjectId) && ModrinthId(match.VersionId));
     private async Task<(ResourceInstalledFile[] Files, bool Complete)> ReadModrinth(List<Fingerprint> files, bool mirror, CancellationToken token)
     {
         List<ResourceInstalledFile> matches = [];
@@ -161,38 +157,7 @@ public sealed class ResourceInstanceService(ResourceProviderHttp http, ResourceO
         }
         catch (Exception e) when (!token.IsCancellationRequested && ResourceOnlineInformationCache.Recoverable(e)) { return (matches.ToArray(), false); }
     }
-    private async Task<(ResourceInstalledFile[] Files, bool Complete)> ReadCurseForge(List<Fingerprint> files, bool mirror, CancellationToken token)
-    {
-        List<ResourceInstalledFile> matches = [];
-        bool complete = true;
-        try
-        {
-            foreach (var batch in files.Chunk(100))
-            {
-                var json = new JsonObject { ["fingerprints"] = new JsonArray(batch.Select(f => (JsonNode?)JsonValue.Create(f.CurseForge)).ToArray()) };
-                using var document = await http.PostAsync(ResourceProvider.CurseForge, "fingerprints/432", mirror, json.ToJsonString(), token).ConfigureAwait(false);
-                token.ThrowIfCancellationRequested();
-                if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("data", out var data)
-                    || data.ValueKind != JsonValueKind.Object || !data.TryGetProperty("exactMatches", out var exact) || exact.ValueKind != JsonValueKind.Array)
-                    throw new InvalidDataException("资源站返回了无效的文件识别结果。");
-                foreach (var match in exact.EnumerateArray())
-                {
-                    if (match.ValueKind != JsonValueKind.Object || !match.TryGetProperty("file", out var version) || version.ValueKind != JsonValueKind.Object
-                        || !version.TryGetProperty("hashes", out var hashes) || hashes.ValueKind != JsonValueKind.Array) { complete = false; continue; }
-                    string project = Text(version, "modId"), id = Text(version, "id");
-                    if (!CurseForgeId(project) || !CurseForgeId(id)) { complete = false; continue; }
-                    string sha1 = hashes.EnumerateArray().Where(h => Number(h, "algo") == 1).Select(h => Text(h, "value")).FirstOrDefault() ?? "";
-                    if (sha1.Length != 40 || !sha1.All(char.IsAsciiHexDigit)) { complete = false; continue; }
-                    foreach (var file in batch.Where(f => f.CurseForge == (Number(version, "fileFingerprint") is > 0 and <= uint.MaxValue ? Number(version, "fileFingerprint") : Number(match, "id")) && f.Sha1.Equals(sha1, StringComparison.OrdinalIgnoreCase)))
-                        matches.Add(new(new(ResourceProvider.CurseForge, project), id, file.Name, file.Sha512, file.Enabled));
-                }
-            }
-            token.ThrowIfCancellationRequested(); return (matches.ToArray(), complete);
-        }
-        catch (Exception e) when (!token.IsCancellationRequested && ResourceOnlineInformationCache.Recoverable(e)) { return (matches.ToArray(), false); }
-    }
     private static bool ModrinthId(string value) => value.Length is > 0 and <= 64 && value.All(char.IsAsciiLetterOrDigit);
-    private static bool CurseForgeId(string value) => value.Length is > 0 and < 20 && value.All(char.IsAsciiDigit);
     private static async Task<Fingerprint?> FingerprintAsync(FileInfo file, CancellationToken token)
     {
         long size = file.Length, modified = file.LastWriteTimeUtc.Ticks;

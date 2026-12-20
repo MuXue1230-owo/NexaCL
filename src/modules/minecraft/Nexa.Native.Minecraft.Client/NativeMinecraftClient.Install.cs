@@ -8,7 +8,7 @@ namespace Nexa.Native.Minecraft.Client;
 public sealed partial class NativeMinecraftClient
 {
     private Task? _installationConfiguration;
-    private string? _installationCountry, _installationApiKey;
+    private string? _installationCountry;
     public async ValueTask<XsrResult<MinecraftInstallRecoveryListing>> ListInstallRecoveryRecordsAsync(MinecraftInstallRecoveryListQuery query, CancellationToken token = default)
     {
         byte[] bytes = await InvokeAsync(MinecraftServiceProtocol.InstallRecoveryList, writer => writer.MinecraftInstallRecoveryListQuery(query), token).ConfigureAwait(false);
@@ -25,12 +25,12 @@ public sealed partial class NativeMinecraftClient
             ObjectDisposedException.ThrowIf(_closed, this);
             if (_installationConfiguration is null)
             {
-                _installationCountry = countryCode; _installationApiKey = curseForgeApiKey;
-                _installationConfiguration = ConfigureInstallationAsync(countryCode, curseForgeApiKey, CancellationToken.None);
+                _installationCountry = countryCode;
+                _installationConfiguration = ConfigureInstallationAsync(countryCode, token: CancellationToken.None);
                 _ = _installationConfiguration.ContinueWith(static task => { _ = task.Exception; }, CancellationToken.None,
                     TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             }
-            else if (_installationCountry != countryCode || _installationApiKey != curseForgeApiKey)
+            else if (_installationCountry != countryCode)
                 throw new InvalidOperationException("Minecraft installation configuration changed after admission.");
             return _installationConfiguration.WaitAsync(token);
         }
@@ -45,7 +45,7 @@ public sealed partial class NativeMinecraftClient
     public async Task ConfigureInstallationAsync(string countryCode, string? curseForgeApiKey = null, CancellationToken token = default)
     {
         byte[] bytes = await InvokeAsync(MinecraftServiceProtocol.InstallConfigure, writer =>
-        { writer.String(countryCode); writer.String(curseForgeApiKey); }, token).ConfigureAwait(false);
+        { writer.String(countryCode); writer.String(null); }, token).ConfigureAwait(false);
         using var reader = new ServiceWireReader(bytes); reader.End();
     }
     public async Task<XsrResult<MinecraftInstallResult>> InstallMinecraftAsync(MinecraftInstallCommand command, CancellationToken token = default)

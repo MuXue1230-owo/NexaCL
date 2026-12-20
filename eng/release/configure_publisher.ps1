@@ -21,7 +21,7 @@ $pluginId = 1503969183
 $destinationId = 1502946555
 $marketId = 1503901259
 $generated = @('GPG_PRIVATE_KEY','GPG_PASSPHRASE','NEXA_SHELL_SIGNING_PFX_BASE64','NEXA_SHELL_SIGNING_PFX_PASSWORD')
-$external = @('MARKET_SIDECAR_READ_TOKEN','CLIENT_ID','LITTLESKIN_CLIENT_ID','PCLN_API_CLIENT_PFX_BASE64','CURSEFORGE_API_KEY')
+$external = @('MARKET_SIDECAR_READ_TOKEN','CLIENT_ID','LITTLESKIN_CLIENT_ID','PCLN_API_CLIENT_PFX_BASE64')
 $oauthNames = @{
     CLIENT_ID = @('PCL_MS_CLIENT_ID','MS_CLIENT_ID','CLIENT_ID')
     LITTLESKIN_CLIENT_ID = @('PCL_LITTLESKIN_CLIENT_ID','LITTLESKIN_CLIENT_ID')
@@ -45,7 +45,7 @@ function Invoke-PublisherTool {
     $start.StandardInputEncoding = $utf8
     $start.StandardOutputEncoding = $utf8
     foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
-    foreach ($name in ($generated + $external + @('MS_CLIENT_ID','PCL_MS_CLIENT_ID','PCL_LITTLESKIN_CLIENT_ID','GH_DEBUG','GH_HOST','GH_REPO','GIT_TRACE','GIT_TRACE_CURL','GIT_CURL_VERBOSE'))) {
+    foreach ($name in ($generated + $external + @('MS_CLIENT_ID','PCL_MS_CLIENT_ID','PCL_LITTLESKIN_CLIENT_ID','CURSEFORGE_API_KEY','NEXA_CURSEFORGE_API_KEY','NexaCurseForgeApiKey','GH_DEBUG','GH_HOST','GH_REPO','GIT_TRACE','GIT_TRACE_CURL','GIT_CURL_VERBOSE'))) {
         $null = $start.Environment.Remove($name)
     }
     $start.Environment['GH_HOST'] = 'github.com'

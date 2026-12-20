@@ -23,7 +23,7 @@ public sealed partial class NativeMinecraftClient
         bool reverse;
         lock (_gate) { ObjectDisposedException.ThrowIf(_closed, this); if (_resourceCatalogAdmitted) throw new InvalidOperationException("Resources are already admitted."); _resourceCatalogAdmitted = true; reverse = _resourceCatalogSource is not null; }
         byte[] bytes = await InvokeAsync(MinecraftServiceProtocol.ResourceConfigure, writer =>
-        { writer.String(favoritesPath); writer.String(curseForgeKey); writer.Boolean(reverse); }, token).ConfigureAwait(false);
+        { writer.String(favoritesPath); writer.String(null); writer.Boolean(reverse); }, token).ConfigureAwait(false);
         using var reader = new ServiceWireReader(bytes); reader.End();
     }
     private async Task<byte[]> ExecuteResourceSourceAsync(int operation, ReadOnlyMemory<byte> bytes, CancellationToken token)

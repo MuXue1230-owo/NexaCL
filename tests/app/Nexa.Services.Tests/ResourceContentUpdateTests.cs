@@ -78,11 +78,11 @@ internal static partial class Program
             }
             var service = new ResourceContentOnlineService(new(new(http, "")), new OnlineCatalog());
             var result = await service.ReadBatchAsync(new(queries), default);
-            AssertEqual(2, posts); AssertEqual(3, result.Matches.Count);
+            AssertEqual(1, posts); AssertEqual(3, result.Matches.Count);
             AssertTrue(result.Matches.All(m => m.Content.Project?.DisplayName == "在线中文名称" && m.Content.InstalledVersion == "1.0.0"));
             await File.WriteAllTextAsync(Path.Combine(instance, "mods", queries[0].Name), "changed");
             result = await service.ReadBatchAsync(new([queries[0]]), default);
-            AssertTrue(result.Matches[0].Content.Project is null); AssertEqual(2, posts);
+            AssertTrue(result.Matches[0].Content.Project is null); AssertEqual(1, posts);
         }
         finally { Directory.Delete(root, true); }
     }

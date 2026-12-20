@@ -48,7 +48,7 @@ internal static partial class Program
         try
         {
             var provider = new DurableResourceCatalog();
-            var search = new ResourceSearchQuery(Text: "durable-metadata");
+            var search = new ResourceSearchQuery(Text: "durable-metadata") { Provider = ResourceProvider.Modrinth };
             var detail = new ResourceDetailQuery("Project", "1.21.1", "fabric");
             var file = new ResourceDownloadCommand(ResourceProvider.Modrinth, "Project", "Version", "");
             using (var state = new SharedStateCache())
@@ -129,7 +129,7 @@ internal static partial class Program
             var provider = new DurableResourceCatalog { Block = new(TaskCreationOptions.RunContinuationsAsynchronously) };
             using var information = new ResourceOnlineInformationCache(directory: directory);
             using var catalog = new MergedResourceCatalog(provider, provider, information);
-            var query = new ResourceSearchQuery(Text: "coalesced-metadata");
+            var query = new ResourceSearchQuery(Text: "coalesced-metadata") { Provider = ResourceProvider.Modrinth };
             using var stop = new CancellationTokenSource();
             Task<ResourceSearchResult> canceled = catalog.SearchAsync(query, stop.Token), surviving = catalog.SearchAsync(query, default);
             stop.Cancel();
@@ -138,9 +138,9 @@ internal static partial class Program
             AssertTrue(propagated);
             provider.Block.TrySetResult();
             AssertEqual("Cached title", (await surviving).Projects[0].Title);
-            AssertEqual(2, provider.Calls); // One request per provider, despite two page consumers.
-            await catalog.SearchAsync(query, default); AssertEqual(2, provider.Calls);
-            await catalog.SearchAsync(query with { WaitForRefresh = true }, default); AssertEqual(2, provider.Calls);
+            AssertEqual(1, provider.Calls); // One Modrinth request for both page consumers.
+            await catalog.SearchAsync(query, default); AssertEqual(1, provider.Calls);
+            await catalog.SearchAsync(query with { WaitForRefresh = true }, default); AssertEqual(1, provider.Calls);
             // A UI renewal that arrives after the background owner finished consumes the fresh result.
 
             string path = Directory.EnumerateFiles(directory, "*.json").Single();
@@ -149,7 +149,7 @@ internal static partial class Program
             await File.WriteAllTextAsync(path, record.ToJsonString());
             using var restarted = new ResourceOnlineInformationCache(directory: directory);
             using var restartedCatalog = new MergedResourceCatalog(provider, provider, restarted);
-            await restartedCatalog.SearchAsync(query, default); AssertEqual(4, provider.Calls);
+            await restartedCatalog.SearchAsync(query, default); AssertEqual(2, provider.Calls);
             provider.Offline = true;
             using var different = new ResourceOnlineInformationCache(directory: directory);
             using var differentCatalog = new MergedResourceCatalog(provider, provider, different);
@@ -199,7 +199,7 @@ internal static partial class Program
                 File.Move(path, Path.Combine(directory, "renamed.jar"));
                 var context = await instances.ReadAsync(new(root, "fixture"), default);
                 AssertEqual("renamed.jar", context.Installed.Single().FileName); AssertTrue(context.Installed[0].Enabled);
-                AssertEqual(2, posts);
+                AssertEqual(1, posts);
                 AssertEqual("中文资料", (await translated.ReadAsync(new(new(ResourceProvider.Modrinth, "Project"), "Description"), default)).Description!);
                 AssertEqual(1, translations);
                 AssertTrue((await translated.ReadAsync(new(new(ResourceProvider.Modrinth, "Project"), "Changed"), default)).Description is null);
@@ -216,7 +216,7 @@ internal static partial class Program
         try
         {
             string cache = Path.Combine(directory, "cache");
-            var provider = new DurableResourceCatalog(); var query = new ResourceSearchQuery(Text: "owned-metadata");
+            var provider = new DurableResourceCatalog(); var query = new ResourceSearchQuery(Text: "owned-metadata") { Provider = ResourceProvider.Modrinth };
             using (var information = new ResourceOnlineInformationCache(directory: cache))
             using (var catalog = new MergedResourceCatalog(provider, provider, information))
             {

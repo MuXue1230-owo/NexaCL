@@ -162,7 +162,7 @@ internal static partial class Program
                 var handler = new MissingCurseFiles(scenario);
                 using var http = new HttpClient(handler);
                 int prompts = 0, available = 0;
-                using var fixture = new InstallFixture(PackMetadata(), http: http, packagedCurseForgeApiKey: "fixture", connectionFactory: url =>
+                using var fixture = new InstallFixture(PackMetadata(), http: http, liveCatalog: true, connectionFactory: url =>
                 {
                     // The cache coalesces equal hash/length pairs, regardless of URL.
                     // Keep this independent payload distinct during concurrent outage recovery.
@@ -178,13 +178,16 @@ internal static partial class Program
                 fixture.Install.ResolveMissingModpackFilesAsync = (request, _) =>
                 {
                     prompts++;
+                    AssertFalse(Directory.EnumerateFiles(root, "files.json", SearchOption.AllDirectories).Any());
+                    foreach (string metadata in Directory.EnumerateFiles(root, "*.json", SearchOption.AllDirectories))
+                        AssertFalse(File.ReadAllText(metadata).Contains("forgecdn.net", StringComparison.Ordinal));
                     if (scenario.StartsWith("outage", StringComparison.Ordinal))
                     {
                         AssertEqual(0, available);
                         AssertEqual(1, prompts);
                         AssertEqual(2, request.Files.Count);
                         AssertTrue(request.Files.All(file => file.Reason.Contains("522", StringComparison.Ordinal)));
-                        AssertEqual(4, handler.BulkCalls);
+                        AssertEqual(2, handler.BulkCalls);
                         AssertEqual(0, handler.SingleCalls);
                         AssertEqual(0, handler.GameDownloads);
                         handler.BackOnline = true;
@@ -232,7 +235,11 @@ internal static partial class Program
                 AssertEqual("SECOND!!", File.ReadAllText(Path.Combine(instance, "mods", "available.jar")));
                 AssertEqual(scenario != "unavailable", File.Exists(Path.Combine(instance, "mods", "example.jar")));
                 if (scenario == "unavailable")
-                    AssertTrue(File.ReadAllText(Path.Combine(instance, "Nexa", "ModpackMissingFiles.txt")).Contains("example.jar", StringComparison.Ordinal));
+                {
+                    var report = File.ReadAllText(Path.Combine(instance, "Nexa", "ModpackMissingFiles.txt"));
+                    AssertTrue(report.Contains("101", StringComparison.Ordinal));
+                    AssertFalse(report.Contains("https://", StringComparison.Ordinal));
+                }
             }
             finally { Directory.Delete(root, true); }
         }
@@ -244,44 +251,36 @@ internal static partial class Program
         public int BulkCalls, SingleCalls, GameDownloads;
         private JsonObject FileRow(int project) => new()
         {
-            ["id"] = project + 100,
-            ["modId"] = scenario == "identity" && project == 1 ? 3 : project,
-            ["fileName"] = project == 1 ? "example.jar" : "available.jar",
-            ["fileLength"] = project == 1 ? 7 : 8,
-            ["isAvailable"] = project == 2 || scenario != "unavailable",
-            ["downloadUrl"] = project == 2 ? "https://edge.forgecdn.net/files/1/2/available.jar"
+            ["fileId"] = project + 100,
+            ["projectId"] = scenario == "identity" && project == 1 ? 3 : project,
+            ["name"] = project == 1 ? "example.jar" : "available.jar",
+            ["size"] = project == 1 ? 7 : 8,
+            ["classId"] = 6,
+            ["slug"] = "example",
+            ["access"] = project == 2 || BackOnline ? "public" : "restricted",
+            ["url"] = project == 2 ? "https://edge.forgecdn.net/files/1/2/available.jar"
                 : BackOnline ? "https://edge.forgecdn.net/files/1/1/example.jar" : null,
-            ["hashes"] = new JsonArray(new JsonObject { ["algo"] = 1, ["value"] = Sha1Hex(project == 1 ? "MODJAR!" : "SECOND!!") }),
+            ["sha1"] = Sha1Hex(project == 1 ? "MODJAR!" : "SECOND!!")
         };
-        private static JsonObject Project(int id) => new() { ["id"] = id, ["slug"] = "example", ["classId"] = 6, ["allowModDistribution"] = false };
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            string path = request.RequestUri!.AbsolutePath;
-            if (scenario.StartsWith("outage", StringComparison.Ordinal) && !BackOnline)
+            if (request.Method == HttpMethod.Post) Interlocked.Increment(ref BulkCalls);
+            else Interlocked.Increment(ref SingleCalls);
+            AssertLiveRequest(request);
+            AssertEqual("/v2/launcher/resources/pack-files", request.RequestUri!.AbsolutePath);
+            var refs = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!["files"]!.AsArray();
+            if (scenario.StartsWith("outage", StringComparison.Ordinal) && !BackOnline) return new((HttpStatusCode)522);
+            if (BulkCalls > 1 && !scenario.StartsWith("outage", StringComparison.Ordinal))
+                AssertEqual(101, refs.Single()!["fileId"]!.GetValue<int>());
+            var rows = new JsonArray();
+            foreach (var item in refs.Reverse())
             {
-                if (request.Method == HttpMethod.Post) Interlocked.Increment(ref BulkCalls);
-                else Interlocked.Increment(ref SingleCalls);
-                return Task.FromResult(new HttpResponseMessage((HttpStatusCode)522));
+                int id = item!["projectId"]!.GetValue<int>();
+                if (id == 1 && (scenario == "unavailable" || scenario == "offline" && !BackOnline)) continue;
+                rows.Add((JsonNode)FileRow(id));
             }
-            if (request.RequestUri.Host == "api.modrinth.com")
-            {
-                AssertFalse(request.Headers.Contains("x-api-key"));
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") });
-            }
-            if (path.EndsWith("/files/101", StringComparison.Ordinal) && !BackOnline)
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadGateway));
-            JsonNode data = path switch
-            {
-                "/v1/mods/files" when scenario == "offline" => new JsonArray(FileRow(2)),
-                "/v1/mods/files" => new JsonArray(FileRow(2), FileRow(1)),
-                "/v1/mods" => new JsonArray(Project(1), Project(2)),
-                "/v1/mods/1/files/101" => FileRow(1),
-                "/v1/mods/1" => Project(1),
-                _ => throw new InvalidOperationException("Unexpected endpoint " + path),
-            };
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            { Content = new StringContent(new JsonObject { ["data"] = data }.ToJsonString()) });
+            return LiveReply("pack-files", "\"files\":" + rows.ToJsonString());
         }
     }
 }

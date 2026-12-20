@@ -7,6 +7,7 @@ public sealed partial class HttpInstallCatalogSource
     private async Task<IReadOnlyList<InstallCatalogVersion>> ReadOptiFabricAsync(string game, CancellationToken token)
     {
         var versions = await ReadCurseForgeAddonAsync(InstallLoader.OptiFabric, game, token).ConfigureAwait(false);
+        using var direct = CatalogHttpFactory?.Invoke(false);
         using SemaphoreSlim gate = new(2);
         async Task<InstallCatalogVersion?> Read(InstallCatalogVersion version)
         {
@@ -16,9 +17,7 @@ public sealed partial class HttpInstallCatalogSource
                 InstallDownload file = version.Downloads![0];
                 using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
                 timeout.CancelAfter(TimeSpan.FromSeconds(30));
-                using HttpRequestMessage request = new(HttpMethod.Get, file.Url);
-                request.Headers.UserAgent.ParseAdd("Nexa/2.0");
-                using HttpResponseMessage response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+                using HttpResponseMessage response = await ReadLiveAddonFileAsync(direct ?? http, file.Url, timeout.Token).ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();
                 const int maxBytes = 4 * 1024 * 1024;
                 if (response.Content.Headers.ContentLength > maxBytes) throw new IOException("OptiFabric 文件过大。");
@@ -30,6 +29,10 @@ public sealed partial class HttpInstallCatalogSource
                     if (memory.Length + read > maxBytes) throw new IOException("OptiFabric 文件过大。");
                     memory.Write(buffer, 0, read);
                 }
+                memory.Position = 0;
+                var integrity = await Nexa.Services.Files.ContentFingerprintReader.ReadAsync(memory, maxBytes, timeout.Token).ConfigureAwait(false);
+                if (memory.Length != file.Size || !integrity.Sha1.Equals(file.Sha1, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("OptiFabric 文件校验失败。");
                 memory.Position = 0;
                 using ZipArchive archive = new(memory, ZipArchiveMode.Read);
                 ZipArchiveEntry metadata = archive.GetEntry("fabric.mod.json") ?? throw new IOException("缺少 OptiFabric 模组元数据。");
@@ -53,10 +56,37 @@ public sealed partial class HttpInstallCatalogSource
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
-            { return version with { Warning = "无法验证 OptiFabric 依赖：" + error.Message }; }
+            { return version with { Warning = "无法验证 OptiFabric 依赖，请重新获取版本信息。" }; }
             finally { gate.Release(); }
         }
         var results = await Task.WhenAll(versions.Select(Read)).ConfigureAwait(false);
         return Array.AsReadOnly(results.OfType<InstallCatalogVersion>().ToArray());
+    }
+
+    private static async Task<HttpResponseMessage> ReadLiveAddonFileAsync(HttpClient client, Uri original, CancellationToken token)
+    {
+        var current = original;
+        for (int i = 0; i < 5; i++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, current);
+            request.Headers.UserAgent.ParseAdd("NexaCL/2.0");
+            request.Headers.CacheControl = new() { NoStore = true };
+            var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            try
+            {
+                if ((int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is { } next)
+                {
+                    current = new Uri(current, next);
+                    ResourceCatalogGateway.CheckFileRedirect(original, current);
+                    response.Dispose();
+                    continue;
+                }
+                if (response.RequestMessage?.RequestUri is { } final && final != original)
+                    ResourceCatalogGateway.CheckFileRedirect(original, final);
+                return response;
+            }
+            catch { response.Dispose(); throw; }
+        }
+        throw new InvalidDataException("附加组件下载重定向次数过多。");
     }
 }

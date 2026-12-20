@@ -20,11 +20,19 @@ internal static partial class Program
             catch (IOException) { stale = true; }
             AssertTrue(stale);
             var loaded = await new ResourceFavoritesService(file).ReadAsync(default);
-            AssertEqual(1, loaded.Projects.Count); AssertEqual("Changed", loaded.Projects[0].Title);
-            AssertEqual("中文", loaded.Projects[0].DisplayName); AssertEqual(ResourceKind.Shader, loaded.Projects[0].Kind);
+            AssertEqual(1, loaded.Projects.Count); AssertTrue(loaded.Projects[0].Title.Contains("CurseForge #123", StringComparison.Ordinal));
+            var saved = await File.ReadAllTextAsync(file);
+            foreach (string field in new[] { "Changed", "title", "description", "icon", "author", "chinese", "downloads" })
+                AssertFalse(saved.Contains(field, StringComparison.Ordinal));
+            AssertEqual("", before.Projects.Single().Description);
+            AssertEqual("", loaded.Projects[0].Description); AssertEqual(ResourceKind.Shader, loaded.Projects[0].Kind);
             AssertEqual(2, loaded.Projects[0].Sources.Count);
             await service.SetAsync(new(project with { Sources = [new(ResourceProvider.CurseForge, "123")] }, false), default);
             AssertEqual(0, (await new ResourceFavoritesService(file).ReadAsync(default)).Projects.Count);
+            await service.SetAsync(new(project with { Sources = [new(ResourceProvider.Modrinth, "A")] }, true), default);
+            var modrinth = (await new ResourceFavoritesService(file).ReadAsync(default)).Projects.Single();
+            AssertEqual("Title", modrinth.Title);
+            AssertEqual("中文", modrinth.DisplayName);
         }
         finally { Directory.Delete(directory, true); }
     }
@@ -74,12 +82,17 @@ internal static partial class Program
     {
         int calls = 0;
         var provider = new CatalogStub((query, _) => { calls++; return Task.FromResult(new ResourceSearchResult([new("Project", "Project", "", "", 0, "https://modrinth.com/project/Project") { Sources = [new(ResourceProvider.Modrinth, "Project")] }], 1, query.Page)); });
-        var catalog = new MergedResourceCatalog(provider, provider);
-        await catalog.SearchAsync(new(Text: "钠"), default);
+        using var catalog = new MergedResourceCatalog(provider, provider);
+        var modrinth = new ResourceSearchQuery(Text: "钠") { Provider = ResourceProvider.Modrinth };
+        await catalog.SearchAsync(modrinth, default);
         int first = calls;
-        await catalog.SearchAsync(new(Text: "钠"), default);
+        await catalog.SearchAsync(modrinth, default);
         AssertEqual(first, calls);
-        await catalog.SearchAsync(new(Text: "钠") { MirrorFirst = false }, default);
+        await catalog.SearchAsync(modrinth with { MirrorFirst = false }, default);
+        AssertTrue(calls > first);
+        await catalog.SearchAsync(new(Text: "test"), default);
+        first = calls;
+        await catalog.SearchAsync(new(Text: "test"), default);
         AssertTrue(calls > first);
         using var stop = new CancellationTokenSource(); stop.Cancel();
         bool canceled = false;

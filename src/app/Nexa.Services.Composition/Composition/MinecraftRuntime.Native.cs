@@ -47,7 +47,7 @@ public static class MinecraftRuntimeComposer
         }, gameWindowAppeared, beforeProcessStart);
         async Task InitializeAsync()
         {
-            await client.EnsureInstallationConfiguredAsync(RegionalPolicy.Current.CountryCode, packagedCurseForgeApiKey).ConfigureAwait(false);
+            await client.EnsureInstallationConfiguredAsync(RegionalPolicy.Current.CountryCode).ConfigureAwait(false);
             await client.ConfigureLaunchAsync(root, launcherVersion ?? "2.0.0").ConfigureAwait(false);
         }
         Task initialization = InitializeAsync();

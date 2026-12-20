@@ -6,10 +6,19 @@ using Nexa.Core.Xml;
 namespace Nexa.Services.Minecraft.Install;
 
 /// <summary>Read-only metadata transport. It never downloads or executes an installer.</summary>
-public sealed partial class HttpInstallCatalogSource(HttpClient http, string? curseForgeApiKey = null,
-    RegionalPolicy? regionalPolicy = null) : IInstallCatalogSource
+public sealed partial class HttpInstallCatalogSource : IInstallCatalogSource
 {
-    private readonly RegionalPolicy _regionalPolicy = regionalPolicy ?? RegionalPolicy.Current;
+    private readonly HttpClient http;
+    private readonly RegionalPolicy _regionalPolicy;
+    internal Func<bool, HttpClient>? CatalogHttpFactory { get; init; }
+    internal bool LiveCatalog { get; init; } = ResourceCatalogGateway.Enabled;
+
+    // Preserve the old constructor ABI without retaining the obsolete argument.
+    public HttpInstallCatalogSource(HttpClient http, string? curseForgeApiKey = null, RegionalPolicy? regionalPolicy = null)
+    {
+        this.http = http;
+        _regionalPolicy = regionalPolicy ?? RegionalPolicy.Current;
+    }
 
     public async Task<IReadOnlyList<InstallCatalogVersion>> GetGamesAsync(CancellationToken token)
     {
@@ -85,8 +94,6 @@ public sealed partial class HttpInstallCatalogSource(HttpClient http, string? cu
     {
         using HttpRequestMessage request = new(HttpMethod.Get, url);
         request.Headers.UserAgent.ParseAdd("Nexa/2.0");
-        if (request.RequestUri!.Host == "api.curseforge.com" && !string.IsNullOrWhiteSpace(_curseForgeKey))
-            request.Headers.TryAddWithoutValidation("x-api-key", _curseForgeKey);
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         using HttpResponseMessage response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);

@@ -23,6 +23,7 @@ public sealed partial class MinecraftInstallService
             var downloads = await ResolveAddonDownloadsAsync(command.GameVersion, addon, token,
                 new PersistentInstallMetadataSource(stage, _metadata)).ConfigureAwait(false);
             var first = downloads[0];
+            using var liveHttp = OpenLiveDownloadClient(InstallCatalogInformationCache.IsLive(first));
             string path = Nexa.Core.PathIdentity.Contained(stage, original.ModsRelativeDirectory + "/" + SafeName(first.FileName));
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             task.Report(StagePlan[3], "正在更新 " + LoaderDisplayName(addon.Kind), 0.5, 0, downloads.Count, 0);
@@ -32,7 +33,8 @@ public sealed partial class MinecraftInstallService
                 CacheIdentity = string.IsNullOrWhiteSpace(first.Sha1) ? null : new(first.Sha1, first.Size > 0 ? first.Size : null),
                 Sources = downloads.Where(file => string.IsNullOrWhiteSpace(first.Sha1) || file.Sha1 == first.Sha1).Select(file => file.Url.ToString()).ToArray(),
                 DestinationPath = path,
-                ConnectionFactory = url => _connectionFactory?.Invoke(url) ?? new HttpConnection(_http, url),
+                ConnectionFactory = url => _connectionFactory?.Invoke(url) ??
+                    (liveHttp is null ? new HttpConnection(_http, url) : new PackHttpConnection(liveHttp, url)),
             };
             bool verified = false;
             for (int attempt = 0; attempt < (downloadPolicy.Retry ? 2 : 1); attempt++)

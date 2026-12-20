@@ -14,8 +14,8 @@ public sealed class ResourceTranslationService(ResourceProviderHttp http, Resour
     {
         token.ThrowIfCancellationRequested();
         // A translation retained in a mainland cache is not regional authorization.
-        if (!http.CountryPolicy.IsMainlandChina) return Task.FromResult(new ResourceTranslation(null));
-        if (!Enum.IsDefined(query.Source.Provider) || query.Original.Length is 0 or > 2000 || query.Source.ProjectId.Length is 0 or > 64 || !query.Source.ProjectId.All(query.Source.Provider == ResourceProvider.Modrinth ? char.IsAsciiLetterOrDigit : char.IsAsciiDigit)) return Task.FromResult(new ResourceTranslation(null));
+        if (query.Source.Provider != ResourceProvider.Modrinth || !http.CountryPolicy.IsMainlandChina) return Task.FromResult(new ResourceTranslation(null));
+        if (query.Original.Length is 0 or > 2000 || query.Source.ProjectId.Length is 0 or > 64 || !query.Source.ProjectId.All(char.IsAsciiLetterOrDigit)) return Task.FromResult(new ResourceTranslation(null));
         if (Worker is not null) return ReadCoreAsync(query, token);
         string identity = ResourceOnlineInformationCache.Identity(http.CachePolicyIdentity, query.Source.Provider.ToString(), query.Source.ProjectId, query.Original);
         return _information.ReadAsync("translation", identity, ResourceOnlineInformationCache.MetadataFresh, ResourceOnlineInformationCache.MetadataRetain,
@@ -29,8 +29,7 @@ public sealed class ResourceTranslationService(ResourceProviderHttp http, Resour
         try
         {
             if (Worker is not null) return await Worker.TranslateAsync(query, token).ConfigureAwait(false);
-            string route = query.Source.Provider == ResourceProvider.Modrinth ? "modrinth?project_id=" : "curseforge?modId=";
-            using var doc = await http.GetAsync(Mirror + "/translate/" + route + query.Source.ProjectId, token).ConfigureAwait(false);
+            using var doc = await http.GetAsync(Mirror + "/translate/modrinth?project_id=" + query.Source.ProjectId, token).ConfigureAwait(false);
             string translated = Text(doc.RootElement, "translated");
             return new(Text(doc.RootElement, "original") == query.Original && translated.Length is > 0 and <= 2000 ? translated : null);
         }

@@ -23,7 +23,9 @@ Official packaging requires both Microsoft and LittleSkin application IDs. Withi
 | Microsoft | `PCL_MS_CLIENT_ID`, `MS_CLIENT_ID`, `CLIENT_ID` |
 | LittleSkin | `PCL_LITTLESKIN_CLIENT_ID`, `LITTLESKIN_CLIENT_ID` |
 
-Only public OAuth IDs can use Variables. Use Secrets for `MARKET_SIDECAR_READ_TOKEN` with read-only Contents access to Market, `CURSEFORGE_API_KEY`, the API client certificate and private key in `PCLN_API_CLIENT_PFX_BASE64`, and publisher signing credentials. Keep all values out of logs, outputs and command arguments.
+Only public OAuth IDs can use Variables. Use Secrets for `MARKET_SIDECAR_READ_TOKEN` with read-only Contents access to Market, the API client certificate and private key in `PCLN_API_CLIENT_PFX_BASE64`, and publisher signing credentials. Keep all values out of logs, outputs and command arguments.
+
+Launcher builds are keyless for CurseForge. Check the public payload with `eng/release/verify_public_catalog.py`. Before publishing a version that advertises live queries, verify the scope of the third-party grant and the live gateway separately. Provider credentials never belong in the launcher repository's build inputs.
 
 A branch push runs release tests and reports input readiness using presence flags. Even with complete inputs, it skips packaging so the embedded API certificate stays out of branch artifacts. Tags, releases and manual packaging require both IDs and the remaining publisher inputs. Launcher Build checks the two Sidecar locks before calling `launcher-package.yml`. It passes the resolved IDs as masked workflow secrets and injects them as MSBuild environment properties for publishing and UI reproducibility checks. Without an Explorer signing identity the Windows installer workflow still builds and tests the helper and native fixtures.
 

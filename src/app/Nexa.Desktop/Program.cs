@@ -103,19 +103,6 @@ internal static partial class Program
         }
         if (args is [Nexa.Platform.WindowsMemoryElevationPort.WorkerArgument, var memoryPipe, var memoryParent])
             return Nexa.Platform.WindowsMemoryElevationPort.RunWorkerAsync(memoryPipe, memoryParent).GetAwaiter().GetResult();
-        if (args is ["--validate-resource-credentials"])
-        {
-            string? embedded = ResolveEmbeddedSetting("NexaCurseForgeApiKey");
-            string? expected = Environment.GetEnvironmentVariable("NexaCurseForgeApiKey");
-            if (string.IsNullOrWhiteSpace(embedded) || !string.IsNullOrEmpty(expected)
-                && !string.Equals(embedded, expected, StringComparison.Ordinal))
-            {
-                Console.Error.WriteLine("The resource API credential was not embedded correctly during publish.");
-                return 1;
-            }
-            Console.WriteLine("Embedded resource credential validation passed.");
-            return 0;
-        }
         if (args is [Nexa.Services.Minecraft.Process.MinecraftLaunchHookWorker.WorkerArgument])
             return Nexa.Services.Minecraft.Process.MinecraftLaunchHookWorker.RunWorkerAsync().GetAwaiter().GetResult();
         if (RedirectUpdatedLauncher(args)) return 0;
@@ -599,9 +586,6 @@ internal static partial class Program
             identityResolver: accounts.LaunchIdentityResolver,
             observer: dispatchObservation,
             launcherVersion: buildInfo.ProductVersion,
-#if NEXA_NATIVE_SERVICES
-            packagedCurseForgeApiKey: ResolveEmbeddedSetting("NexaCurseForgeApiKey"),
-#endif
 #if !NEXA_NATIVE_SERVICES
             launchDiagnostics: launchDiagnostics,
 #endif
@@ -734,14 +718,11 @@ internal static partial class Program
         await library.Initialization.ConfigureAwait(false);
 #endif
         migrationLibrary = library.Service;
-        string? packagedCurseForgeApiKey = ResolveEmbeddedSetting("NexaCurseForgeApiKey");
-        using InstallCatalogRuntime installCatalog = InstallCatalogRuntimeComposer.Compose(host, observer: dispatchObservation,
-            packagedCurseForgeApiKey: packagedCurseForgeApiKey);
+        using InstallCatalogRuntime installCatalog = InstallCatalogRuntimeComposer.Compose(host, observer: dispatchObservation);
 #if NEXA_NATIVE_SERVICES
         await installCatalog.Initialization.ConfigureAwait(false);
 #endif
-        using MinecraftInstallRuntime installRun = MinecraftInstallRuntimeComposer.Compose(host, observer: dispatchObservation,
-            packagedCurseForgeApiKey: packagedCurseForgeApiKey);
+        using MinecraftInstallRuntime installRun = MinecraftInstallRuntimeComposer.Compose(host, observer: dispatchObservation);
 #if NEXA_NATIVE_SERVICES
         await installRun.Initialization.ConfigureAwait(false);
 #endif
@@ -844,8 +825,7 @@ internal static partial class Program
         }, () => sidecars.UpdateRegistrations);
         launchPage.SettingsPage = settingsPage.Page;
         using var resourcesRuntime = ResourceCatalogRuntimeComposer.ComposeWithInstallation(source: null, observer: dispatchObservation, host: host,
-            favoritesPath: Path.Combine(settingsFolder, "resources-favorites.json"), installer: installRun.Service,
-            packagedCurseForgeApiKey: packagedCurseForgeApiKey);
+            favoritesPath: Path.Combine(settingsFolder, "resources-favorites.json"), installer: installRun.Service);
 #if NEXA_NATIVE_SERVICES
         await resourcesRuntime.Initialization.ConfigureAwait(false);
 #endif

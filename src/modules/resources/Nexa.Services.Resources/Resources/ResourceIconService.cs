@@ -49,7 +49,7 @@ public sealed class ResourceIconService : IDisposable
 
     public static bool IsAllowed(string url) => url.Length <= 2048 && Uri.TryCreate(url, UriKind.Absolute, out var uri)
         && uri.Scheme == "https" && uri.IsDefaultPort
-        && uri.UserInfo.Length == 0 && uri.Fragment.Length == 0 && (uri.Host == "cdn.modrinth.com" && uri.AbsolutePath.StartsWith("/data/", StringComparison.Ordinal) || uri.Host is "media.forgecdn.net" or "mediafilez.forgecdn.net" && uri.AbsolutePath.StartsWith("/avatars/", StringComparison.Ordinal));
+        && uri.UserInfo.Length == 0 && uri.Fragment.Length == 0 && (uri.Host == "cdn.modrinth.com" && uri.AbsolutePath.StartsWith("/data/", StringComparison.Ordinal) || uri.Host is "media.forgecdn.net" or "mediafilez.forgecdn.net" && uri.Query.Length == 0 && uri.AbsolutePath.StartsWith("/avatars/", StringComparison.Ordinal));
 
     public async Task<ResourceIconResult> ReadAsync(ResourceIconQuery query, CancellationToken token)
     {
@@ -59,6 +59,8 @@ public sealed class ResourceIconService : IDisposable
         {
             if (_disposed) return new(null);
         }
+        if (new Uri(query.Url).Host != "cdn.modrinth.com")
+            return await ReadCoreAsync([query.Url], token).ConfigureAwait(false);
         string priority = SourcePriority?.Invoke() ?? "official-only";
         string[] sources = Sources(query.Url, priority);
         StateCacheKey key = new("resources.icon", query.Url,
@@ -84,16 +86,18 @@ public sealed class ResourceIconService : IDisposable
         || CountryPolicy.IsMainlandChina && url.Length <= 2048 && Uri.TryCreate(url, UriKind.Absolute, out var uri)
             && uri.Scheme == "https" && uri.IsDefaultPort && uri.UserInfo.Length == 0 && uri.Fragment.Length == 0
             && uri.Host is "mod.mcimirror.top" or "mcim-files.pysio.online"
-            && (uri.AbsolutePath.StartsWith("/data/", StringComparison.Ordinal) || uri.AbsolutePath.StartsWith("/avatars/", StringComparison.Ordinal));
+            && uri.AbsolutePath.StartsWith("/data/", StringComparison.Ordinal);
 
     private async Task<byte[]?> ReadBytesAsync(string url, CancellationToken token)
     {
+        bool live = new Uri(url).Host.EndsWith(".forgecdn.net", StringComparison.Ordinal);
         string current = url;
         for (int redirect = 0; redirect < 5; redirect++)
         {
-            if (!AllowedRedirect(current)) return null;
+            if (!AllowedRedirect(current) || live != new Uri(current).Host.EndsWith(".forgecdn.net", StringComparison.Ordinal)) return null;
             using var request = new HttpRequestMessage(HttpMethod.Get, current);
-            request.Headers.UserAgent.ParseAdd("NexaCL/2.0 (https://github.com/PCL-N-Edition/PCL-N)");
+            if (live) request.Headers.CacheControl = new() { NoStore = true };
+            request.Headers.UserAgent.ParseAdd("NexaCL/2.0 (https://github.com/MuXue1230-owo/NexaCL)");
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
             if ((int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is { } location)
             {
@@ -101,6 +105,8 @@ public sealed class ResourceIconService : IDisposable
                 current = next.AbsoluteUri;
                 continue;
             }
+            if (response.RequestMessage?.RequestUri is { } final &&
+                (!AllowedRedirect(final.AbsoluteUri) || live != final.Host.EndsWith(".forgecdn.net", StringComparison.Ordinal))) return null;
             if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > 1_048_576) return null;
             await using var input = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
             using var output = new MemoryStream();

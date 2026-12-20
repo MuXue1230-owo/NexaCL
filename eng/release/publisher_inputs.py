@@ -10,7 +10,7 @@ from sidecar_sources import ROOT, source_locks
 OAUTH = {"CLIENT_ID": "NexaMicrosoftClientId", "LITTLESKIN_CLIENT_ID": "NexaLittleSkinClientId"}
 INPUTS = ("MARKET_SIDECAR_READ_TOKEN", "GPG_PRIVATE_KEY", "GPG_PASSPHRASE",
           "NEXA_SHELL_SIGNING_PFX_BASE64", "NEXA_SHELL_SIGNING_PFX_PASSWORD",
-          *OAUTH, "CURSEFORGE_API_KEY", "PCLN_API_CLIENT_PFX_BASE64")
+          *OAUTH, "PCLN_API_CLIENT_PFX_BASE64")
 
 
 def missing_inputs(env, root=ROOT):

@@ -85,7 +85,7 @@ public sealed class InstallCatalogInformationCache
                 || version.Warning is not null || !SafeText(version.ForgeRequirement, 256) || !SafeText(version.FabricRequirement, 256)
                 || version.Downloads is { Count: > 16 }) return false;
             foreach (var download in version.Downloads ?? [])
-                if (download is null || !SafeIdentity(download.FileName) || !SafeText(download.Source, 64)
+                if (download is null || IsLive(download) || !SafeIdentity(download.FileName) || !SafeText(download.Source, 64)
                     || string.IsNullOrWhiteSpace(download.Source) || download.Size is < 0 or > RecoveryBlobStore.MaxFileBytes
                     || download.Sha1 is { } hash && (hash.Length != 40 || !hash.All(char.IsAsciiHexDigit))
                     || download.Url is not { IsAbsoluteUri: true } url || url.Scheme != Uri.UriSchemeHttps
@@ -102,6 +102,10 @@ public sealed class InstallCatalogInformationCache
     internal static System.Collections.ObjectModel.ReadOnlyCollection<InstallCatalogVersion> Normalize(IReadOnlyList<InstallCatalogVersion> versions) =>
         Freeze(versions.Where(version => version is not null && !string.IsNullOrWhiteSpace(version.Id))
             .DistinctBy(version => version.Id, StringComparer.Ordinal));
+
+    internal static bool IsLive(InstallDownload download) =>
+        string.Equals(download.Source, "CurseForge", StringComparison.OrdinalIgnoreCase) ||
+        download.Url is { IsAbsoluteUri: true } uri && uri.IdnHost.EndsWith(".forgecdn.net", StringComparison.Ordinal);
 
     private static bool SafeIdentity(string? value) => value is { Length: > 0 and <= 256 } && MinecraftVersionPaths.IsSafeReference(value)
         && !value.Contains('|') && !value.Any(char.IsControl);

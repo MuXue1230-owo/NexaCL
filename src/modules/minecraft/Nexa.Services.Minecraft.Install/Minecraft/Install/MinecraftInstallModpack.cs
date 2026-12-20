@@ -1,6 +1,5 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
-using System.Text.Json.Nodes;
 using Nexa.Services.Downloads;
 using Nexa.Services.Files;
 using Nexa.Services.Minecraft.Management;
@@ -166,108 +165,6 @@ public sealed partial class MinecraftInstallService
         }
     }
 
-    private async Task<JsonNode> ReadCurseForgePackDataAsync(string path, CancellationToken token, JsonObject? query = null)
-    {
-        string? key = CurseForgeCredentials.ResolveApiKey(CurseForgeApiKey);
-        JsonObject? document = null;
-        System.Net.HttpStatusCode? status = null;
-        if (!CountryPolicy.IsMainlandChina && string.IsNullOrWhiteSpace(key))
-            throw new PackSourceUnavailableException("此地区使用 CurseForge 官方接口，需要配置 CurseForge API Key。");
-        string[] endpoints = !CountryPolicy.IsMainlandChina ? ["https://api.curseforge.com/v1"]
-            : string.IsNullOrWhiteSpace(key) ? ["https://mod.mcimirror.top/curseforge/v1"] : ["https://api.curseforge.com/v1", "https://mod.mcimirror.top/curseforge/v1"];
-        foreach (string endpoint in endpoints)
-        {
-            try
-            {
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-                timeout.CancelAfter(TimeSpan.FromSeconds(query is null ? 12 : 7));
-                using var request = new HttpRequestMessage(query is null ? HttpMethod.Get : HttpMethod.Post, endpoint + path);
-                if (query is not null) request.Content = new StringContent(query.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
-                request.Headers.UserAgent.ParseAdd("NexaCL/2.0 (" + LauncherRepository.Url + ")");
-                if (endpoint == "https://api.curseforge.com/v1") request.Headers.Add("x-api-key", key);
-                using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
-                response.EnsureSuccessStatusCode();
-                await using var source = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
-                using var buffer = new MemoryStream();
-                byte[] bytes = new byte[8192];
-                int read;
-                while ((read = await source.ReadAsync(bytes, timeout.Token).ConfigureAwait(false)) > 0)
-                {
-                    if (buffer.Length + read > 4 * 1024 * 1024) throw new InvalidDataException("CurseForge 响应过大。");
-                    buffer.Write(bytes, 0, read);
-                }
-                document = JsonNode.Parse(buffer.ToArray()) as JsonObject;
-                break;
-            }
-            catch (Exception error) when (error is HttpRequestException or IOException or System.Text.Json.JsonException
-                || error is OperationCanceledException && !token.IsCancellationRequested)
-            {
-                status = (error as HttpRequestException)?.StatusCode;
-            }
-        }
-        token.ThrowIfCancellationRequested();
-        return document?["data"] ?? throw new PackSourceUnavailableException(status is { } code
-            ? $"无法获取 CurseForge 文件信息（HTTP {(int)code}）。" : "无法获取 CurseForge 文件信息。",
-            transient: status is null or System.Net.HttpStatusCode.RequestTimeout or System.Net.HttpStatusCode.TooManyRequests || (int)status >= 500);
-    }
-
-    private async Task<ModpackFile> ResolveCurseForgePackFileAsync(CurseForgePackFile reference, CancellationToken token,
-        JsonNode? file = null, JsonNode? project = null, JsonObject? publications = null)
-    {
-        file ??= await ReadCurseForgePackDataAsync($"/mods/{reference.ProjectId}/files/{reference.FileId}", token).ConfigureAwait(false);
-        if (file?["id"]?.GetValue<long>() != reference.FileId || file?["modId"]?.GetValue<long>() != reference.ProjectId)
-            throw new InvalidDataException("无法获取对应的 CurseForge 文件信息。");
-        string name = MinecraftModpackArchive.SafeRelative(file["fileName"]?.GetValue<string>() ?? "");
-        if (name.Contains('/')) throw new InvalidDataException("CurseForge 文件名无效。");
-        string? rawUrl = file["downloadUrl"]?.GetValue<string>();
-        long size = file["fileLength"]?.GetValue<long>() ?? -1;
-        if (size < 0 || size > MinecraftModpackArchive.MaxFile) throw new InvalidDataException("CurseForge 文件大小无效。");
-        string? sha = (file["hashes"] as JsonArray ?? []).FirstOrDefault(item => item?["algo"]?.GetValue<int>() == 1)?["value"]?.GetValue<string>();
-        project ??= await ReadCurseForgePackDataAsync($"/mods/{reference.ProjectId}", token).ConfigureAwait(false);
-        if (project["id"]?.GetValue<long>() != reference.ProjectId)
-            throw new InvalidDataException($"CurseForge 项目不匹配（项目 {reference.ProjectId}，文件 {reference.FileId}）。");
-        if (file["isAvailable"]?.GetValue<bool>() == false)
-            throw new PackSourceUnavailableException("CurseForge 已将此文件标记为不可用，暂时无法补充此文件。", name);
-        string? page = CurseForgeProjectPage(project, reference.FileId);
-        sha = MinecraftModpackArchive.RequireHash(sha, 40);
-        if (string.IsNullOrWhiteSpace(rawUrl) && project["allowModDistribution"]?.GetValue<bool>() != false)
-        {
-            try
-            {
-                var download = await ReadCurseForgePackDataAsync($"/mods/{reference.ProjectId}/files/{reference.FileId}/download-url", token).ConfigureAwait(false);
-                if (download is JsonValue value && value.TryGetValue<string>(out var resolved)) rawUrl = resolved;
-            }
-            catch (PackSourceUnavailableException)
-            {
-                // A denied/missing URL is not permission to manufacture a CDN address.
-                // Continue with the independently published identical file on Modrinth.
-            }
-        }
-        if (string.IsNullOrWhiteSpace(rawUrl))
-        {
-            try
-            {
-                rawUrl = publications is null
-                    ? await ResolvePackHashDownloadAsync(sha, size, token).ConfigureAwait(false)
-                    : MatchingPackDownload(publications[sha.ToLowerInvariant()], sha, size);
-            }
-            catch (Exception error) when (error is HttpRequestException or IOException or System.Text.Json.JsonException
-                || error is OperationCanceledException && !token.IsCancellationRequested)
-            {
-                // An unavailable alternative must not prevent verifying a player-supplied file.
-            }
-        }
-        string folder = project["classId"]?.GetValue<int>() switch
-        {
-            6 => "mods",
-            12 => "resourcepacks",
-            6552 => "shaderpacks",
-            _ => throw new InvalidDataException("整合包引用了尚不支持的 CurseForge 内容类型。"),
-        };
-        string[] urls = string.IsNullOrWhiteSpace(rawUrl) ? [] : [MinecraftModpackArchive.DownloadUrl(rawUrl)];
-        return new(folder + "/" + name, urls, size, sha, null, reference.Optional) { CurseSource = reference, ProjectPage = page };
-    }
-
     private static async Task<string?> FindManualPackFileAsync(string root, ModpackFile file, CurseForgePackFile reference, CancellationToken token)
     {
         // Resolve only a known filename under this game root. Neither an archive nor a journal
@@ -290,48 +187,6 @@ public sealed partial class MinecraftInstallService
         await using var output = File.Create(target);
         await ArchiveReadBudget.CopyAsync(input, output, file.Size, MinecraftModpackArchive.MaxFile,
             new ArchiveReadBudget(file.Size), token).ConfigureAwait(false);
-    }
-
-    private async Task<string?> ResolvePackHashDownloadAsync(string sha1, long size, CancellationToken token)
-    {
-        var version = await ReadPackPublicationAsync("version_file/" + sha1 + "?algorithm=sha1", null, token).ConfigureAwait(false);
-        return MatchingPackDownload(version, sha1, size);
-    }
-
-    private async Task<JsonObject?> ReadPackPublicationAsync(string path, JsonObject? query, CancellationToken token)
-    {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(12));
-        token = timeout.Token;
-        using var request = new HttpRequestMessage(query is null ? HttpMethod.Get : HttpMethod.Post, "https://api.modrinth.com/v2/" + path);
-        if (query is not null) request.Content = new StringContent(query.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
-        request.Headers.UserAgent.ParseAdd("NexaCL/2.0 (" + LauncherRepository.Url + ")");
-        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
-        if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
-        response.EnsureSuccessStatusCode();
-        await using var source = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
-        using var buffer = new MemoryStream();
-        byte[] bytes = new byte[8192];
-        int read;
-        while ((read = await source.ReadAsync(bytes, token).ConfigureAwait(false)) > 0)
-        {
-            if (buffer.Length + read > 4 * 1024 * 1024) throw new InvalidDataException("Modrinth 响应过大。");
-            buffer.Write(bytes, 0, read);
-        }
-        return JsonNode.Parse(buffer.ToArray()) as JsonObject;
-    }
-
-    private static string? MatchingPackDownload(JsonNode? document, string sha1, long size)
-    {
-        foreach (var candidate in document?["files"] as JsonArray ?? [])
-        {
-            if (!string.Equals(candidate?["hashes"]?["sha1"]?.GetValue<string>(), sha1, StringComparison.OrdinalIgnoreCase)
-                || candidate?["size"]?.GetValue<long>() != size) continue;
-            string url = MinecraftModpackArchive.DownloadUrl(candidate["url"]?.GetValue<string>() ?? "");
-            if (new Uri(url).Host != "cdn.modrinth.com") throw new InvalidDataException("Modrinth 文件来源无效。");
-            return url;
-        }
-        return null;
     }
 
     private static void ValidatePackDestination(string relative, string instance)
@@ -398,6 +253,7 @@ public sealed partial class MinecraftInstallService
         private HttpResponseMessage? _response;
         public async ValueTask<DownloadConnectionInfo> StartAsync(long beginOffset, CancellationToken cancellationToken = default)
         {
+            var original = new Uri(url);
             string current = url;
             for (int redirects = 0; redirects <= 5; redirects++)
             {
@@ -407,11 +263,15 @@ public sealed partial class MinecraftInstallService
                 _response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
                 if ((int)_response.StatusCode is >= 300 and < 400 && _response.Headers.Location is { } next)
                 {
-                    current = new Uri(new Uri(current), next).AbsoluteUri;
+                    var destination = new Uri(new Uri(current), next);
                     _response.Dispose(); _response = null;
+                    ResourceCatalogGateway.CheckFileRedirect(original, destination);
+                    current = destination.AbsoluteUri;
                     continue;
                 }
                 _response.EnsureSuccessStatusCode();
+                if (_response.RequestMessage?.RequestUri is { } final && final != original)
+                    ResourceCatalogGateway.CheckFileRedirect(original, final);
                 return DownloadHttpRanges.Read(_response, beginOffset);
             }
             throw new IOException("下载重定向次数过多。");

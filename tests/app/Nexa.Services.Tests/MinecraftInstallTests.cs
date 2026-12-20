@@ -161,7 +161,7 @@ internal static partial class Program
         public InstallFixture(FakeMetadata metadata, IInstallCatalogSource? catalog = null, IMinecraftLoaderInstaller? loaderInstaller = null, HttpClient? http = null,
             Func<string, IDownloadConnection>? connectionFactory = null, Func<bool>? inheritVanilla = null,
             Nexa.Services.Settings.SettingsPolicyService? settingsPolicy = null, RegionalPolicy? countryPolicy = null,
-            string? packagedCurseForgeApiKey = null, Nexa.Services.Settings.ISettingsPolicyReader? policyReader = null)
+            bool liveCatalog = false, Nexa.Services.Settings.ISettingsPolicyReader? policyReader = null)
         {
             XsrStateStoreBuilder builder = new();
             TaskCenterStateContract.DeclareState(builder);
@@ -174,7 +174,7 @@ internal static partial class Program
                 Tasks, downloads, catalog, http: http, metadata: metadata,
                 connectionFactory: connectionFactory ?? (source => new ServingConnection(PayloadFor(source))), loaderInstaller: loaderInstaller, inheritVanilla: inheritVanilla,
                 settingsPolicy: settingsPolicy, hostStore: Store)
-            { CountryPolicy = countryPolicy ?? new("US"), CurseForgeApiKey = packagedCurseForgeApiKey, SettingsPolicies = policyReader };
+            { CountryPolicy = countryPolicy ?? new("US"), LiveCatalog = liveCatalog, SettingsPolicies = policyReader };
             Install.Installed += root => InstalledRoots.Add(root);
         }
 
@@ -239,6 +239,63 @@ internal static partial class Program
         : url.Contains("resources.download") || (url.Contains("bmclapi2") && url.Contains("/assets/"))
             ? "ASSET!"u8.ToArray()
             : "MODJAR!"u8.ToArray();
+
+    private sealed class ReviewedAddonCatalog(InstallDownload selected) : IInstallCatalogSource
+    {
+        internal int Reads;
+        internal string Scenario = "changed";
+        public Task<IReadOnlyList<InstallCatalogVersion>> GetGamesAsync(CancellationToken token) => throw new NotSupportedException();
+        public Task<IReadOnlyList<InstallCatalogVersion>> GetLoadersAsync(InstallLoader loader, string game, CancellationToken token)
+        {
+            AssertEqual(InstallLoader.FabricApi, loader);
+            AssertEqual("1.20.1", game);
+            Reads++;
+            InstallDownload other = selected with { Source = "Modrinth", Url = new("https://cdn.modrinth.com/data/a/versions/b/a.jar") };
+            InstallDownload current = selected with { Url = new("https://mediafilez.forgecdn.net/files/1/17/a.jar") };
+            if (Scenario == "changed") current = current with { Sha1 = new string('d', 40) };
+            List<InstallCatalogVersion> choices = [new("selected-build", "Modrinth", true, [other])];
+            if (Scenario != "withdrawn") choices.Add(new("selected-build", "CurseForge", true, [current]));
+            return Task.FromResult<IReadOnlyList<InstallCatalogVersion>>(choices);
+        }
+    }
+
+    private static async ValueTask InstallRechecksSelectedLiveAddonAfterRestart()
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            var selected = new InstallDownload("CurseForge", "a.jar", new("https://edge.forgecdn.net/files/1/17/a.jar"),
+                "a7e01cc91e73a3b6b52e5786472b6314b56e8002", 8);
+            var catalog = new ReviewedAddonCatalog(selected);
+            var command = new MinecraftInstallCommand(root, "1.20.1", InstallLoader.Fabric, "0.16.9",
+                [new(InstallLoader.FabricApi, "selected-build", [selected])], "Reviewed")
+            { InheritVanilla = false };
+            Guid task = Guid.NewGuid();
+            string stage = Path.Combine(root, ".nexa-install-jobs", task.ToString("N"));
+            await InstallTaskJournal.CreateAsync(stage, command, default);
+            int reads = 0;
+            foreach (string scenario in new[] { "changed", "withdrawn", "identical" })
+            {
+                catalog.Scenario = scenario;
+                using var fixture = new InstallFixture(new() { VanillaJson = VanillaJson(), AssetIndexJson = AssetIndexJson() }, catalog,
+                    liveCatalog: true, connectionFactory: url =>
+                    {
+                        if (!url.EndsWith("/a.jar", StringComparison.Ordinal)) return new ServingConnection(PayloadFor(url));
+                        AssertEqual("https://mediafilez.forgecdn.net/files/1/17/a.jar", url);
+                        reads++;
+                        return new ServingConnection("SECOND!!"u8.ToArray());
+                    });
+                bool rejected = false;
+                try { await fixture.Install.ResumeInstallationAsync(root, task, newInstallation: true); }
+                catch (InvalidOperationException error) when (error.Message.Contains("没有可用的下载信息", StringComparison.Ordinal)) { rejected = true; }
+                AssertEqual(scenario != "identical", rejected);
+                AssertEqual(scenario == "identical" ? 1 : 0, reads);
+            }
+            AssertEqual(3, catalog.Reads);
+            AssertEqual("SECOND!!", File.ReadAllText(Path.Combine(root, "versions", "Reviewed", "mods", "a.jar")));
+        }
+        finally { Directory.Delete(root, true); }
+    }
 
     private static async ValueTask InstallKeepsGameIdentityAndSelectedAddonArtifact()
     {

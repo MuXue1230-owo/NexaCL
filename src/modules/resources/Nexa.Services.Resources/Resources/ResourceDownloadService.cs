@@ -105,8 +105,8 @@ public sealed class ResourceDownloadService(IResourceCatalogSource catalog, Down
             || country.IsMainlandChina && uri.Host is "mod.mcimirror.top" or "mcim-files.pysio.online");
     private static string[] Sources(string url, bool mirrorFirst, RegionalPolicy country)
     {
-        if (!country.IsMainlandChina) return [url];
         var uri = new Uri(url);
+        if (!country.IsMainlandChina || uri.Host != "cdn.modrinth.com") return [url];
         string mirror = ResourceProviderHttp.Mirror + uri.PathAndQuery;
         return mirrorFirst ? [mirror, url] : [url, mirror];
     }
@@ -124,6 +124,7 @@ public sealed class ResourceDownloadService(IResourceCatalogSource catalog, Down
         private long _read;
         public async ValueTask<DownloadConnectionInfo> StartAsync(long beginOffset, CancellationToken cancellationToken = default)
         {
+            var original = new Uri(url);
             string current = url;
             for (int i = 0; i < 5; i++)
             {
@@ -132,8 +133,16 @@ public sealed class ResourceDownloadService(IResourceCatalogSource catalog, Down
                 if (beginOffset > 0) request.Headers.Range = new(beginOffset, null);
                 _response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
                 if ((int)_response.StatusCode is >= 300 and < 400 && _response.Headers.Location is { } next)
-                { current = new Uri(new Uri(current), next).AbsoluteUri; _response.Dispose(); _response = null; continue; }
+                {
+                    var destination = new Uri(new Uri(current), next);
+                    _response.Dispose(); _response = null;
+                    ResourceCatalogGateway.CheckFileRedirect(original, destination);
+                    current = destination.AbsoluteUri;
+                    continue;
+                }
                 _response.EnsureSuccessStatusCode();
+                if (_response.RequestMessage?.RequestUri is { } final && final != original)
+                    ResourceCatalogGateway.CheckFileRedirect(original, final);
                 var range = DownloadHttpRanges.Read(_response, beginOffset);
                 if (range.Length >= 0 && range.Length != expected) throw new InvalidDataException("资源长度不匹配。");
                 _stream = await _response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false); _read = range.BeginOffset;

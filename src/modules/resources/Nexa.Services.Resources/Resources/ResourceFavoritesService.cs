@@ -24,7 +24,7 @@ public sealed class ResourceFavoritesService(string? storagePath)
             await LoadAsync(token).ConfigureAwait(false);
             if (command.ExpectedRevision is { } expected && expected != _revision) throw new IOException("The favorites changed; refresh before applying this change.");
             var next = _items!.Where(p => !p.Sources.Intersect(command.Project.Sources).Any()).ToList();
-            if (command.Saved) next.Insert(0, command.Project);
+            if (command.Saved) next.Insert(0, Bookmark(command.Project));
             if (next.Count > 1000) throw new InvalidDataException("收藏夹最多保存 1000 项。");
             if (storagePath is not null)
             {
@@ -32,6 +32,11 @@ public sealed class ResourceFavoritesService(string? storagePath)
                 foreach (var p in next)
                 {
                     var sources = new JsonArray(p.Sources.Select(s => (JsonNode?)new JsonObject { ["provider"] = (int)s.Provider, ["id"] = s.ProjectId }).ToArray());
+                    if (p.Sources.Any(source => source.Provider == ResourceProvider.CurseForge))
+                    {
+                        array.Add((JsonNode)new JsonObject { ["kind"] = (int)p.Kind, ["sources"] = sources });
+                        continue;
+                    }
                     array.Add((JsonNode)new JsonObject
                     {
                         ["kind"] = (int)p.Kind,
@@ -73,11 +78,22 @@ public sealed class ResourceFavoritesService(string? storagePath)
                 var source = sources[0];
                 string website = source.Provider == ResourceProvider.Modrinth ? "https://modrinth.com/project/" : "https://www.curseforge.com/projects/";
                 string icon = p["icon"]?.ToString() ?? "";
-                items.Add(new(source.ProjectId, Clip(p["title"]?.ToString() ?? ""), Clip(p["description"]?.ToString() ?? ""), Clip(p["author"]?.ToString() ?? ""), p["downloads"]?.GetValue<long>() ?? 0, website + source.ProjectId)
-                { Kind = (ResourceKind)(p["kind"]?.GetValue<int>() ?? 0), Sources = sources, Slug = p["slug"]?.ToString() ?? "", ChineseName = Clip(p["chinese"]?.ToString() ?? ""), IconUrl = ResourceIconService.IsAllowed(icon) ? icon : null, IsLibrary = p["library"]?.GetValue<bool>() ?? false });
+                items.Add(Bookmark(new(source.ProjectId, Clip(p["title"]?.ToString() ?? ""), Clip(p["description"]?.ToString() ?? ""), Clip(p["author"]?.ToString() ?? ""), p["downloads"]?.GetValue<long>() ?? 0, website + source.ProjectId)
+                { Kind = (ResourceKind)(p["kind"]?.GetValue<int>() ?? 0), Sources = sources, Slug = p["slug"]?.ToString() ?? "", ChineseName = Clip(p["chinese"]?.ToString() ?? ""), IconUrl = ResourceIconService.IsAllowed(icon) ? icon : null, IsLibrary = p["library"]?.GetValue<bool>() ?? false }));
             }
         }
         _items = items;
     }
+    // A saved selection is user data. Live fields must be reloaded when opening it.
+    private static ResourceProject Bookmark(ResourceProject project)
+    {
+        if (!project.Sources.Any(s => s.Provider == ResourceProvider.CurseForge)) return project;
+        var first = project.Sources[0];
+        string link = first.Provider == ResourceProvider.Modrinth ? "https://modrinth.com/project/" : "https://www.curseforge.com/projects/";
+        return new(first.ProjectId, string.Join(" · ", project.Sources.Select(s => $"{s.Provider} #{s.ProjectId}")),
+            "", "", 0, link + first.ProjectId)
+        { Kind = project.Kind, Sources = project.Sources.ToArray() };
+    }
+
     private static string Clip(string value) => value[..Math.Min(value.Length, 2000)];
 }

@@ -4,9 +4,10 @@ namespace Nexa.Services.Resources;
 public sealed class MergedResourceCatalog(IResourceCatalogSource modrinth, IResourceCatalogSource curseForge, ResourceOnlineInformationCache? information = null, Func<string>? sourcePolicyIdentity = null) : IResourceCatalogSource, IResourceFileSource, IResourceChangelogSource, IDisposable
 {
     public MergedResourceCatalog(IResourceCatalogSource modrinth, IResourceCatalogSource curseForge) : this(modrinth, curseForge, null, null) { }
+    internal bool ModrinthOnly { get; init; }
     private readonly ResourceOnlineInformationCache _information = information ?? new();
     public void Dispose() { if (information is null) _information.Dispose(); }
-    private string Policy(bool mirror) => ResourceOnlineInformationCache.Identity(sourcePolicyIdentity?.Invoke() ?? "provider-default-v2", mirror.ToString());
+    private string Policy(bool mirror) => ResourceOnlineInformationCache.Identity(sourcePolicyIdentity?.Invoke() ?? "provider-default-v3", mirror.ToString());
     public Task<ResourceChangelog> ReadChangelogAsync(ResourceChangelogQuery query, CancellationToken token)
     {
         if (!Enum.IsDefined(query.Source.Provider)) throw new ArgumentException("资源站无效。");
@@ -19,6 +20,13 @@ public sealed class MergedResourceCatalog(IResourceCatalogSource modrinth, IReso
         if (!Enum.IsDefined(command.Provider)) throw new ArgumentException("资源站无效。");
         var source = command.Provider == ResourceProvider.Modrinth ? modrinth : curseForge;
         if (source is not IResourceFileSource files) throw new NotSupportedException("资源提供方不支持直接下载。");
+        if (command.Provider == ResourceProvider.CurseForge)
+        {
+            var live = await files.ReadVersionAsync(command, token).ConfigureAwait(false);
+            if (live is not null && (live.Id != command.VersionId || live.Provider != command.Provider ||
+                live.ProjectId != command.ProjectId || !ValidVersion(live))) throw new InvalidDataException("资源版本身份不匹配。");
+            return live;
+        }
         string identity = ResourceOnlineInformationCache.Identity(Policy(command.MirrorFirst), command.Provider.ToString(), command.ProjectId, command.VersionId);
         var result = await _information.ReadAsync("version", identity, ResourceOnlineInformationCache.CatalogFresh, ResourceOnlineInformationCache.CatalogRetain,
             16384, ResourceMetadataJsonContext.Default.ResourceMetadataEnvelopeResourceVersionMetadata,
@@ -35,11 +43,13 @@ public sealed class MergedResourceCatalog(IResourceCatalogSource modrinth, IReso
         token.ThrowIfCancellationRequested();
         if (query.Provider is { } provider && !Enum.IsDefined(provider)) throw new ArgumentException("资源来源无效。");
         ResourceSearchCategories.Validate(query.Tag);
+        if (ModrinthOnly && query.Provider is null) query = query with { Provider = ResourceProvider.Modrinth };
+        if (query.Provider != ResourceProvider.Modrinth) return SearchCoreAsync(query, token);
         string identity = ResourceOnlineInformationCache.Identity(Policy(query.MirrorFirst), query.Kind.ToString(), query.Text,
             query.GameVersion, query.Loader, query.Provider?.ToString() ?? "all", query.Tag, query.Order.ToString(), query.Page.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return _information.ReadAsync("search", identity, ResourceOnlineInformationCache.CatalogFresh, ResourceOnlineInformationCache.CatalogRetain,
             65536, ResourceMetadataJsonContext.Default.ResourceMetadataEnvelopeResourceSearchResult,
-            ct => SearchCoreAsync(query, ct), value => value.Projects.Count > 0 && value.Projects.All(ValidProject) && string.IsNullOrEmpty(value.Notice),
+            ct => SearchCoreAsync(query, ct), value => value.Projects.Count > 0 && value.Projects.All(p => ValidProject(p) && p.Sources.All(s => s.Provider == ResourceProvider.Modrinth)) && string.IsNullOrEmpty(value.Notice),
             ResourceOnlineInformationCache.Sanitize, value => value with { Notice = ResourceOnlineInformationCache.Notice(value.Notice), IsStale = true }, refresh: query.Refresh, waitForRefresh: query.WaitForRefresh, token: token);
     }
     private async Task<ResourceSearchResult> SearchCoreAsync(ResourceSearchQuery query, CancellationToken token)
@@ -80,6 +90,7 @@ public sealed class MergedResourceCatalog(IResourceCatalogSource modrinth, IReso
     {
         token.ThrowIfCancellationRequested();
         var sources = Sources(query);
+        if (sources.Any(s => s.Provider == ResourceProvider.CurseForge)) return DetailCoreAsync(query, token);
         string identity = ResourceOnlineInformationCache.Identity(Policy(query.MirrorFirst), query.ProjectId, query.GameVersion, query.Loader,
             string.Join(",", sources.Select(source => source.Provider + ":" + source.ProjectId).Order(StringComparer.Ordinal)));
         return _information.ReadAsync("detail", identity, ResourceOnlineInformationCache.CatalogFresh, ResourceOnlineInformationCache.CatalogRetain,

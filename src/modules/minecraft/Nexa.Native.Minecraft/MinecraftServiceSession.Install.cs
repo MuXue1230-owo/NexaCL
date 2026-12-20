@@ -34,8 +34,8 @@ internal sealed partial class MinecraftServiceSession
         using var writer = new ServiceWireWriter();
         if (operation == MinecraftServiceProtocol.InstallConfigure)
         {
-            string country = reader.String() ?? ""; string? apiKey = reader.String(); reader.End();
-            if (country.Length > 2 || country.Any(c => !char.IsAsciiLetter(c)) || apiKey?.Length > 4096)
+            string country = reader.String() ?? ""; int reservedLength = reader.String()?.Length ?? 0; reader.End();
+            if (country.Length > 2 || country.Any(c => !char.IsAsciiLetter(c)) || reservedLength > 4096)
                 throw new InvalidDataException("Invalid installation transport configuration.");
             await _initialization.WaitAsync(token).ConfigureAwait(false);
             try
@@ -45,10 +45,10 @@ internal sealed partial class MinecraftServiceSession
                 _installationHttp = CreateInstallationHttp(true);
                 var region = Nexa.Services.RegionalPolicy.Resolve(country);
                 _installationRegion = region;
-                _installationCatalogSource = new HttpInstallCatalogSource(_installationHttp, apiKey, region);
+                _installationCatalogSource = new HttpInstallCatalogSource(_installationHttp, regionalPolicy: region) { CatalogHttpFactory = CreateInstallationHttp };
                 _installation = new(_tasks, _sessionDownloads, new InstallationCatalogSource(this),
                     _installationHttp, loaderInstaller: new ForgeInstallService(_sessionDownloads, _installationHttp, regionalPolicy: region), hostStore: _store)
-                { SettingsPolicies = _settings, SettingsTransactions = _settings, HttpClientFactory = CreateInstallationHttp, CountryPolicy = region, CurseForgeApiKey = apiKey };
+                { SettingsPolicies = _settings, SettingsTransactions = _settings, HttpClientFactory = CreateInstallationHttp, CountryPolicy = region };
                 _installation.ResolveMissingModpackFilesAsync = AskAboutMissingFilesAsync;
                 Remediations.BindInstall(_installation);
                 _localJars = new(_tasks, _store, _installation); _folderImports = new(_tasks);

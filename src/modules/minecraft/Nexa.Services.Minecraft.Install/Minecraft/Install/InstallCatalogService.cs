@@ -148,6 +148,7 @@ public sealed partial class InstallCatalogService : IDisposable
     {
         string game = command.Loader is null ? "" : command.GameVersion.Trim();
         var key = (game, command.Loader, _sourcePolicyIdentity());
+        bool live = MayIncludeLive(command.Loader);
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -168,13 +169,13 @@ public sealed partial class InstallCatalogService : IDisposable
                 Publish(new(++_revision, game, command.Loader, [], false, Unsupported: "此地区不提供 OptiFine 自动安装。"));
                 return Task.FromResult(XsrResult.Success());
             }
-            if (!command.Refresh && _pending.TryGetValue(key, out Request? pending))
+            if (!live && !command.Refresh && _pending.TryGetValue(key, out Request? pending))
             {
                 pending.Promote(priority);
                 return pending.Completion.Task.WaitAsync(token);
             }
             if (_pending.Remove(key, out Request? old)) { old.Promote(priority); old.Cancellation.Cancel(); }
-            if (!command.Refresh && _cache.TryGet<IReadOnlyList<InstallCatalogVersion>>(CacheKey(key), out var cached))
+            if (!live && !command.Refresh && _cache.TryGet<IReadOnlyList<InstallCatalogVersion>>(CacheKey(key), out var cached))
             {
                 Publish(new(++_revision, game, command.Loader, cached.Value, false) { CacheHit = true }); return Task.FromResult(XsrResult.Success());
             }
@@ -190,16 +191,21 @@ public sealed partial class InstallCatalogService : IDisposable
             return request.Completion.Task;
         }
     }
+    // Also applies to forwarded native catalogs. Never revive an old mixed disk snapshot.
+    internal static bool MayIncludeLive(InstallLoader? loader) =>
+        loader is InstallLoader.FabricApi or InstallLoader.Qsl or InstallLoader.OptiFabric;
+
     private static StateCacheKey CacheKey((string Game, InstallLoader? Loader, string Policy) key)
         => new("minecraft.install-catalog", key.Game + "|" + key.Loader, key.Policy);
     private async Task FetchAsync((string Game, InstallLoader? Loader, string Policy) key, Request request, bool refresh)
     {
         CancellationToken token = request.Cancellation.Token;
+        bool live = MayIncludeLive(key.Loader);
         StateCacheSnapshot<IReadOnlyList<InstallCatalogVersion>>? retained = null;
         try
         {
             StateCacheKey cacheKey = CacheKey(key);
-            if (!_cache.TryGet(cacheKey, out retained, allowStale: true) && _informationCache is not null)
+            if (!live && !_cache.TryGet(cacheKey, out retained, allowStale: true) && _informationCache is not null)
             {
                 using IDisposable? disk = WorkScheduler is null ? null
                     : await AdmitAsync(request, WorkResource.Disk, token).ConfigureAwait(false);
@@ -227,51 +233,54 @@ public sealed partial class InstallCatalogService : IDisposable
             }
             int? inputCount = null;
             double? normalizeMs = null;
-            IReadOnlyList<InstallCatalogVersion> versions = await _cache.GetOrCreateAsync<IReadOnlyList<InstallCatalogVersion>>(CacheKey(key),
-                InstallCatalogInformationCache.Policy, async sharedToken =>
+            async ValueTask<IReadOnlyList<InstallCatalogVersion>> FetchVersionsAsync(CancellationToken sharedToken)
+            {
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(sharedToken);
+                deadline.CancelAfter(TimeSpan.FromSeconds(45));
+                IReadOnlyList<InstallCatalogVersion> result;
+                // The shared producer owns admission. Waiter cancellation never releases a
+                // resource underneath active HTTP, and HTTP never overlaps CPU/disk leases.
+                using (IDisposable? http = await AdmitAsync(request, WorkResource.Http, deadline.Token).ConfigureAwait(false))
                 {
-                    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(sharedToken);
-                    deadline.CancelAfter(TimeSpan.FromSeconds(45));
-                    IReadOnlyList<InstallCatalogVersion> result;
-                    // The shared producer owns admission. Waiter cancellation never releases a
-                    // resource underneath active HTTP, and HTTP never overlaps CPU/disk leases.
-                    using (IDisposable? http = await AdmitAsync(request, WorkResource.Http, deadline.Token).ConfigureAwait(false))
+                    await _concurrency.WaitAsync(deadline.Token).ConfigureAwait(false);
+                    try
                     {
-                        await _concurrency.WaitAsync(deadline.Token).ConfigureAwait(false);
-                        try
-                        {
-                            result = key.Loader is { } loader
-                                ? await _source.GetLoadersAsync(loader, key.Game, deadline.Token).ConfigureAwait(false)
-                                : await _source.GetGamesAsync(deadline.Token).ConfigureAwait(false);
-                        }
-                        finally { _concurrency.Release(); }
+                        result = key.Loader is { } loader
+                            ? await _source.GetLoadersAsync(loader, key.Game, deadline.Token).ConfigureAwait(false)
+                            : await _source.GetGamesAsync(deadline.Token).ConfigureAwait(false);
                     }
-                    IReadOnlyList<InstallCatalogVersion> normalized;
-                    using (IDisposable? cpu = await AdmitAsync(request, WorkResource.Cpu, deadline.Token).ConfigureAwait(false))
+                    finally { _concurrency.Release(); }
+                }
+                IReadOnlyList<InstallCatalogVersion> normalized;
+                using (IDisposable? cpu = await AdmitAsync(request, WorkResource.Cpu, deadline.Token).ConfigureAwait(false))
+                {
+                    inputCount = result.Count;
+                    long started = System.Diagnostics.Stopwatch.GetTimestamp();
+                    normalized = InstallCatalogInformationCache.Normalize(result);
+                    normalizeMs = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                }
+                if (!live && _informationCache is not null)
+                {
+                    try
                     {
-                        inputCount = result.Count;
-                        long started = System.Diagnostics.Stopwatch.GetTimestamp();
-                        normalized = InstallCatalogInformationCache.Normalize(result);
-                        normalizeMs = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                        using IDisposable? disk = await AdmitAsync(request, WorkResource.Disk, deadline.Token).ConfigureAwait(false);
+                        await _informationCache.SaveAsync(CacheKey(key), normalized, deadline.Token).ConfigureAwait(false);
                     }
-                    if (_informationCache is not null)
-                    {
-                        try
-                        {
-                            using IDisposable? disk = await AdmitAsync(request, WorkResource.Disk, deadline.Token).ConfigureAwait(false);
-                            await _informationCache.SaveAsync(CacheKey(key), normalized, deadline.Token).ConfigureAwait(false);
-                        }
-                        catch (OperationCanceledException) when (!sharedToken.IsCancellationRequested)
-                        { /* Optional disk persistence cannot discard an already acquired catalog. */ }
-                    }
-                    return normalized;
-                }, refresh: refresh, shouldStore: InstallCatalogInformationCache.Positive, cancellationToken: token).ConfigureAwait(false);
+                    catch (OperationCanceledException) when (!sharedToken.IsCancellationRequested)
+                    { /* Optional disk persistence cannot discard an already acquired catalog. */ }
+                }
+                return normalized;
+            }
+            var versions = live ? await FetchVersionsAsync(token).ConfigureAwait(false)
+                : await _cache.GetOrCreateAsync<IReadOnlyList<InstallCatalogVersion>>(cacheKey,
+                    InstallCatalogInformationCache.Policy, FetchVersionsAsync, refresh: refresh,
+                    shouldStore: InstallCatalogInformationCache.Positive, cancellationToken: token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             lock (_gate)
             {
                 if (Current())
                 {
-                    _cache.TryGet(CacheKey(key), out retained, allowStale: true);
+                    if (!live) _cache.TryGet(CacheKey(key), out retained, allowStale: true);
                     if (retained is not null && !InstallCatalogInformationCache.Positive(versions))
                         Publish(new(++_revision, key.Game, key.Loader, retained.Value, false,
                             Error: "正在显示缓存版本资料，安装来源未返回完整资料，请重试。")
@@ -288,7 +297,7 @@ public sealed partial class InstallCatalogService : IDisposable
                 if (Current())
                 {
                     // A retained record may expire while its bounded network renewal is running.
-                    _cache.TryGet(CacheKey(key), out retained, allowStale: true);
+                    if (!live) _cache.TryGet(CacheKey(key), out retained, allowStale: true);
                     Publish(new(++_revision, key.Game, key.Loader, retained?.Value ?? [], false,
                         Error: retained is not null ? "正在显示缓存版本资料，重新连接安装来源失败，请重试。"
                             : error is OperationCanceledException ? "请求已取消。" : error.Message)

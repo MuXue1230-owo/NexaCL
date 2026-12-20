@@ -5,13 +5,13 @@ using System.Text.Json;
 
 namespace Nexa.Services.Resources;
 
-/// <summary>The edge owns the fixed TTL. A client refresh still asks for the same immutable snapshot.</summary>
+/// <summary>The edge owns Modrinth snapshots. CurseForge results live only for the current operation.</summary>
 internal sealed partial class WorkerResourceCatalog(ResourceProviderHttp http, Func<string?> interfaceLanguage)
     : IResourceCatalogSource, IResourceFileSource, IResourceChangelogSource
 {
-    internal const string ModeVariable = "NEXACL_RESOURCE_CATALOG";
+    internal const string ModeVariable = ResourceCatalogGateway.ModeVariable;
 
-    internal static bool Enabled => Environment.GetEnvironmentVariable(ModeVariable) == "worker-v1";
+    internal static bool Enabled => ResourceCatalogGateway.Enabled;
 
     internal static IResourceCatalogSource Compose(HttpClient client, ResourceProviderHttp transport,
         ResourceOnlineInformationCache information, Func<string?> language)
@@ -19,7 +19,8 @@ internal sealed partial class WorkerResourceCatalog(ResourceProviderHttp http, F
         if (Enabled)
             return new WorkerResourceCatalog(transport, language);
         return new MergedResourceCatalog(new ResourceCatalogService(client, transport),
-            new CurseForgeResourceCatalog(transport), information, () => transport.CachePolicyIdentity);
+            new CurseForgeResourceCatalog(transport), information, () => transport.CachePolicyIdentity)
+        { ModrinthOnly = true };
     }
 
     private string Language()
@@ -60,10 +61,7 @@ internal sealed partial class WorkerResourceCatalog(ResourceProviderHttp http, F
         try
         {
             JsonElement root = document.RootElement;
-            long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            long expiry = Integer(root, "expiresAt");
-            if (Integer(root, "schema") != 1 || Text(root, "op") != operation || Text(root, "lang") != language
-                || expiry <= now || expiry > now + 86_405_000) throw Invalid();
+            if (Text(root, "lang") != language) throw Invalid();
             return document;
         }
         catch { document.Dispose(); throw; }
@@ -74,7 +72,13 @@ internal sealed partial class WorkerResourceCatalog(ResourceProviderHttp http, F
         token.ThrowIfCancellationRequested();
         if (!Enum.IsDefined(query.Kind) || !Enum.IsDefined(query.Order) || query.Page is < 0 or > 499) throw new ArgumentException("资源筛选无效。");
         ResourceSearchCategories.Validate(query.Tag);
+        if (query.Provider is null)
+        {
+            if (!http.ProviderEnabled(ResourceProvider.Modrinth)) query = query with { Provider = ResourceProvider.CurseForge };
+            else if (!http.ProviderEnabled(ResourceProvider.CurseForge)) query = query with { Provider = ResourceProvider.Modrinth };
+        }
         string provider = query.Provider is { } selected ? Source(selected) : "all";
+        if (query.Provider is { } only && !http.ProviderEnabled(only)) throw new IOException("所选资源来源已关闭。");
         string parameters = $"source={provider}&kind={query.Kind.ToString().ToLowerInvariant()}&tag={Encode(query.Tag, 80)}" +
             $"&order={query.Order.ToString().ToLowerInvariant()}&page={query.Page.ToString(CultureInfo.InvariantCulture)}" +
             $"&game={Encode(query.GameVersion, 40)}&loader={Encode(query.Loader, 40)}";
@@ -90,9 +94,12 @@ internal sealed partial class WorkerResourceCatalog(ResourceProviderHttp http, F
             using var document = await ReadAsync("search", parameters + "&q=" + Encode(term, 200), language,
                 query.Provider ?? ResourceProvider.Modrinth, token).ConfigureAwait(false);
             JsonElement root = document.RootElement;
-            if (Integer(root, "page") != query.Page) throw Invalid();
+            bool live = ResourceCatalogGateway.IsLive(root);
+            if (Integer(root, "page") != query.Page || (query.Provider.HasValue &&
+                live != (query.Provider == ResourceProvider.CurseForge))) throw Invalid();
             var projects = Items(root, "projects", 40).Select(value => index.Decorate(Project(value, language))).ToArray();
-            if (projects.Any(p => p.Kind != query.Kind || (query.Provider is { } only && p.Sources.Any(s => s.Provider != only)))) throw Invalid();
+            if (projects.Any(p => p.Kind != query.Kind || p.Sources.Any(s =>
+                !live && s.Provider == ResourceProvider.CurseForge || query.Provider is { } only && s.Provider != only))) throw Invalid();
             return new(projects, (int)Integer(root, "total", 20000), query.Page)
             { HasMore = Flag(root, "hasMore"), Notice = Notice(root) };
         }
@@ -110,12 +117,15 @@ internal sealed partial class WorkerResourceCatalog(ResourceProviderHttp http, F
         if (refs.Length > 2 || refs.DistinctBy(s => s.Provider).Count() != refs.Length || refs.Any(s => !Valid(s.Provider, s.ProjectId)))
             throw new ArgumentException("资源标识无效。");
         var language = Language();
+        refs = refs.Where(s => http.ProviderEnabled(s.Provider)).ToArray();
+        if (refs.Length == 0) throw new IOException("所选资源来源已关闭。");
         string ids = string.Join('&', refs.Select(s => Source(s.Provider) + "=" + s.ProjectId));
         using var document = await ReadAsync("detail", ids + $"&game={Encode(query.GameVersion, 40)}&loader={Encode(query.Loader, 40)}",
             language, refs[0].Provider, token).ConfigureAwait(false);
         var root = document.RootElement;
         var card = Project(Property(root, "project"), language);
-        if (card.Sources.Any(s => !refs.Contains(s))) throw Invalid();
+        if (card.Sources.Any(s => !refs.Contains(s)) ||
+            ResourceCatalogGateway.IsLive(root) != card.Sources.Any(s => s.Provider == ResourceProvider.CurseForge)) throw Invalid();
         var versions = new List<ResourceVersion>();
         var seen = new HashSet<(ResourceProvider Provider, string Id)>();
         foreach (var item in Items(root, "versions", 10000))
@@ -135,13 +145,16 @@ internal sealed partial class WorkerResourceCatalog(ResourceProviderHttp http, F
 
     public async Task<ResourceVersion?> ReadVersionAsync(ResourceDownloadCommand command, CancellationToken token)
     {
-        if (!Valid(command.Provider, command.VersionId) || command.ProjectId.Length != 0 && !Valid(command.Provider, command.ProjectId))
+        if (!Valid(command.Provider, command.VersionId) ||
+            (command.ProjectId.Length != 0 || command.Provider == ResourceProvider.CurseForge) && !Valid(command.Provider, command.ProjectId))
             throw new ArgumentException("资源版本标识无效。");
+        if (!http.ProviderEnabled(command.Provider)) throw new IOException("所选资源来源已关闭。");
         string project = command.ProjectId.Length == 0 ? "" : "&id=" + command.ProjectId;
         using var document = await ReadAsync("version", $"source={Source(command.Provider)}&version={command.VersionId}{project}",
             Language(), command.Provider, token).ConfigureAwait(false);
         var version = Version(Property(document.RootElement, "version"));
-        if (version.Provider != command.Provider || version.Id != command.VersionId ||
+        if (ResourceCatalogGateway.IsLive(document.RootElement) != (command.Provider == ResourceProvider.CurseForge) ||
+            version.Provider != command.Provider || version.Id != command.VersionId ||
             command.ProjectId.Length != 0 && version.ProjectId != command.ProjectId) throw Invalid();
         return version;
     }
@@ -155,7 +168,7 @@ internal sealed partial class WorkerResourceCatalog(ResourceProviderHttp http, F
     internal async Task<ResourceTranslation> TranslateAsync(ResourceTranslationQuery query, CancellationToken token)
     {
         string language = Language();
-        if (language == "en" || !http.CountryPolicy.IsMainlandChina) return new(null);
+        if (query.Source.Provider != ResourceProvider.Modrinth || !http.ProviderEnabled(query.Source.Provider) || language == "en" || !http.CountryPolicy.IsMainlandChina) return new(null);
         string hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(query.Original)));
         using var document = await ReadAsync("translation",
             $"source={Source(query.Source.Provider)}&id={query.Source.ProjectId}&originalHash={hash}", language, query.Source.Provider, token).ConfigureAwait(false);

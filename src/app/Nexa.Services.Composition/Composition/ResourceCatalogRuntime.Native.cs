@@ -20,17 +20,17 @@ public static class ResourceCatalogRuntimeComposer
         => ComposeWithInstallation(source, observer, host, favoritesPath, installer, null);
     public static ResourceCatalogRuntime Compose(IResourceCatalogSource? source, IXsrDispatchObserver? observer,
         FoundationHost? host, string? favoritesPath, IMinecraftInstallationPort? installer, string? packagedCurseForgeApiKey)
-        => ComposeWithInstallation(source, observer, host, favoritesPath, installer, packagedCurseForgeApiKey);
+        => ComposeWithInstallation(source, observer, host, favoritesPath, installer);
     public static ResourceCatalogRuntime ComposeWithInstallation(IResourceCatalogSource? source, IXsrDispatchObserver? observer,
-        FoundationHost? host, string? favoritesPath, IMinecraftInstallationPort? installer, string? packagedCurseForgeApiKey)
+        FoundationHost? host, string? favoritesPath, IMinecraftInstallationPort? installer, string? packagedCurseForgeApiKey = null)
     {
         ArgumentNullException.ThrowIfNull(host);
         var client = host.NativeMinecraft;
         if (source is not null) client.AttachResourceCatalogSource(source);
         async Task InitializeAsync()
         {
-            await client.EnsureInstallationConfiguredAsync(RegionalPolicy.Current.CountryCode, packagedCurseForgeApiKey).ConfigureAwait(false);
-            await client.ConfigureResourcesAsync(favoritesPath, packagedCurseForgeApiKey).ConfigureAwait(false);
+            await client.EnsureInstallationConfiguredAsync(RegionalPolicy.Current.CountryCode).ConfigureAwait(false);
+            await client.ConfigureResourcesAsync(favoritesPath).ConfigureAwait(false);
         }
         Task initialization = InitializeAsync();
         _ = initialization.ContinueWith(static task => { _ = task.Exception; }, CancellationToken.None,

@@ -17,7 +17,10 @@ public sealed partial class MinecraftInstallService
     private async Task<PackSelection> SelectPackFilesAsync(MinecraftModpackCommand command, ModpackPlan plan, HashSet<string> excluded,
         ModpackInstallJournal journal, bool interactive, ITaskCenterTask task, int concurrency, CancellationToken token)
     {
-        var pinned = await journal.ReadFilesAsync(token).ConfigureAwait(false);
+        // A persisted plan from a previous version may contain provider links.
+        // The archive already pins exact project/file IDs. Resolve them anew on recovery.
+        bool live = plan.CurseFiles.Count > 0;
+        var pinned = live ? null : await journal.ReadFilesAsync(token).ConfigureAwait(false);
         var files = pinned?.ToList() ?? plan.Files.Where(f => !f.Optional || command.IncludeOptional && !excluded.Contains("path:" + f.Path)).ToList();
         List<UnresolvedPackFile> unresolved = [];
         if (pinned is null)
@@ -27,7 +30,7 @@ public sealed partial class MinecraftInstallService
         }
         ValidatePackSelection(plan, files);
         // Only a complete plan can stand in for the archive on a subsequent process restart.
-        if (pinned is null && unresolved.Count == 0) await journal.SaveFilesAsync(files.ToArray(), token).ConfigureAwait(false);
+        if (!live && pinned is null && unresolved.Count == 0) await journal.SaveFilesAsync(files.ToArray(), token).ConfigureAwait(false);
         return new(files, unresolved);
     }
 
@@ -109,14 +112,16 @@ public sealed partial class MinecraftInstallService
 
             retry = true;
             pending = pending.Where((_, index) => failed[index] is not null).ToList();
-            if (unresolved.Count > 0)
+            var liveRetries = pending.Where(file => file.CurseSource is not null).ToArray();
+            if (unresolved.Count > 0 || liveRetries.Length > 0)
             {
-                var references = unresolved.Select(item => item.Reference).ToArray();
+                var references = unresolved.Select(item => item.Reference).Concat(liveRetries.Select(file => file.CurseSource!)).ToArray();
+                pending.RemoveAll(file => file.CurseSource is not null);
+                selection.Files.RemoveAll(liveRetries.ToHashSet().Contains);
                 unresolved.Clear();
                 var resolved = await ResolveCurseForgePackFilesAsync(references, token, unresolved, task, policy.Concurrency).ConfigureAwait(false);
                 selection.Files.AddRange(resolved);
                 ValidatePackSelection(plan, selection.Files);
-                if (unresolved.Count == 0) await journal.SaveFilesAsync(selection.Files.ToArray(), token).ConfigureAwait(false);
                 pending.AddRange(resolved);
             }
         }
@@ -262,8 +267,9 @@ public sealed partial class MinecraftInstallService
         foreach (var issue in issues)
         {
             token.ThrowIfCancellationRequested();
-            await output.WriteLineAsync(DescribePackIssue(issue)).ConfigureAwait(false);
-            if (issue.ProjectPage is not null) await output.WriteLineAsync(issue.ProjectPage).ConfigureAwait(false);
+            // Keep only manifest identifiers and a local reason, never a provider URL or API name.
+            await output.WriteLineAsync(issue.ProjectId == 0 ? DescribePackIssue(issue)
+                : $"CurseForge（项目 {issue.ProjectId}，文件 {issue.FileId}）：{issue.Reason}").ConfigureAwait(false);
         }
     }
 }

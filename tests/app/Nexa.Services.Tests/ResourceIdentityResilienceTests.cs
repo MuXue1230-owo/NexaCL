@@ -17,66 +17,47 @@ internal static partial class Program
             byte[] bytes = "a b\r\nc"u8.ToArray();
             await File.WriteAllBytesAsync(Path.Combine(directory, "fixture.jar"), bytes);
             string sha512 = Convert.ToHexString(SHA512.HashData(bytes)).ToLowerInvariant();
-            var modrinth = new JsonObject { [sha512] = new JsonObject { ["project_id"] = "ValidProject", ["id"] = "ValidVersion" } };
-            var curseForgeMatch = new JsonObject
-            {
-                ["file"] = new JsonObject
-                {
-                    ["modId"] = 123,
-                    ["id"] = 456,
-                    ["fileFingerprint"] = 1621425345,
-                    ["hashes"] = new JsonArray((JsonNode)new JsonObject { ["algo"] = 1, ["value"] = Convert.ToHexString(SHA1.HashData(bytes)) })
-                }
-            };
-            string healthyModrinth = modrinth.ToJsonString();
-            string healthyCurseForge = new JsonObject { ["data"] = new JsonObject { ["exactMatches"] = new JsonArray((JsonNode)curseForgeMatch) } }.ToJsonString();
-            string invalidModrinthId = new JsonObject { [sha512] = new JsonObject { ["project_id"] = "../other", ["id"] = "ValidVersion" } }.ToJsonString();
-            string nullModrinthMatch = new JsonObject { [sha512] = null }.ToJsonString();
-            var scenarios = new (ResourceProvider Malformed, string Body)[]
-            {
-                (ResourceProvider.Modrinth, "null"), (ResourceProvider.Modrinth, "[]"),
-                (ResourceProvider.Modrinth, nullModrinthMatch), (ResourceProvider.Modrinth, invalidModrinthId),
-                (ResourceProvider.Modrinth, new JsonObject { [sha512] = new JsonObject { ["project_id"] = "ValidProject", ["id"] = "ValidVersion",
-                    ["files"] = new JsonArray((JsonNode)new JsonObject { ["hashes"] = new JsonObject { ["sha512"] = new string('f', 128) } }) } }.ToJsonString()),
-                (ResourceProvider.CurseForge, "null"), (ResourceProvider.CurseForge, "[]"),
-                (ResourceProvider.CurseForge, "{}"), (ResourceProvider.CurseForge, "{\"data\":null}"),
-                (ResourceProvider.CurseForge, "{\"data\":{\"exactMatches\":null}}"),
-                (ResourceProvider.CurseForge, "{\"data\":{\"exactMatches\":{}}}"),
-                (ResourceProvider.CurseForge, "{\"data\":{\"exactMatches\":[null]}}"),
-                (ResourceProvider.CurseForge, "{\"data\":{\"exactMatches\":[{\"file\":null}]}}"),
-                (ResourceProvider.CurseForge, "{\"data\":{\"exactMatches\":[{\"file\":{\"hashes\":{}}}]}}"),
-                (ResourceProvider.CurseForge, "{\"data\":{\"exactMatches\":[{\"file\":{\"id\":456,\"modId\":123,\"hashes\":[null]}}]}}")
-            };
-            foreach (var scenario in scenarios)
+            byte[] unknown = ResourceJar("not-on-modrinth");
+            string local = Path.Combine(directory, "unknown.jar.disabled");
+            await File.WriteAllBytesAsync(local, unknown);
+            string other = Convert.ToHexStringLower(SHA512.HashData(unknown));
+            foreach (string malformed in new[] { "null", "{}", "{\"id\":2}", "{\"project_id\":\"?\",\"id\":\"A\"}",
+                "{\"id\":\"X\",\"project_id\":\"Y\",\"files\":[{\"hashes\":{\"sha512\":\"invalid\"}}]}" })
             {
                 int calls = 0;
                 using var http = new HttpClient(new ResourceHttp(request =>
                 {
                     calls++;
-                    var provider = request.RequestUri!.AbsolutePath.EndsWith("version_files", StringComparison.Ordinal) ? ResourceProvider.Modrinth : ResourceProvider.CurseForge;
-                    string body = provider == scenario.Malformed ? scenario.Body : provider == ResourceProvider.Modrinth ? healthyModrinth : healthyCurseForge;
+                    AssertTrue(request.RequestUri!.AbsolutePath.EndsWith("/version_files", StringComparison.Ordinal));
+                    AssertFalse(request.Headers.Contains("x-api-key"));
+                    string body = new JsonObject
+                    {
+                        [sha512] = new JsonObject { ["project_id"] = "ValidProject", ["id"] = "ValidVersion" },
+                        [other] = JsonNode.Parse(malformed)
+                    }.ToJsonString();
                     return new(HttpStatusCode.OK) { Content = new StringContent(body) };
                 }));
-                var context = await new ResourceInstanceService(new(http, "")).ReadAsync(new(root, "fixture"), default);
-                AssertEqual(2, calls); AssertEqual(1, context.Installed.Count);
-                AssertEqual(scenario.Malformed == ResourceProvider.Modrinth ? ResourceProvider.CurseForge : ResourceProvider.Modrinth, context.Installed[0].Source.Provider);
-                AssertTrue(context.Notice is not null);
-                AssertFalse(context.Notice!.Contains(scenario.Body, StringComparison.Ordinal));
+                using var identities = new ResourceInstanceService(new(http, "obsolete"));
+                var context = await identities.ReadAsync(new(root, "fixture"), default);
+                AssertEqual(1, calls);
+                AssertEqual(ResourceProvider.Modrinth, context.Installed.Single().Source.Provider);
+                AssertEqual("ValidProject", context.Installed.Single().Source.ProjectId);
+                AssertTrue(context.Notice is not null && !context.Notice.Contains(malformed, StringComparison.Ordinal));
+                AssertTrue((await File.ReadAllBytesAsync(local)).SequenceEqual(unknown));
             }
-            // A malformed row must not discard other verified rows from the same provider either.
-            string partiallyMalformed = new JsonObject { ["data"] = new JsonObject { ["exactMatches"] = new JsonArray((JsonNode)curseForgeMatch.DeepClone(), null) } }.ToJsonString();
-            using (var http = new HttpClient(new ResourceHttp(request => new(HttpStatusCode.OK)
-            { Content = new StringContent(request.RequestUri!.AbsolutePath.EndsWith("version_files", StringComparison.Ordinal) ? healthyModrinth : partiallyMalformed) })))
+            foreach (string malformed in new[] { "[]", "null", "not-json" })
             {
-                var context = await new ResourceInstanceService(new(http, "")).ReadAsync(new(root, "fixture"), default);
-                AssertEqual(2, context.Installed.Count); AssertTrue(context.Notice is not null);
+                using var http = new HttpClient(new ResourceHttp(_ => new(HttpStatusCode.OK) { Content = new StringContent(malformed) }));
+                using var identities = new ResourceInstanceService(new(http));
+                var context = await identities.ReadAsync(new(root, "fixture"), default);
+                AssertEqual(0, context.Installed.Count); AssertTrue(context.Notice is not null);
             }
             using var cancelled = new CancellationTokenSource();
             using var cancellationHttp = new HttpClient(new ResourceHttp(request =>
             {
-                bool isModrinth = request.RequestUri!.AbsolutePath.EndsWith("version_files", StringComparison.Ordinal);
-                if (!isModrinth) cancelled.Cancel();
-                return new(HttpStatusCode.OK) { Content = new StringContent(isModrinth ? healthyModrinth : healthyCurseForge) };
+                AssertTrue(request.RequestUri!.AbsolutePath.EndsWith("/version_files", StringComparison.Ordinal));
+                cancelled.Cancel();
+                return new(HttpStatusCode.OK) { Content = new StringContent("{}") };
             }));
             bool propagated = false;
             try { await new ResourceInstanceService(new(cancellationHttp, "")).ReadAsync(new(root, "fixture"), cancelled.Token); }

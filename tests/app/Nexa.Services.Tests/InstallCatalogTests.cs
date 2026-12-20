@@ -65,7 +65,7 @@ internal static partial class Program
             AssertEqual("0.16.0", (await source.GetLoadersAsync(InstallLoader.Fabric, "1.20.1", default)).Single().Id);
             var addon = await source.GetLoadersAsync(InstallLoader.FabricApi, "1.20.1", default);
             AssertEqual(1, addon.Count);
-            AssertEqual(policy.IsMainlandChina, handler.Requests.Any(uri => uri.Host == "mod.mcimirror.top"));
+            AssertFalse(handler.Requests.Any(uri => uri.Host is "mod.mcimirror.top" or "api.pcln.top"));
             AssertTrue(handler.Requests.Any(uri => uri.Host == "api.modrinth.com"));
             AssertTrue(handler.Requests.All(uri => uri.Host != "api.curseforge.com"));
         }
@@ -95,8 +95,7 @@ internal static partial class Program
             {
                 "optifine.net" => "OptiFine_1.20.1_HD_U_I6.jar",
                 "meta.fabricmc.net" => """[{"loader":{"version":"0.16.0","stable":true}}]""",
-                "api.modrinth.com" => """[{"version_number":"0.92.0","version_type":"release","files":[{"filename":"fixture.jar","url":"https://cdn.modrinth.com/fixture.jar","hashes":{"sha1":"abc"}}]}]""",
-                "mod.mcimirror.top" => """{"data":[{"id":123,"fileName":"fixture.jar","downloadUrl":"https://edge.forgecdn.net/fixture.jar","releaseType":1,"hashes":[{"algo":1,"value":"abc"}],"gameVersions":["1.20.1"]}]}""",
+                "api.modrinth.com" => """[{"version_number":"0.92.0","version_type":"release","files":[{"filename":"fixture.jar","url":"https://cdn.modrinth.com/fixture.jar","size":3,"hashes":{"sha1":"a9993e364706816aba3e25717850c26c9cd0d89d"}}]}]""",
                 _ => throw new InvalidOperationException("Unexpected catalog request: " + uri.Host)
             };
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
@@ -188,37 +187,45 @@ internal static partial class Program
         selected.Clear(); selected[InstallLoader.Cleanroom] = new("0.6.9-alpha", "");
         AssertTrue(InstallCompatibility.BuildNotice(InstallLoader.OptiFine, opti, selected)!.Contains("崩溃", StringComparison.Ordinal));
         using HttpClient http = new(new OptiFabricFixtureHandler());
-        var bridge = await new HttpInstallCatalogSource(http).GetLoadersAsync(InstallLoader.OptiFabric, "1.20.1", default);
+        var bridge = await new HttpInstallCatalogSource(http) { LiveCatalog = true }.GetLoadersAsync(InstallLoader.OptiFabric, "1.20.1", default);
         AssertEqual(1, bridge.Count); AssertEqual("1.14.3", bridge[0].Id);
         AssertEqual(">=0.8.0", bridge[0].FabricRequirement); AssertTrue(bridge[0].Warning is null);
-        AssertEqual(0, (await new HttpInstallCatalogSource(http).GetLoadersAsync(InstallLoader.OptiFabric, "1.20.2", default)).Count);
+        AssertEqual(0, (await new HttpInstallCatalogSource(http) { LiveCatalog = true }.GetLoadersAsync(InstallLoader.OptiFabric, "1.20.2", default)).Count);
     }
     private sealed class OptiFabricFixtureHandler : HttpMessageHandler
     {
+        private static byte[] Bridge()
+        {
+            using MemoryStream memory = new();
+            using (var zip = new System.IO.Compression.ZipArchive(memory, System.IO.Compression.ZipArchiveMode.Create, true))
+            using (var writer = new StreamWriter(zip.CreateEntry("fabric.mod.json").Open()))
+                writer.Write("""{"id":"optifabric","version":"1.14.3","depends":{"fabricloader":">=0.8.0","minecraft":["1.20.1"]}}""");
+            return memory.ToArray();
+        }
+        private readonly byte[] _bridge = Bridge();
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
-            HttpContent content;
             if (request.RequestUri!.Host == "edge.forgecdn.net")
-            {
-                using MemoryStream memory = new();
-                using (var zip = new System.IO.Compression.ZipArchive(memory, System.IO.Compression.ZipArchiveMode.Create, true))
-                using (var writer = new StreamWriter(zip.CreateEntry("fabric.mod.json").Open()))
-                    writer.Write("""{"id":"optifabric","version":"1.14.3","depends":{"fabricloader":">=0.8.0","minecraft":["1.20.1"]}}""");
-                content = new ByteArrayContent(memory.ToArray());
-            }
-            else
-            {
-                AssertTrue(request.RequestUri.AbsolutePath.Contains("322385", StringComparison.Ordinal));
-                AssertTrue(request.RequestUri.Query.Contains("modLoaderType=4", StringComparison.Ordinal));
-                content = new StringContent("""{"data":[{"id":1,"fileName":"optifabric-1.14.3.jar","downloadUrl":"https://edge.forgecdn.net/file.jar","releaseType":1}]}""");
-            }
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(_bridge) });
+            AssertLiveRequest(request);
+            AssertTrue(request.RequestUri.Query.Contains("curseforge=322385", StringComparison.Ordinal));
+            AssertTrue(request.RequestUri.Query.Contains("loader=fabric", StringComparison.Ordinal));
+            return Task.FromResult(LiveAddon("322385", "fabric", "optifabric-1.14.3.jar", _bridge));
         }
+    }
+    private static HttpResponseMessage LiveAddon(string id, string loader, string fileName, byte[] content)
+    {
+        string version = LiveVersion.Replace("123", id, StringComparison.Ordinal)
+            .Replace("1.21.1", "1.20.1", StringComparison.Ordinal).Replace("fabric", loader, StringComparison.Ordinal)
+            .Replace("a.jar", fileName, StringComparison.Ordinal)
+            .Replace(new string('b', 40), Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(content)), StringComparison.Ordinal)
+            .Replace("\"size\":8", "\"size\":" + content.Length, StringComparison.Ordinal);
+        return LiveReply("detail", "\"project\":" + LiveCard.Replace("123", id, StringComparison.Ordinal) + ",\"versions\":[" + version + "]");
     }
     private static async ValueTask InstallCatalogParsesProviderContracts()
     {
         using HttpClient http = new(new CatalogFixtureHandler());
-        HttpInstallCatalogSource source = new(http);
+        HttpInstallCatalogSource source = new(http) { LiveCatalog = true };
         AssertEqual("26.1", (await source.GetGamesAsync(default))[0].Id);
         foreach ((InstallLoader loader, string game, string expected) in new[]
         {
@@ -230,7 +237,7 @@ internal static partial class Program
             (InstallLoader.LabyMod, "1.20.1", "production+4.3+abc")
         }) AssertEqual(expected, (await source.GetLoadersAsync(loader, game, default))[0].Id);
         var addons = await source.GetLoadersAsync(InstallLoader.FabricApi, "1.20.1", default);
-        AssertEqual(1, addons.Count); AssertEqual(2, addons[0].Downloads!.Count);
+        AssertEqual(1, addons.Count); AssertEqual("Modrinth", addons[0].Downloads!.Single().Source);
         AssertTrue(addons[0].Warning is null);
         AssertTrue(InstallCompatibility.UnavailableReason(InstallLoader.Cleanroom, "1.20.1") is not null);
         AssertTrue(InstallCompatibility.UnavailableReason(InstallLoader.Fabric, "1.12.2") is not null);
@@ -246,8 +253,8 @@ internal static partial class Program
     {
         foreach (bool failModrinth in new[] { true, false })
         {
-            using HttpClient http = new(new CatalogFixtureHandler(failModrinth, !failModrinth, "fixture-key"));
-            HttpInstallCatalogSource source = new(http, "fixture-key");
+            using HttpClient http = new(new CatalogFixtureHandler(failModrinth, !failModrinth));
+            HttpInstallCatalogSource source = new(http, "fixture-key") { LiveCatalog = true };
             var versions = await source.GetLoadersAsync(InstallLoader.FabricApi, "1.20.1", default);
             AssertEqual(1, versions.Count); AssertEqual(1, versions[0].Downloads!.Count);
             AssertEqual(failModrinth ? "CurseForge" : "Modrinth", versions[0].Downloads![0].Source);
@@ -255,7 +262,7 @@ internal static partial class Program
         }
         using HttpClient failedHttp = new(new CatalogFixtureHandler(true, true));
         bool failed = false;
-        try { await new HttpInstallCatalogSource(failedHttp).GetLoadersAsync(InstallLoader.Qsl, "1.20.1", default); }
+        try { await new HttpInstallCatalogSource(failedHttp) { LiveCatalog = true }.GetLoadersAsync(InstallLoader.Qsl, "1.20.1", default); }
         catch (IOException) { failed = true; }
         AssertTrue(failed);
     }
@@ -301,21 +308,36 @@ internal static partial class Program
         public Task<IReadOnlyList<InstallCatalogVersion>> GetGamesAsync(CancellationToken token) => First.Task;
         public Task<IReadOnlyList<InstallCatalogVersion>> GetLoadersAsync(InstallLoader loader, string game, CancellationToken token) => game == "1.20.1" ? First.Task : Second.Task;
     }
-    private sealed class CatalogFixtureHandler(bool failModrinth = false, bool failCurseForge = false, string? expectedKey = null) : HttpMessageHandler
+    private sealed class CatalogFixtureHandler(bool failModrinth = false, bool failCurseForge = false) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             string host = request.RequestUri!.Host;
-            if (host == "api.curseforge.com" && expectedKey is not null)
-                AssertTrue(request.Headers.GetValues("x-api-key").Single() == CurseForgeCredentials.ResolveApiKey(expectedKey));
-            if (host != "api.curseforge.com") AssertFalse(request.Headers.Contains("x-api-key"));
-            if (host == "mod.mcimirror.top") AssertTrue(!request.Headers.Contains("x-api-key"));
-            if (failModrinth && host == "api.modrinth.com" || failCurseForge && host is "api.curseforge.com" or "mod.mcimirror.top")
+            AssertFalse(request.Headers.Contains("x-api-key"));
+            AssertFalse(host is "api.curseforge.com" or "mod.mcimirror.top");
+            bool live = request.RequestUri.Query.Contains("curseforge=", StringComparison.Ordinal);
+            if (host == "api.pcln.top" && (live ? failCurseForge : failModrinth))
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+            if (host == "api.pcln.top")
+            {
+                AssertLiveRequest(request);
+                bool quilt = request.RequestUri.Query.Contains("loader=quilt", StringComparison.Ordinal);
+                if (!live)
+                {
+                    string id = quilt ? "qvIfYCYJ" : "P7dR8mSH";
+                    AssertTrue(request.RequestUri.Query.Contains("modrinth=" + id, StringComparison.Ordinal));
+                    string mr = WorkerVersion(new string('a', 128)).Replace("ABC123", id, StringComparison.Ordinal)
+                        .Replace("1.21.1", "1.20.1", StringComparison.Ordinal).Replace("fabric", quilt ? "quilt" : "fabric", StringComparison.Ordinal)
+                        .Replace("\"number\":\"1.0\"", "\"number\":\"0.92.0\"", StringComparison.Ordinal)
+                        .Replace("a.jar", "fixture.jar", StringComparison.Ordinal).Replace("\"size\":8", "\"size\":3", StringComparison.Ordinal)
+                        .Replace("\"sha1\":null", "\"sha1\":\"a9993e364706816aba3e25717850c26c9cd0d89d\"", StringComparison.Ordinal);
+                    return Task.FromResult(WorkerReply("detail", "\"project\":" + WorkerCard.Replace("ABC123", id, StringComparison.Ordinal) + ",\"versions\":[" + mr + "]", "en"));
+                }
+                return Task.FromResult(LiveAddon(quilt ? "634179" : "306612", quilt ? "quilt" : "fabric", "fixture.jar", "abc"u8.ToArray()));
+            }
             string body = host switch
             {
-                "api.modrinth.com" => """[{"version_number":"0.92.0","version_type":"release","files":[{"filename":"fixture.jar","url":"https://cdn.modrinth.com/fixture.jar","hashes":{"sha1":"abc"}}]}]""",
-                "mod.mcimirror.top" or "api.curseforge.com" => """{"data":[{"id":123,"fileName":"fixture.jar","downloadUrl":"https://edge.forgecdn.net/fixture.jar","releaseType":1,"hashes":[{"algo":1,"value":"abc"}],"gameVersions":["1.20.1"]}]}""",
+                "api.modrinth.com" => """[{"version_number":"0.92.0","version_type":"release","files":[{"filename":"fixture.jar","url":"https://cdn.modrinth.com/fixture.jar","size":3,"hashes":{"sha1":"a9993e364706816aba3e25717850c26c9cd0d89d"}}]}]""",
                 "piston-meta.mojang.com" => """{"versions":[{"id":"26.1","type":"release"}]}""",
                 "maven.minecraftforge.net" => "<metadata><version>1.20.1-47.2.0</version><version>1.20.2-48.0.0</version></metadata>",
                 "maven.neoforged.net" => "<metadata><version>21.1.7</version><version>21.2.0-beta</version></metadata>",

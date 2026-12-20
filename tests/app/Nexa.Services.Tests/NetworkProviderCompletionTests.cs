@@ -39,6 +39,15 @@ internal static partial class Program
         AssertTrue(pool.TraceSnapshot().All(trace => !trace.ToString().Contains("secret", StringComparison.Ordinal)
             && !trace.ToString().Contains("/private", StringComparison.Ordinal)));
         policy = policy with { ModrinthProviderEnabled = true };
+        const string gateway = "https://api.pcln.top/v2/launcher/resources/";
+        foreach (string path in new[] { "pack-files", "search", "search?source=all", "search?source=curseforge",
+            "version?source=curseforge&id=1&version=2", "detail?modrinth=ABC&curseforge=1", "detail?%63urseforge=1" })
+            AssertFalse(NetworkProviderAdmission.IsAllowed(policy, new Uri(gateway + path)));
+        AssertTrue(NetworkProviderAdmission.IsAllowed(policy, new Uri(gateway + "search?source=modrinth&q=curseforge")));
+        AssertTrue(NetworkProviderAdmission.IsAllowed(policy, new Uri(gateway + "detail?modrinth=ABC")));
+        var onlyLive = policy with { ModrinthProviderEnabled = false, CurseForgeProviderEnabled = true };
+        AssertTrue(NetworkProviderAdmission.IsAllowed(onlyLive, new Uri(gateway + "detail?curseforge=1")));
+        AssertFalse(NetworkProviderAdmission.IsAllowed(onlyLive, new Uri(gateway + "search?source=modrinth")));
         for (int index = 0; index < 270; index++) using (var response = await client.GetAsync("https://api.modrinth.com/ok")) { }
         AssertEqual(256, pool.TraceSnapshot().Count);
         policy = policy with { TraceEnabled = false };

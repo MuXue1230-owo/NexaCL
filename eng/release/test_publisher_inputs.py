@@ -1,4 +1,5 @@
 import contextlib
+from verify_public_catalog import SENTINEL, check_payload
 import io
 import json
 import tempfile
@@ -90,8 +91,50 @@ class PublisherInputs(unittest.TestCase):
         result, message = self.result(HAS_MARKET_SIDECAR_READ_TOKEN="false", HAS_CURSEFORGE_API_KEY="false")
         self.assertEqual(0, result)
         self.assertIn("MARKET_SIDECAR_READ_TOKEN", message)
-        self.assertIn("CURSEFORGE_API_KEY", message)
+        self.assertNotIn("CURSEFORGE_API_KEY", message)
         self.assertEqual("source_only=true\n", self.output.read_text())
+
+    def test_no_provider_credentials_are_inputs_or_workflow_values(self):
+        self.assertNotIn("CURSEFORGE_API_KEY", INPUTS)
+        for event in ("push", "workflow_dispatch", "release"):
+            result, message = self.result(GITHUB_EVENT_NAME=event, GITHUB_REF="refs/tags/v2.0.0.alpha.35",
+                                          HAS_CURSEFORGE_API_KEY="false")
+            self.assertEqual(0, result)
+            self.assertNotIn("CURSEFORGE", message)
+        for path in (ROOT / ".github/workflows").glob("*.yml"):
+            self.assertNotRegex(path.read_text(encoding="utf-8"), r"(?i)curse_?forge_?api_?key|validate-resource-credentials")
+        for path in ["launcher-package.yml", "xsr-ci.yml", "macos-render-once.yml"]:
+            self.assertIn("verify_public_catalog.py", (ROOT / ".github/workflows" / path).read_text(encoding="utf-8"))
+        for path in ["Nexa.Desktop.csproj", "Program.cs"]:
+            self.assertNotIn("NexaCurseForgeApiKey", (ROOT / "src/app/Nexa.Desktop" / path).read_text(encoding="utf-8"))
+
+    def test_credential_detector_rejects_injected_canaries_even_across_read_boundaries(self):
+        with self.assertRaises(ValueError):
+            check_payload(self.root)
+        (self.root / "Nexa.Desktop").write_bytes(b"launcher")
+        ui = self.root / "nexa-ui.dll"
+        ui.write_bytes(b"safe")
+        self.assertGreaterEqual(check_payload(self.root), 2)
+        for encoding in ("utf-8", "utf-16le", "utf-16be"):
+            for value in (SENTINEL, "NexaCurseForgeApiKey", "CURSEFORGE_API_KEY"):
+                ui.write_bytes(b"-" * (1024 * 1024 - 6) + value.encode(encoding))
+                with self.assertRaises(ValueError) as failure:
+                    check_payload(self.root)
+                self.assertNotIn(value, str(failure.exception))
+
+    def test_final_payload_includes_extensionless_files_and_rejects_loose_credentials(self):
+        (self.root / "Nexa.Desktop").write_bytes(b"launcher")
+        for name, data in [("nexa-ui", SENTINEL.encode()), ("settings.ini", b"CURSEFORGE_API_KEY"),
+                           ("api-client.pfx", b"test"), ("test.P12", b"test")]:
+            with self.subTest(name=name):
+                path = self.root / name
+                path.write_bytes(data)
+                with self.assertRaises(ValueError):
+                    check_payload(self.root)
+                path.unlink()
+        workflow = (ROOT / ".github/workflows/launcher-package.yml").read_text(encoding="utf-8")
+        self.assertLess(workflow.index("independent_sidecars.py stage"), workflow.index("verify_public_catalog.py"))
+        self.assertLess(workflow.index("verify_public_catalog.py"), workflow.index("Build native installers"))
 
     def test_tag_release_and_manual_packaging_never_fall_back(self):
         for event, ref in [("push", "refs/tags/v2.0.0.alpha.35"), ("release", "refs/tags/2.0.0.alpha.35"),

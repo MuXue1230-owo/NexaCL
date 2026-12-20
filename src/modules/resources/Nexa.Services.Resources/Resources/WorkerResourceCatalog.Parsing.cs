@@ -36,7 +36,7 @@ internal sealed partial class WorkerResourceCatalog
     private static bool Valid(ResourceProvider provider, string id) => provider switch
     {
         ResourceProvider.Modrinth => id.Length is > 0 and <= 64 && id.All(char.IsAsciiLetterOrDigit),
-        ResourceProvider.CurseForge => id.Length is > 0 and <= 19 && id[0] != '0' && id.All(char.IsAsciiDigit),
+        ResourceProvider.CurseForge => id.Length is > 0 and <= 10 && id[0] != '0' && id.All(char.IsAsciiDigit) && int.TryParse(id, out _),
         _ => false
     };
 
@@ -85,7 +85,7 @@ internal sealed partial class WorkerResourceCatalog
             IsLibrary = Flag(row, "isLibrary"),
             IconUrl = icon,
             Sources = Array.AsReadOnly(sources),
-            ChineseDescription = language != "en" && http.CountryPolicy.IsMainlandChina ? Optional(row, "translatedDescription") : null
+            ChineseDescription = source.Provider == ResourceProvider.Modrinth && language != "en" && http.CountryPolicy.IsMainlandChina ? Optional(row, "translatedDescription") : null
         };
     }
 
@@ -126,10 +126,9 @@ internal sealed partial class WorkerResourceCatalog
             uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0 || url.Contains('\\') ||
             (project.Provider == ResourceProvider.Modrinth
                 ? uri.Host != "cdn.modrinth.com" || !uri.AbsolutePath.StartsWith("/data/" + project.ProjectId + "/versions/", StringComparison.Ordinal)
-                : uri.Host is not ("media.forgecdn.net" or "mediafilez.forgecdn.net" or "edge.forgecdn.net")
-                    || !uri.AbsolutePath.StartsWith("/files/", StringComparison.Ordinal))) throw Invalid();
+                : !ResourceCatalogGateway.IsApprovedFile(url, Text(row, "name", 240)))) throw Invalid();
         string? sha1 = Optional(row, "sha1"), sha512 = Optional(row, "sha512");
-        if ((sha1 is null && sha512 is null) || (sha1 is not null && (sha1.Length != 40 || !sha1.All(char.IsAsciiHexDigit)))
+        if ((sha1 is null && (sha512 is null || project.Provider == ResourceProvider.CurseForge)) || (sha1 is not null && (sha1.Length != 40 || !sha1.All(char.IsAsciiHexDigit)))
             || (sha512 is not null && (sha512.Length != 128 || !sha512.All(char.IsAsciiHexDigit)))) throw Invalid();
         long size = Integer(row, "size");
         return size > 0 ? new(Text(row, "name", 240), url, size, sha1, sha512) : throw Invalid();

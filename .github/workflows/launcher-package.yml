@@ -32,8 +32,6 @@ on:
         required: true
       NEXA_SHELL_SIGNING_PFX_PASSWORD:
         required: true
-      CURSEFORGE_API_KEY:
-        required: true
       PCLN_API_CLIENT_PFX_BASE64:
         required: true
 permissions:
@@ -139,24 +137,14 @@ jobs:
       - name: Publish NativeAOT bootstrap, admission Host and UI runtime
         shell: bash
         env:
-          NexaCurseForgeApiKey: ${{ secrets.CURSEFORGE_API_KEY }}
           NexaMicrosoftClientId: ${{ secrets.CLIENT_ID }}
           NexaLittleSkinClientId: ${{ secrets.LITTLESKIN_CLIENT_ID }}
         run: |
           set -euo pipefail
-          if [[ -z "$NexaCurseForgeApiKey" && ( "$GITHUB_REPOSITORY" == Nexa-MC/PCL-N || "$GITHUB_REPOSITORY" == Nexa-MC/NexaCL || "$GITHUB_REF" == refs/tags/* ) ]]; then
-            echo 'CURSEFORGE_API_KEY is required for official launcher artifacts' >&2
-            exit 1
-          fi
           python eng/release/publish_launcher.py --rid '${{ matrix.rid }}' \
             -p:XsrVersionPrefix="$VERSION_PREFIX" -p:XsrVersionChannel="$VERSION_CHANNEL" \
             -p:XsrVersionSequence="$VERSION_SEQUENCE" -p:XsrCommitShort="$COMMIT_SHORT" \
             --output "$RUNNER_TEMP/launcher"
-          if [[ -n "$NexaCurseForgeApiKey" ]]; then
-            binary="$RUNNER_TEMP/launcher/Nexa.Desktop"
-            if [[ '${{ matrix.rid }}' == win-* ]]; then binary="${binary}.exe"; fi
-            "$binary" --validate-resource-credentials
-          fi
       - name: Verify native Host module boundary
         shell: bash
         run: python eng/release/smoke_native_modules.py --payload "$RUNNER_TEMP/launcher"
@@ -196,7 +184,6 @@ jobs:
       - name: Verify UI bytes are independent of product and Git versions
         shell: bash
         env:
-          NexaCurseForgeApiKey: ${{ secrets.CURSEFORGE_API_KEY }}
           NexaMicrosoftClientId: ${{ secrets.CLIENT_ID }}
           NexaLittleSkinClientId: ${{ secrets.LITTLESKIN_CLIENT_ID }}
         run: |
@@ -282,6 +269,9 @@ jobs:
           binary="$RUNNER_TEMP/launcher/Nexa.Desktop"
           if [[ '${{ matrix.rid }}' == win-* ]]; then binary="${binary}.exe"; fi
           python eng/release/independent_sidecars.py smoke "$RUNNER_TEMP/launcher" --host "$binary"
+      - name: Verify resource credential isolation in the complete launcher payload
+        shell: bash
+        run: python eng/release/verify_public_catalog.py "$RUNNER_TEMP/launcher"
       - name: Prepare persistent Windows Explorer signing identity
         if: runner.os == 'Windows'
         shell: pwsh

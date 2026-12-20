@@ -7,6 +7,10 @@ namespace Nexa.Services.Resources;
 public sealed class ResourceModpackOnlineService(IMinecraftInstallationPort installer, ResourceInstanceService instances,
     IResourceCatalogSource catalog, ResourceDownloadService downloader, ResourceOnlineInformationCache information, string archiveDirectory)
 {
+    internal delegate Task<ResourceIdentityMetadata> ArchiveLookup(ResourceInstanceService.Fingerprint file, bool mirror,
+        CancellationToken token, bool refresh, bool waitForRefresh);
+    internal ArchiveLookup IdentifyArchive { get; init; } = instances.IdentifyAsync;
+
     public ResourceModpackOnlineService(MinecraftInstallService installer, ResourceInstanceService instances,
         IResourceCatalogSource catalog, ResourceDownloadService downloader, ResourceOnlineInformationCache information, string archiveDirectory)
         : this((IMinecraftInstallationPort)installer, instances, catalog, downloader, information, archiveDirectory) { }
@@ -50,7 +54,7 @@ public sealed class ResourceModpackOnlineService(IMinecraftInstallationPort inst
         var identity = await ReadIdentityAsync(query, token).ConfigureAwait(false);
         if (identity is null) return new(query, null, null, null, [], "请选择已安装版本的原整合包，以识别在线来源。");
         var hash = identity.Fingerprint;
-        var matches = await instances.IdentifyAsync(new("source.pack", hash.Length, 0, hash.Sha512, hash.Sha1, hash.CurseForge, true),
+        var matches = await IdentifyArchive(new("source.pack", hash.Length, 0, hash.Sha512, hash.Sha1, hash.CurseForge, true),
             query.MirrorFirst, token, query.Refresh, waitForRefresh: query.Refresh).ConfigureAwait(false);
         foreach (var match in matches.Files)
         {
@@ -83,7 +87,7 @@ public sealed class ResourceModpackOnlineService(IMinecraftInstallationPort inst
         }
         return new(query, identity.ArchiveSha256, null, null, [], matches.Files.Length > 0
             ? "已识别整合包来源，项目资料暂时不可用，请稍后刷新。" : matches.Complete
-                ? "资源站尚未收录此整合包，可继续使用本地压缩包更新。" : "暂时无法连接整合包来源，请稍后刷新。")
+                ? "资源站尚未收录此整合包，可继续使用本地压缩包更新。" : "暂时无法确认整合包来源，可继续使用本地压缩包更新。")
         { IsStale = matches.IsStale, OriginalArchivePath = identity.OriginalArchive ?? query.OriginalArchivePath };
     }
 
@@ -160,6 +164,8 @@ public sealed class ResourceModpackOnlineService(IMinecraftInstallationPort inst
     private async Task<string> DownloadArchiveAsync(ResourceVersion version, bool mirror, CancellationToken token,
         Func<string, CancellationToken, Task>? onRetryReady = null)
     {
+        if (version.Provider == ResourceProvider.CurseForge)
+            return await DownloadArchiveCoreAsync(version, mirror, token, onRetryReady: onRetryReady).ConfigureAwait(false);
         var result = await information.ReadAsync("modpack-archive", ArchivePath(version), ResourceOnlineInformationCache.CatalogFresh,
             ResourceOnlineInformationCache.CatalogRetain, 2048, ResourceMetadataJsonContext.Default.ResourceMetadataEnvelopeResourceModpackArchiveMetadata,
             async ct => new ResourceModpackArchiveMetadata(await DownloadArchiveCoreAsync(version, mirror, ct, onRetryReady: onRetryReady).ConfigureAwait(false)),
@@ -167,17 +173,24 @@ public sealed class ResourceModpackOnlineService(IMinecraftInstallationPort inst
             allowStale: false, token: token).ConfigureAwait(false);
         return result.Path;
     }
+    // Keep only selection and integrity identity in the retry action. Re-check distribution before transfer.
+    private Nexa.Services.Tasks.ITaskCenterTask BeginArchiveRetry(ResourceReference source, string versionId, string destination,
+        bool mirror, Func<string, CancellationToken, Task>? onRetryReady)
+        => downloader.BeginArchiveTask(async (retry, cancellation) =>
+        {
+            var current = await ReadInstallVersionAsync(source, versionId, mirror, cancellation).ConfigureAwait(false);
+            if (ArchivePath(current) != destination) throw new IOException("整合包文件已更改，请重新选择。");
+            string ready = await DownloadArchiveCoreAsync(current, mirror, cancellation, retry).ConfigureAwait(false);
+            if (onRetryReady is not null) await onRetryReady(ready, cancellation).ConfigureAwait(false);
+        });
+
     private async Task<string> DownloadArchiveCoreAsync(ResourceVersion version, bool mirror, CancellationToken token,
         Nexa.Services.Tasks.ITaskCenterTask? retryTask = null, Func<string, CancellationToken, Task>? onRetryReady = null)
     {
         string destination = ArchivePath(version); ResourceOnlineInformationCache.CheckLinks(destination);
         bool cached = await VerifiedAsync(destination, version.File!, token).ConfigureAwait(false);
         if (cached && retryTask is null) return destination;
-        using var task = retryTask ?? downloader.BeginArchiveTask(async (retry, cancellation) =>
-        {
-            string ready = await DownloadArchiveCoreAsync(version, mirror, cancellation, retry).ConfigureAwait(false);
-            if (onRetryReady is not null) await onRetryReady(ready, cancellation).ConfigureAwait(false);
-        });
+        using var task = retryTask ?? BeginArchiveRetry(new(version.Provider, version.ProjectId), version.Id, destination, mirror, onRetryReady);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, task.CancellationToken);
         token = linked.Token;
         string? temporary = null;

@@ -1,10 +1,16 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Nexa.Services.Minecraft.Management;
 
 namespace Nexa.Services.Minecraft.Install;
 
-internal sealed record InstallTaskPlan(int Schema, Guid Id, DateTimeOffset CreatedAt, MinecraftInstallCommand Command);
+internal sealed record InstallTaskPlan(int Schema, Guid Id, DateTimeOffset CreatedAt, MinecraftInstallCommand Command)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? LiveSelections { get; init; }
+}
 internal enum InstallTaskStatus { Pending, RollbackRequested, Completed, RolledBack, Dismissed }
 internal sealed record InstallTaskStatusRecord(int Schema, Guid Id, InstallTaskStatus Status);
 
@@ -57,6 +63,7 @@ internal static class InstallTaskJournal
     {
         var plan = new InstallTaskPlan(2, Guid.ParseExact(Path.GetFileName(stage), "N"), DateTimeOffset.UtcNow, command);
         Validate(stage, command.RootDirectory, plan);
+        plan = WithoutLiveLinks(plan);
         string folder = Path.Combine(stage, DirectoryName);
         RecoveryBlobStore.CheckLinks(folder);
         Directory.CreateDirectory(folder);
@@ -87,7 +94,33 @@ internal static class InstallTaskJournal
         RecoveryRecordAuthority.Verify(path, bytes);
         var plan = JsonSerializer.Deserialize(bytes, InstallTaskJsonContext.Default.InstallTaskPlan) ?? throw new InvalidDataException("安装任务记录为空。");
         Validate(stage, root, plan);
-        return plan;
+        return WithoutLiveLinks(plan);
+    }
+
+    private static InstallTaskPlan WithoutLiveLinks(InstallTaskPlan plan)
+    {
+        if (plan.Command.Addons is not { Count: > 0 } addons || plan.LiveSelections is not null) return plan;
+        var selections = new Dictionary<string, string>(StringComparer.Ordinal);
+        var sanitized = addons.Select(addon =>
+        {
+            if (addon.Downloads?.FirstOrDefault(InstallCatalogInformationCache.IsLive) is not { } file) return addon;
+            selections.Add(addon.Kind.ToString(), SelectionDigest(file));
+            return addon with { Downloads = null };
+        }).ToArray();
+        return selections.Count == 0 ? plan : plan with
+        {
+            Schema = 3,
+            LiveSelections = selections,
+            Command = plan.Command with { Addons = sanitized }
+        };
+    }
+
+    // A signed local choice can be compared after a restart without retaining
+    // a provider record, its URL or an alternate download source.
+    internal static string SelectionDigest(InstallDownload file)
+    {
+        string identity = FormattableString.Invariant($"curseforge\n{file.FileName}\n{file.Size}\n{file.Sha1?.ToUpperInvariant()}");
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
     }
 
     private static void ValidateStage(string root, string stage)
@@ -104,7 +137,7 @@ internal static class InstallTaskJournal
     {
         ValidateStage(root, stage);
         var command = plan.Command ?? throw new InvalidDataException("安装任务缺少计划。");
-        if (plan.Schema is not (1 or 2) || plan.Id == Guid.Empty || plan.Id.ToString("N") != Path.GetFileName(stage)
+        if (plan.Schema is not (1 or 2 or 3) || (plan.Schema == 3) != (plan.LiveSelections is not null) || plan.Id == Guid.Empty || plan.Id.ToString("N") != Path.GetFileName(stage)
             || !Nexa.Core.PathIdentity.Comparer.Equals(command.RootDirectory, root)
             || !MinecraftVersionPaths.IsSafeReference(command.GameVersion)
             || !MinecraftVersionPaths.IsSafeReference(command.InstanceName)
@@ -120,6 +153,11 @@ internal static class InstallTaskJournal
         var addons = command.Addons ?? [];
         if (addons.Count > 12 || addons.Select(item => item.Kind).Distinct().Count() != addons.Count)
             throw new InvalidDataException("安装附加组件重复或过多。");
+        if (plan.LiveSelections is { } choices && (choices.Count is < 1 or > 12 ||
+            choices.Any(choice => choice.Value is not { Length: 64 } || !choice.Value.All(char.IsAsciiHexDigit)
+                || !addons.Any(addon => addon.Kind.ToString() == choice.Key && addon.Downloads is null)) ||
+            addons.Any(addon => addon.Downloads?.Any(InstallCatalogInformationCache.IsLive) == true)))
+            throw new InvalidDataException("实时附加组件的选择记录无效。");
         foreach (var addon in addons)
         {
             if (!Enum.IsDefined(addon.Kind) || !ValidText(addon.Version, 256) || addon.Downloads?.Count > 16)

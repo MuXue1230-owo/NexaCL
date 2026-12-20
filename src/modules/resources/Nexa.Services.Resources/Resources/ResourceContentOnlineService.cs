@@ -99,7 +99,7 @@ public sealed class ResourceContentOnlineService(ResourceInstanceService instanc
         if (fingerprint is null) throw new IOException("文件已变化，请刷新后重试。");
         var identified = preloaded ?? await instances.IdentifyAsync(fingerprint, query.MirrorFirst, token, refresh, query.WaitForRefresh).ConfigureAwait(false);
         if (preloaded is not null) identified = identified with { Files = identified.Files.Select(match => match with { FileName = file.Name, Enabled = fingerprint.Enabled }).ToArray() };
-        if (identified.Files.Length == 0) return new ResourceContentOnline(null, null, [], identified.Complete ? "模组站尚未收录此文件，已保留本地信息。" : "暂时无法连接模组站，已保留本地信息。") { IsStale = identified.IsStale };
+        if (identified.Files.Length == 0) return new ResourceContentOnline(null, null, [], identified.Complete ? "模组站尚未收录此文件，已保留本地信息。" : "暂时无法确认文件来源，已保留本地信息。") { IsStale = identified.IsStale };
         try
         {
             var edit = await MinecraftInstallEditService.ReadAsync(new(versions.Parent.FullName, Path.GetFileName(instance)), token).ConfigureAwait(false);

@@ -2,22 +2,21 @@ using System.Text.Json;
 
 namespace Nexa.Services.Resources;
 
-public sealed class ResourceProviderHttp(HttpClient http, string? curseForgeKey = null)
+public sealed class ResourceProviderHttp
 {
+    private readonly HttpClient http;
+    // Keep the previous constructor ABI. Provider credentials are never accepted or retained.
+    public ResourceProviderHttp(HttpClient http, string? curseForgeKey = null) => this.http = http;
     public RegionalPolicy CountryPolicy { get; init; } = RegionalPolicy.Current;
     public Func<string>? SourcePriority { get; init; }
+    internal Func<ResourceProvider, bool> ProviderEnabled { get; init; } = _ => true;
     internal TimeSpan RequestTimeout { get; init; } = TimeSpan.FromSeconds(30);
-    // This identity contains capability and endpoint policy, never the API key itself.
     internal string CachePolicyIdentity => ResourceOnlineInformationCache.Identity(CountryPolicy.CountryCode,
-        SourcePriority?.Invoke() ?? "follow-request", string.IsNullOrEmpty(_key) ? "no-official-key" : "official-key-available",
-        Mirror, "https://api.modrinth.com/v2/", "https://api.curseforge.com/v1/");
+        SourcePriority?.Invoke() ?? "follow-request", "modrinth-only-v2",
+        Mirror, "https://api.modrinth.com/v2/");
     private ResourceSourceResolution? _lastResolution;
     public ResourceSourceResolution? LastResolution => Volatile.Read(ref _lastResolution);
     internal const string Mirror = "https://mod.mcimirror.top";
-    private readonly string? _key = curseForgeKey ?? ResolveApiKey(null);
-
-    internal static string? ResolveApiKey(string? packagedFallback, Func<string, string?>? readEnvironment = null)
-        => CurseForgeCredentials.ResolveApiKey(packagedFallback, readEnvironment);
     public Task<JsonDocument> ReadAsync(ResourceProvider provider, string path, bool mirrorFirst, CancellationToken token) => SendAsync(provider, path, mirrorFirst, null, token);
     public Task<JsonDocument> PostAsync(ResourceProvider provider, string path, bool mirrorFirst, string json, CancellationToken token) => SendAsync(provider, path, mirrorFirst, json, token);
     private async Task<JsonDocument> SendAsync(ResourceProvider provider, string path, bool mirrorFirst, string? json, CancellationToken token)
@@ -27,22 +26,16 @@ public sealed class ResourceProviderHttp(HttpClient http, string? curseForgeKey 
         string priority = SourcePriority?.Invoke() ?? "follow-request";
         bool requestedMirrorFirst = mirrorFirst;
         mirrorFirst = ResourceSourcePriority.Apply(priority, mirrorFirst);
-        string official = provider == ResourceProvider.Modrinth ? "https://api.modrinth.com/v2/" : "https://api.curseforge.com/v1/";
-        string mirror = Mirror + (provider == ResourceProvider.Modrinth ? "/modrinth/v2/" : "/curseforge/v1/");
-        string[] candidates = provider == ResourceProvider.CurseForge && string.IsNullOrEmpty(_key) ? [mirror] : mirrorFirst ? [mirror, official] : [official, mirror];
-        if (!CountryPolicy.IsMainlandChina)
-        {
-            mirrorFirst = false;
-            if (provider == ResourceProvider.CurseForge && string.IsNullOrEmpty(_key))
-                throw new IOException("此地区使用 CurseForge 官方接口，需要配置 CurseForge API Key。");
-            candidates = [official];
-        }
+        if (provider != ResourceProvider.Modrinth) throw new IOException("CurseForge 仅通过实时资源目录提供。");
+        const string official = "https://api.modrinth.com/v2/";
+        const string mirror = Mirror + "/modrinth/v2/";
+        if (!CountryPolicy.IsMainlandChina) mirrorFirst = false;
+        string[] candidates = !CountryPolicy.IsMainlandChina ? [official] : mirrorFirst ? [mirror, official] : [official, mirror];
         var resolution = new ResourceSourceResolution(provider, DateTimeOffset.UtcNow, priority, requestedMirrorFirst, mirrorFirst,
             Array.AsReadOnly(candidates.Select(candidate => new Uri(candidate).IdnHost).ToArray()), null);
         Volatile.Write(ref _lastResolution, resolution);
         Exception? last = null;
-        // Try the other eligible provider first. A transient gateway failure gets one
-        // final metadata lookup, including when a regional mirror is the only provider.
+        // Allow one final retry on a transient gateway failure.
         string? retry = null;
         for (int index = 0; index < candidates.Length || index == candidates.Length && retry is not null; index++)
         {
@@ -50,7 +43,7 @@ public sealed class ResourceProviderHttp(HttpClient http, string? curseForgeKey 
             string root = index < candidates.Length ? candidates[index] : retry!;
             try
             {
-                JsonDocument document = await GetAsync(root + path, token, root == official && provider == ResourceProvider.CurseForge ? _key : null, json).ConfigureAwait(false);
+                JsonDocument document = await GetAsync(root + path, token, json).ConfigureAwait(false);
                 Volatile.Write(ref _lastResolution, resolution with { ObservedAt = DateTimeOffset.UtcNow, SelectedHost = new Uri(root).IdnHost });
                 return document;
             }
@@ -71,37 +64,26 @@ public sealed class ResourceProviderHttp(HttpClient http, string? curseForgeKey 
     }
     internal async Task<JsonDocument> ReadCatalogAsync(ResourceProvider provider, string path, CancellationToken token)
     {
-        const string host = "api.pcln.top";
+        const string host = ResourceCatalogGateway.Host;
         var resolution = new ResourceSourceResolution(provider, DateTimeOffset.UtcNow, "worker-v1",
             false, false, Array.AsReadOnly(new[] { host }), null);
         Volatile.Write(ref _lastResolution, resolution);
-        // The catalog has a fixed origin. In particular it never receives the provider API key.
-        var document = await GetAsync("https://" + host + "/v2/launcher/resources/" + path, token).ConfigureAwait(false);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(RequestTimeout);
+        var document = await ResourceCatalogGateway.ReadAsync(http, path, timeout.Token).ConfigureAwait(false);
         Volatile.Write(ref _lastResolution, resolution with { ObservedAt = DateTimeOffset.UtcNow, SelectedHost = host });
         return document;
     }
 
-    internal async Task<JsonDocument> GetAsync(string url, CancellationToken token, string? key = null, string? json = null)
+    internal async Task<JsonDocument> GetAsync(string url, CancellationToken token, string? json = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token); timeout.CancelAfter(RequestTimeout);
         using var request = new HttpRequestMessage(json is null ? HttpMethod.Get : HttpMethod.Post, url);
-        request.Headers.UserAgent.ParseAdd("NexaCL/2.0 (https://github.com/PCL-N-Edition/PCL-N)");
+        request.Headers.UserAgent.ParseAdd("NexaCL/2.0 (https://github.com/MuXue1230-owo/NexaCL)");
         if (json is not null) request.Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
-        if (key is not null) request.Headers.Add("x-api-key", key);
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
-        await using var input = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
-        using var output = new MemoryStream(); byte[] buffer = new byte[16384];
-        const int limit = 8 * 1024 * 1024;
-        if (response.Content.Headers.ContentLength > limit) throw new InvalidDataException("资源站响应过大。");
-        while (true)
-        {
-            int read = await input.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, limit - output.Length + 1)), timeout.Token).ConfigureAwait(false);
-            if (read == 0) break;
-            if (output.Length + read > limit) throw new InvalidDataException("资源站响应过大。");
-            output.Write(buffer, 0, read);
-        }
-        return JsonDocument.Parse(output.GetBuffer().AsMemory(0, (int)output.Length), new() { MaxDepth = 32 });
+        return await ResourceCatalogGateway.ReadBoundedAsync(response, timeout.Token).ConfigureAwait(false);
     }
     internal static string Text(JsonElement item, string key)
     {

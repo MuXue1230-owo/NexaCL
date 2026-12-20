@@ -36,8 +36,8 @@ internal sealed partial class MinecraftServiceSession
     }
     private async Task<byte[]> ConfigureResourcesAsync(ServiceWireReader reader, CancellationToken token)
     {
-        string? favorites = reader.String(), key = reader.String(); bool reverse = reader.Boolean(); reader.End();
-        if (favorites is not null && !Path.IsPathFullyQualified(favorites) || key?.Length > 4096) throw new InvalidDataException("Invalid resource configuration.");
+        string? favorites = reader.String(); int reservedLength = reader.String()?.Length ?? 0; bool reverse = reader.Boolean(); reader.End();
+        if (favorites is not null && !Path.IsPathFullyQualified(favorites) || reservedLength > 4096) throw new InvalidDataException("Invalid resource configuration.");
         await _initialization.WaitAsync(token).ConfigureAwait(false);
         try
         {
@@ -46,7 +46,9 @@ internal sealed partial class MinecraftServiceSession
             var installation = _installation ?? throw new InvalidOperationException("Installation is not configured.");
             var region = _installationRegion!;
             _resourceHttp = CreateInstallationHttp(false); _resourceHttp.Timeout = TimeSpan.FromSeconds(45);
-            _resourceTransport = new(_resourceHttp, WorkerResourceCatalog.Enabled ? "" : ResourceProviderHttp.ResolveApiKey(key)) { SourcePriority = ResourcePriority, CountryPolicy = region };
+            bool Enabled(ResourceProvider provider) => Volatile.Read(ref _resourcePolicy)?.Values
+                .FirstOrDefault(item => item.Key == (provider == ResourceProvider.CurseForge ? "network.provider-curseforge" : "network.provider-modrinth"))?.Value.Value != "false";
+            _resourceTransport = new(_resourceHttp) { SourcePriority = ResourcePriority, CountryPolicy = region, ProviderEnabled = Enabled };
             string? cache = _catalogCacheDirectory is null ? null : Path.GetDirectoryName(_catalogCacheDirectory);
             _resourceInformation = new(_cache, cache is null ? null : Path.Combine(cache, "resource-information"));
             string? Language() => Volatile.Read(ref _resourcePolicy)?.Values.FirstOrDefault(item => item.Key == "general.language")?.Value.Value;
@@ -56,7 +58,7 @@ internal sealed partial class MinecraftServiceSession
             _resourceIcons = new(_resourceHttp, _cache) { WorkScheduler = _work, SourcePriority = ResourcePriority, CountryPolicy = region };
             _resourceFavorites = new(favorites);
             _resourceDownloads = new(_resourceSource, _sessionDownloads, _tasks, _resourceHttp) { SourcePriority = ResourcePriority, CountryPolicy = region };
-            _resourceInstances = new(_resourceTransport, _resourceInformation) { ModrinthOnly = _resourceSource is WorkerResourceCatalog };
+            _resourceInstances = new(_resourceTransport, _resourceInformation);
             _resourceContent = new(_resourceInstances, _resourceSource, _resourceTranslations);
             _resourceUpdates = new(_resourceContent, _resourceDownloads, _store);
             _resourcePacks = new(installation, _resourceInstances, _resourceSource, _resourceDownloads, _resourceInformation, Path.Combine(cache ?? Path.GetTempPath(), "modpack-archives"));

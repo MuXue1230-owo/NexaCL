@@ -23,6 +23,21 @@ public static class NetworkProviderAdmission
 
     public static bool IsAllowed(NetworkPreferences preferences, Uri uri)
     {
+        if (uri.IdnHost == "api.pcln.top" && uri.AbsolutePath.StartsWith("/v2/launcher/resources/", StringComparison.Ordinal))
+        {
+            if (uri.AbsolutePath == "/v2/launcher/resources/pack-files") return preferences.CurseForgeProviderEnabled;
+            bool modrinth = false, curseForge = false;
+            foreach (string part in uri.Query.TrimStart('?').Split('&'))
+            {
+                var field = part.Split('=', 2);
+                if (field.Length != 2) continue;
+                string name = Uri.UnescapeDataString(field[0]), value = Uri.UnescapeDataString(field[1]);
+                modrinth |= name == "modrinth" || name == "source" && value is "all" or "modrinth";
+                curseForge |= name == "curseforge" || name == "source" && value is "all" or "curseforge";
+            }
+            if (!modrinth && !curseForge) return preferences.ModrinthProviderEnabled && preferences.CurseForgeProviderEnabled;
+            return (!modrinth || preferences.ModrinthProviderEnabled) && (!curseForge || preferences.CurseForgeProviderEnabled);
+        }
         if (uri.IdnHost is "mod.mcimirror.top" or "mcim-files.pysio.online")
         {
             if (!preferences.MirrorProviderEnabled) return false;

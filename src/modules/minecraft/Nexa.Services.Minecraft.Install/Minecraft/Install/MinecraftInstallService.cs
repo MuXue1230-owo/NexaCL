@@ -52,8 +52,8 @@ public sealed partial class MinecraftInstallService : IDisposable, IMinecraftIns
     }
     private readonly XsrStateStore? _hostStore;
     public Func<bool, HttpClient>? HttpClientFactory { get; init; }
+    internal bool LiveCatalog { get; init; } = ResourceCatalogGateway.Enabled;
     public RegionalPolicy CountryPolicy { get; init; } = RegionalPolicy.Current;
-    internal string? CurseForgeApiKey { get; init; }
 
     public MinecraftInstallService(
         TaskCenterService tasks,
@@ -399,7 +399,8 @@ public sealed partial class MinecraftInstallService : IDisposable, IMinecraftIns
                         .Select(candidate => candidate.Url.ToString()).Distinct(StringComparer.Ordinal).ToArray(),
                     Path.Combine(modsDirectory, SafeName(download.FileName)),
                     download.Sha1,
-                    download.Size));
+                    download.Size)
+                { LiveFile = InstallCatalogInformationCache.IsLive(download) });
             }
         }
 
@@ -451,6 +452,7 @@ public sealed partial class MinecraftInstallService : IDisposable, IMinecraftIns
                 allFiles.Add(candidate);
             }
         }
+        using var liveHttp = OpenLiveDownloadClient(allFiles.Any(item => item.File.LiveFile));
         int totalFiles = allFiles.Count;
         var batch = new FileBatchProgress(totalFiles, (fraction, done, speed) =>
             task.Report(StagePlan[1], "正在下载游戏文件", .02 + .96 * fraction, done, totalFiles, speed));
@@ -466,7 +468,7 @@ public sealed partial class MinecraftInstallService : IDisposable, IMinecraftIns
                 DestinationPath = file.Destination,
                 ConnectionFactory = _connectionFactory is { } factory
                     ? source => factory(source)
-                    : source => new HttpConnection(_http, source),
+                    : source => file.LiveFile ? new PackHttpConnection(liveHttp!, source) : new HttpConnection(_http, source),
             };
             DownloadTransferResult transfer = await _downloads.DownloadAsync(request, bytes => batch.Update(index, bytes), token).ConfigureAwait(false);
             bool verified = transfer.Success
@@ -618,12 +620,20 @@ public sealed partial class MinecraftInstallService : IDisposable, IMinecraftIns
 
 
     private async Task<IReadOnlyList<InstallDownload>> ResolveAddonDownloadsAsync(
-        string gameVersion, MinecraftInstallAddon addon, CancellationToken token, PersistentInstallMetadataSource? persistent = null)
+        string gameVersion, MinecraftInstallAddon addon, CancellationToken token, PersistentInstallMetadataSource? persistent = null,
+        string? liveSelection = null)
     {
         if (persistent is not null)
+        {
+            liveSelection = await persistent.LiveSelectionAsync(addon, token).ConfigureAwait(false);
             return await persistent.FetchAddonDownloadsAsync(gameVersion, addon,
-                cancellation => ResolveAddonDownloadsAsync(gameVersion, addon, cancellation), token).ConfigureAwait(false);
-        if (addon.Downloads is { Count: > 0 })
+                cancellation => ResolveAddonDownloadsAsync(gameVersion, addon, cancellation, liveSelection: liveSelection), token).ConfigureAwait(false);
+        }
+        if (addon.Downloads?.FirstOrDefault(InstallCatalogInformationCache.IsLive) is { } selectedLive)
+            liveSelection ??= InstallTaskJournal.SelectionDigest(selectedLive);
+        if (liveSelection is not null && (!LiveCatalog || !InstallCatalogService.MayIncludeLive(addon.Kind)))
+            throw new InvalidOperationException("实时资源目录尚未启用，请重新选择附加组件。");
+        if (liveSelection is null && addon.Downloads is { Count: > 0 })
         {
             foreach (InstallDownload selected in addon.Downloads)
                 if (selected.Url.Scheme != Uri.UriSchemeHttps || Path.GetFileName(selected.FileName) != selected.FileName)
@@ -649,12 +659,18 @@ public sealed partial class MinecraftInstallService : IDisposable, IMinecraftIns
                 continue;
             }
 
-            if (version.Downloads is { Count: > 0 })
+            if (version.Downloads is not { Count: > 0 } files) continue;
+            if (files.Any(InstallCatalogInformationCache.IsLive))
             {
-                return version.Downloads;
+                if (!LiveCatalog) continue;
+                foreach (var file in files.Where(InstallCatalogInformationCache.IsLive))
+                    if (file.Sha1 is { Length: 40 } hash && hash.All(char.IsAsciiHexDigit) && file.Size > 0 &&
+                        ResourceCatalogGateway.IsApprovedFile(file.Url.AbsoluteUri, file.FileName) &&
+                        (liveSelection is null || liveSelection == InstallTaskJournal.SelectionDigest(file)))
+                        return [file];
+                continue;
             }
-
-            break;
+            if (liveSelection is null) return files;
         }
 
         throw new InvalidOperationException(
@@ -716,8 +732,13 @@ public sealed partial class MinecraftInstallService : IDisposable, IMinecraftIns
         WriteIndented = true,
     };
 
+    private HttpClient? OpenLiveDownloadClient(bool required) =>
+        !required || _connectionFactory is not null ? null
+            : HttpClientFactory?.Invoke(false) ?? PooledHttpClient.Create(allowAutoRedirect: false);
+
     private sealed record PlannedFile(string[] Sources, string Destination, string? Sha1, long Size)
     {
+        internal bool LiveFile { get; init; }
         public MinecraftExpectedFile Expected => new(
             Destination,
             Size > 0 ? Size : null,

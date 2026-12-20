@@ -16,15 +16,15 @@ internal static partial class Program
         using var http = new HttpClient(new BudgetIconHttp(async (request, token) =>
         {
             hosts.Add(request.RequestUri!.Host);
-            AssertEqual(request.RequestUri.Host == "api.curseforge.com", request.Headers.Contains("x-api-key"));
+            AssertFalse(request.Headers.Contains("x-api-key"));
             if (request.RequestUri.Host == "mod.mcimirror.top") await Task.Delay(Timeout.InfiniteTimeSpan, token);
             return new(HttpStatusCode.OK) { Content = new StringContent("{\"data\":{\"id\":1}}") };
         }));
         var transport = new ResourceProviderHttp(http, "fixture-key") { CountryPolicy = new("CN"), RequestTimeout = TimeSpan.FromMilliseconds(50) };
-        using var result = await transport.ReadAsync(ResourceProvider.CurseForge, "mods/1", true, default);
+        using var result = await transport.ReadAsync(ResourceProvider.Modrinth, "project/1", true, default);
         AssertEqual(1, result.RootElement.GetProperty("data").GetProperty("id").GetInt32());
-        AssertEqual("mod.mcimirror.top,api.curseforge.com", string.Join(',', hosts));
-        AssertEqual("api.curseforge.com", transport.LastResolution!.SelectedHost);
+        AssertEqual("mod.mcimirror.top,api.modrinth.com", string.Join(',', hosts));
+        AssertEqual("api.modrinth.com", transport.LastResolution!.SelectedHost);
         AssertEqual(TimeSpan.FromSeconds(30), new ResourceProviderHttp(http).RequestTimeout);
 
         var admitted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -37,7 +37,7 @@ internal static partial class Program
         }));
         using var stop = new CancellationTokenSource();
         Task<System.Text.Json.JsonDocument> pending = new ResourceProviderHttp(canceledHttp, "fixture-key") { CountryPolicy = new("CN") }
-            .ReadAsync(ResourceProvider.CurseForge, "mods/1", true, stop.Token);
+            .ReadAsync(ResourceProvider.Modrinth, "project/1", true, stop.Token);
         await admitted.Task.WaitAsync(TimeSpan.FromSeconds(5)); stop.Cancel();
         bool canceled = false;
         try { using var ignored = await pending; } catch (OperationCanceledException) when (stop.IsCancellationRequested) { canceled = true; }
@@ -52,14 +52,14 @@ internal static partial class Program
             int calls = 0;
             using var http = new HttpClient(new ResourceHttp(request =>
             {
-                AssertEqual("mod.mcimirror.top", request.RequestUri!.Host);
+                AssertEqual("api.modrinth.com", request.RequestUri!.Host);
                 AssertFalse(request.Headers.Contains("x-api-key"));
                 return ++calls == 1 ? new(status) : new(HttpStatusCode.OK) { Content = new StringContent("{}") };
             }));
-            var transport = new ResourceProviderHttp(http, "") { CountryPolicy = new("CN") };
+            var transport = new ResourceProviderHttp(http, "") { CountryPolicy = new("US") };
             try
             {
-                using var data = await transport.ReadAsync(ResourceProvider.CurseForge, "mods/1", true, default);
+                using var data = await transport.ReadAsync(ResourceProvider.Modrinth, "project/1", true, default);
                 AssertTrue(status != HttpStatusCode.Forbidden);
             }
             catch (IOException) when (status == HttpStatusCode.Forbidden) { }
@@ -69,12 +69,12 @@ internal static partial class Program
         using var fallback = new HttpClient(new ResourceHttp(request =>
         {
             hosts.Add(request.RequestUri!.Host);
-            AssertEqual(request.RequestUri.Host == "api.curseforge.com", request.Headers.Contains("x-api-key"));
+            AssertFalse(request.Headers.Contains("x-api-key"));
             return hosts.Count == 1 ? new(HttpStatusCode.BadGateway) : new(HttpStatusCode.OK) { Content = new StringContent("{}") };
         }));
         var lookup = new ResourceProviderHttp(fallback, "fixture") { CountryPolicy = new("CN") };
-        using var result = await lookup.ReadAsync(ResourceProvider.CurseForge, "mods/1", true, default);
-        AssertEqual("mod.mcimirror.top,api.curseforge.com", string.Join(',', hosts));
+        using var result = await lookup.ReadAsync(ResourceProvider.Modrinth, "project/1", true, default);
+        AssertEqual("mod.mcimirror.top,api.modrinth.com", string.Join(',', hosts));
     }
 
     private static async ValueTask ResourceTranslationsUseCurrentContractAndNeverReadOutsideMainland()
@@ -83,13 +83,15 @@ internal static partial class Program
         using var http = new HttpClient(new ResourceHttp(request =>
         {
             calls++;
-            AssertEqual("/translate/curseforge", request.RequestUri!.AbsolutePath);
-            AssertEqual("?modId=394468", request.RequestUri.Query);
+            AssertEqual("/translate/modrinth", request.RequestUri!.AbsolutePath);
+            AssertEqual("?project_id=ABC123", request.RequestUri.Query);
             return new(HttpStatusCode.OK) { Content = new StringContent("{\"original\":\"Renderer\",\"translated\":\"渲染优化\"}") };
         }));
         using var cache = new ResourceOnlineInformationCache();
-        var query = new ResourceTranslationQuery(new(ResourceProvider.CurseForge, "394468"), "Renderer");
+        var query = new ResourceTranslationQuery(new(ResourceProvider.Modrinth, "ABC123"), "Renderer");
         using var mainland = new ResourceTranslationService(new(http) { CountryPolicy = new("CN") }, cache);
+        AssertTrue((await mainland.ReadAsync(new(new(ResourceProvider.CurseForge, "394468"), "Renderer"), default)).Description is null);
+        AssertEqual(0, calls);
         AssertEqual("渲染优化", (await mainland.ReadAsync(query, default)).Description);
         foreach (string country in new[] { "US", "HK", "TW", "MO", "" })
         {
@@ -101,7 +103,7 @@ internal static partial class Program
 
     private static async ValueTask ResourceIconsFollowSourcePolicyValidateEveryRedirectAndSeparateCountries()
     {
-        foreach (string scenario in new[] { "redirect", "failure", "invalid", "oversized", "private", "scheme", "port", "loop" })
+        foreach (string scenario in new[] { "redirect", "failure", "invalid", "oversized", "private", "scheme", "port", "loop", "cross-provider", "mirror-avatar" })
         {
             List<string> requests = [];
             using var http = new HttpClient(new ResourceHttp(request =>
@@ -116,6 +118,8 @@ internal static partial class Program
                 var response = new HttpResponseMessage(HttpStatusCode.Redirect);
                 response.Headers.Location = new(scenario switch
                 {
+                    "cross-provider" => "https://media.forgecdn.net/avatars/1/2/icon.png",
+                    "mirror-avatar" => "https://mod.mcimirror.top/avatars/1/2/icon.png",
                     "private" => "https://127.0.0.1/private",
                     "scheme" => "http://cdn.modrinth.com/data/test/icon.png",
                     "port" => "https://cdn.modrinth.com:444/data/test/icon.png",
@@ -159,8 +163,59 @@ internal static partial class Program
         AssertTrue((await icons.ReadAsync(new("https://media.forgecdn.net/avatars/1/2/icon.png"), default)).Image is null);
         AssertEqual(0, actual);
         preferences = preferences with { CurseForgeProviderEnabled = true, MirrorProviderEnabled = false };
+        AssertTrue((await icons.ReadAsync(new("https://media.forgecdn.net/avatars/1/2/icon.png?token=temp"), default)).Image is null);
+        AssertEqual(0, actual);
         AssertTrue((await icons.ReadAsync(new("https://media.forgecdn.net/avatars/1/2/icon.png"), default)).Image is not null);
         AssertEqual(1, actual);
+        AssertTrue((await icons.ReadAsync(new("https://media.forgecdn.net/avatars/1/2/icon.png"), default)).Image is not null);
+        AssertEqual(2, actual);
+    }
+
+    private static async ValueTask ResourceLiveDownloadsStayOnProvider()
+    {
+        const string official = "https://mediafilez.forgecdn.net/files/1/17/a.jar";
+        string directory = CreateTempDirectory();
+        try
+        {
+            foreach (string location in new[]
+            {
+                "https://mod.mcimirror.top/files/1/17/a.jar", "https://cdn.modrinth.com/files/1/17/a.jar",
+                "https://media.forgecdn.net/files/1/18/a.jar", official + "?expires=1", official
+            })
+            {
+                int reads = 0, downloads = 0;
+                using var http = new HttpClient(new ResourceHttp(request =>
+                {
+                    if (request.RequestUri!.Host == ResourceCatalogGateway.Host)
+                    {
+                        reads++;
+                        AssertLiveRequest(request);
+                        return LiveReply("version", "\"version\":" + LiveVersion.Replace(new string('b', 40),
+                            "a7e01cc91e73a3b6b52e5786472b6314b56e8002", StringComparison.Ordinal));
+                    }
+                    downloads++;
+                    if (request.RequestUri.Host == "edge.forgecdn.net")
+                        return new(HttpStatusCode.Redirect) { Headers = { Location = new Uri(location) } };
+                    AssertEqual(official, request.RequestUri.AbsoluteUri);
+                    return new(HttpStatusCode.OK) { Content = new ByteArrayContent("SECOND!!"u8.ToArray()) };
+                }));
+                var builder = new XsrStateStoreBuilder();
+                DownloadService.DeclareState(builder);
+                TaskCenterStateContract.DeclareState(builder);
+                var store = builder.Build();
+                var catalog = new WorkerResourceCatalog(new(http), () => "en");
+                var downloader = new ResourceDownloadService(catalog, new(store), new TaskCenterService(store), http)
+                { CountryPolicy = new("CN"), SourcePriority = () => "mirrors-first" };
+                bool failed = false;
+                try { await downloader.DownloadAsync(new(ResourceProvider.CurseForge, "123", "17", directory, true), default); }
+                catch (Exception error) when (error is IOException or InvalidDataException) { failed = true; }
+                AssertEqual(1, reads);
+                AssertEqual(location != official, failed);
+                AssertEqual(location == official ? 2 : 1, downloads);
+                AssertEqual(location == official, File.Exists(Path.Combine(directory, "a.jar")));
+            }
+        }
+        finally { Directory.Delete(directory, true); }
     }
 
     private static async ValueTask ResourceInternationalDownloadsRejectMirrorMetadataAndRedirects()

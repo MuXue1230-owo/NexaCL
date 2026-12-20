@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using Nexa.Services;
 using Nexa.Services.Downloads;
 
 namespace Nexa.Native.Network.Services;
@@ -14,7 +15,7 @@ internal sealed class NativeDownloadHttpConnection(NativeDownloadSource source,
 
     public async ValueTask<DownloadConnectionInfo> StartAsync(long beginOffset, CancellationToken token = default)
     {
-        Uri current = new(source.Address);
+        Uri original = new(source.Address), current = original;
         if (source.MaximumLength < 0 || source.ExactLength < 0) throw new InvalidDataException("Invalid source length admission.");
         for (int redirect = 0; ; redirect++)
         {
@@ -38,12 +39,16 @@ internal sealed class NativeDownloadHttpConnection(NativeDownloadSource source,
             {
                 if (redirect >= source.MaximumRedirects) throw new InvalidDataException("Download redirect limit exceeded.");
                 current = location.IsAbsoluteUri ? location : new Uri(current, location);
-                _response.Dispose(); _response = null; continue;
+                _response.Dispose(); _response = null;
+                ResourceCatalogGateway.CheckFileRedirect(original, current);
+                continue;
             }
             _response.EnsureSuccessStatusCode();
             var final = _response.RequestMessage?.RequestUri ?? current;
             if (source.AuthoritativeOrigin is { } origin && !SameOrigin(new Uri(origin), final))
                 throw new InvalidDataException("Authoritative download redirected to another origin.");
+            if ((source.ResourceHostsOnly || source.ModpackHostsOnly) && final != original)
+                ResourceCatalogGateway.CheckFileRedirect(original, final);
             if (source.ResourceHostsOnly && !ResourceAllowed(final, source.MainlandChina))
                 throw new InvalidDataException("Resource download redirected outside its admitted hosts.");
             var info = DownloadHttpRanges.Read(_response, beginOffset);

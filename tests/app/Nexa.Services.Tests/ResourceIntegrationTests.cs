@@ -88,48 +88,55 @@ internal static partial class Program
         using var http = new HttpClient(new ResourceHttp(request =>
         {
             string host = request.RequestUri!.Host; hosts.Add(host);
-            AssertEqual(host == "api.curseforge.com", request.Headers.Contains("x-api-key"));
+            AssertFalse(request.Headers.Contains("x-api-key"));
             return new(host == "mod.mcimirror.top" ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK) { Content = new StringContent("{}") };
         }));
-        using var doc = await new ResourceProviderHttp(http, "test-key").ReadAsync(ResourceProvider.CurseForge, "mods/1", true, default);
-        AssertEqual("mod.mcimirror.top", hosts[0]); AssertEqual("api.curseforge.com", hosts[1]);
+        using var doc = await new ResourceProviderHttp(http, "test-key") { CountryPolicy = new("CN") }.ReadAsync(ResourceProvider.Modrinth, "project/ABC123", true, default);
+        AssertEqual("mod.mcimirror.top", hosts[0]); AssertEqual("api.modrinth.com", hosts[1]);
     }
 
-    private static async ValueTask ResourcePackagedApiKeyRespectsEnvironmentAndOfficialOrigins()
+    private static async ValueTask ResourceIgnoresLegacyCredentials()
     {
-        const string packaged = "$2a$10$PackagedCurseForgeFixtureKey";
-        Dictionary<string, string> environment = [];
-        string? Read(string name) => environment.GetValueOrDefault(name);
-        AssertEqual(packaged, ResourceProviderHttp.ResolveApiKey(packaged, Read));
-        AssertTrue(ResourceProviderHttp.ResolveApiKey(null, Read) is null);
-        foreach (string name in new[] { "CURSEFORGE_API_KEY", "Nexa_CURSEFORGE_API_KEY", "NEXA_CURSEFORGE_API_KEY" })
+        const string canary = "NX_PUBLIC_CATALOG_TEST_ONLY_b716b5e478bb";
+        string[] aliases = ["NEXA_CURSEFORGE_API_KEY", "Nexa_CURSEFORGE_API_KEY", "CURSEFORGE_API_KEY", "NexaCurseForgeApiKey"];
+        var original = aliases.Select(Environment.GetEnvironmentVariable).ToArray();
+        int calls = 0;
+        try
         {
-            environment[name] = " override-" + name + " ";
-            AssertEqual("override-" + name, ResourceProviderHttp.ResolveApiKey(packaged, Read));
+            foreach (string name in aliases) Environment.SetEnvironmentVariable(name, canary);
+            using var http = new HttpClient(new ResourceHttp(request =>
+            {
+                calls++;
+                AssertFalse(request.Headers.Contains("x-api-key"));
+                AssertFalse(request.Headers.ToString().Contains(canary, StringComparison.Ordinal));
+                AssertEqual("api.modrinth.com", request.RequestUri!.Host);
+                return new(HttpStatusCode.OK) { Content = new StringContent("{}") };
+            }));
+            foreach (string country in new[] { "CN", "US" })
+            {
+                var transport = new ResourceProviderHttp(http, canary) { CountryPolicy = new(country) };
+                AssertFalse(transport.CachePolicyIdentity.Contains(canary, StringComparison.Ordinal));
+                foreach (bool post in new[] { false, true })
+                {
+                    bool rejected = false;
+                    try
+                    {
+                        using var denied = post ? await transport.PostAsync(ResourceProvider.CurseForge, "mods", true, "{}", default)
+                            : await transport.ReadAsync(ResourceProvider.CurseForge, "mods/1", false, default);
+                    }
+                    catch (IOException) { rejected = true; }
+                    AssertTrue(rejected);
+                }
+                using var translations = new ResourceTranslationService(transport);
+                AssertTrue((await translations.ReadAsync(new(new(ResourceProvider.CurseForge, "1"), "sample"), default)).Description is null);
+                using var allowed = await transport.ReadAsync(ResourceProvider.Modrinth, "project/ABC123", false, default);
+            }
+            AssertEqual(2, calls);
         }
-        foreach (string name in environment.Keys.ToArray()) environment[name] = " \t ";
-        AssertEqual(packaged, ResourceProviderHttp.ResolveApiKey(packaged, Read));
-        List<string> hosts = [];
-        using HttpClient http = new(new ResourceHttp(request =>
+        finally
         {
-            string host = request.RequestUri!.Host;
-            hosts.Add(host);
-            if (host == "api.curseforge.com") AssertEqual(packaged, request.Headers.GetValues("x-api-key").Single());
-            else AssertFalse(request.Headers.Contains("x-api-key"));
-            return new(host == "mod.mcimirror.top" ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK)
-            { Content = new StringContent("{}") };
-        }));
-        ResourceProviderHttp transport = new(http, ResourceProviderHttp.ResolveApiKey(packaged, Read)) { CountryPolicy = new("CN") };
-        using var official = await transport.ReadAsync(ResourceProvider.CurseForge, "mods/1", true, default);
-        using var modrinth = await transport.ReadAsync(ResourceProvider.Modrinth, "project/fixture", false, default);
-        AssertEqual("mod.mcimirror.top", hosts[0]);
-        AssertEqual("api.curseforge.com", hosts[1]);
-        AssertEqual("api.modrinth.com", hosts[2]);
-        AssertFalse(transport.CachePolicyIdentity.Contains(packaged, StringComparison.Ordinal));
-        ResourceProviderHttp international = new(http, ResourceProviderHttp.ResolveApiKey(packaged, Read)) { CountryPolicy = new("US") };
-        using var overseas = await international.ReadAsync(ResourceProvider.CurseForge, "mods/1", true, default);
-        AssertEqual("api.curseforge.com", hosts[3]);
-        AssertEqual(4, hosts.Count);
+            for (int i = 0; i < aliases.Length; i++) Environment.SetEnvironmentVariable(aliases[i], original[i]);
+        }
     }
     private static async ValueTask ResourceTranslationRequiresMatchingOriginal()
     {
@@ -146,26 +153,27 @@ internal static partial class Program
         List<string> requests = [];
         using var http = new HttpClient(new ResourceHttp(request =>
         {
-            requests.Add(Uri.UnescapeDataString(request.RequestUri!.AbsoluteUri));
-            const string project = """{"id":123,"name":"Test","slug":"test","summary":"Description","authors":[{"name":"Author"}],"downloadCount":12,"logo":{"thumbnailUrl":"https://media.forgecdn.net/avatars/1/2.png"}}""";
-            string body = request.RequestUri.AbsolutePath.EndsWith("/search", StringComparison.Ordinal) ? "{\"data\":[" + project + "],\"pagination\":{\"totalCount\":30}}"
-                : request.RequestUri.AbsolutePath.EndsWith("/files", StringComparison.Ordinal) ? """{"data":[{"id":1,"modId":123,"displayName":"One","fileName":"one.jar","fileLength":3,"downloadUrl":"https://edge.forgecdn.net/files/one.jar","isAvailable":true,"releaseType":1,"gameVersions":["1.21.1","Fabric"],"hashes":[{"algo":1,"value":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]},{"id":2,"modId":123,"displayName":"Denied","fileName":"two.jar","gameVersions":["1.21.1","Fabric"],"downloadUrl":null},{"id":3,"modId":999,"gameVersions":["1.21.1","Fabric"]}]}"""
-                : "{\"data\":" + project + "}";
-            return new(HttpStatusCode.OK) { Content = new StringContent(body) };
+            AssertLiveRequest(request);
+            requests.Add(Uri.UnescapeDataString(request.RequestUri!.Query));
+            if (request.RequestUri.AbsolutePath.EndsWith("/search", StringComparison.Ordinal))
+                return LiveReply("search", "\"page\":1,\"total\":30,\"hasMore\":false,\"projects\":[" + LiveCard + "]");
+            return LiveReply("detail", "\"project\":" + LiveCard + ",\"license\":\"\",\"versions\":[" + LiveVersion + "," +
+                LiveVersion.Replace("\"17\"", "\"18\"", StringComparison.Ordinal).Replace("\"public\"", "\"restricted\"", StringComparison.Ordinal) + "]");
         }));
-        var source = new CurseForgeResourceCatalog(new(http, ""));
-        var result = await source.SearchAsync(new(ResourceKind.Mod, "test", "1.21.1", "fabric", Page: 1), default);
-        AssertEqual(30, result.Total); AssertTrue(result.Projects[0].IconUrl is not null);
-        AssertTrue(requests[0].Contains("modLoaderType=4", StringComparison.Ordinal)); AssertTrue(requests[0].Contains("index=20", StringComparison.Ordinal));
-        await source.SearchAsync(new(ResourceKind.World) { Tag = "406/worldgen" }, default);
-        AssertTrue(requests[^1].Contains("classId=17", StringComparison.Ordinal));
-        AssertTrue(requests[^1].Contains("categoryId=406", StringComparison.Ordinal));
-        await source.SearchAsync(new(ResourceKind.Shader, Loader: "iris"), default);
-        AssertFalse(requests[^1].Contains("modLoaderType=", StringComparison.Ordinal));
-        int beforeUnsupported = requests.Count;
-        AssertEqual(0, (await source.SearchAsync(new() { Tag = "/technology" }, default)).Projects.Count);
-        AssertEqual(beforeUnsupported, requests.Count);
-        var detail = await source.DetailAsync(new("123", "1.21.1", "fabric"), default);
+        var source = new WorkerResourceCatalog(new(http, "obsolete"), () => "en");
+        var query = new ResourceSearchQuery(ResourceKind.Mod, "test", "1.21.1", "fabric", Page: 1) { Provider = ResourceProvider.CurseForge };
+        for (int i = 0; i < 2; i++)
+        {
+            var result = await source.SearchAsync(query, default);
+            AssertEqual(30, result.Total);
+            AssertTrue(result.Projects.Single().IconUrl is not null);
+            AssertTrue(result.Projects.Single().ChineseDescription is null);
+        }
+        AssertEqual(2, requests.Count);
+        foreach (string field in new[] { "source=curseforge", "game=1.21.1", "loader=fabric", "page=1", "q=test" })
+            AssertTrue(requests[0].Contains(field, StringComparison.Ordinal));
+        var detail = await source.DetailAsync(new("123", "1.21.1", "fabric") { Sources = [new(ResourceProvider.CurseForge, "123")] }, default);
+        AssertTrue(requests[^1].Contains("curseforge=123", StringComparison.Ordinal));
         AssertEqual(2, detail.Versions.Count); AssertTrue(detail.Versions[0].File is not null); AssertTrue(detail.Versions[1].File is null);
     }
     private static async ValueTask ResourceDownloadsValidateActualBytesHashAndNeverOverwrite()

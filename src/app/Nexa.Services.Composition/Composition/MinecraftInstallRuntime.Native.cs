@@ -24,7 +24,7 @@ public static class MinecraftInstallRuntimeComposer
         if (catalogSource is not null) client.AttachCatalogSource(catalogSource);
         async Task InitializeAsync()
         {
-            await client.EnsureInstallationConfiguredAsync(RegionalPolicy.Current.CountryCode, packagedCurseForgeApiKey).ConfigureAwait(false);
+            await client.EnsureInstallationConfiguredAsync(RegionalPolicy.Current.CountryCode).ConfigureAwait(false);
             if (catalogSource is not null) await client.EnsureCatalogConfiguredAsync().ConfigureAwait(false);
         }
         Task initialization = InitializeAsync();

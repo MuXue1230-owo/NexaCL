@@ -17,7 +17,9 @@
 | 微软 | `PCL_MS_CLIENT_ID`、`MS_CLIENT_ID`、`CLIENT_ID` |
 | LittleSkin | `PCL_LITTLESKIN_CLIENT_ID`、`LITTLESKIN_CLIENT_ID` |
 
-只有这两项公开应用 ID 可以使用 Variables。仅读取 Market 仓库内容的 `MARKET_SIDECAR_READ_TOKEN`、`CURSEFORGE_API_KEY`、含私钥的 API 客户端证书 `PCLN_API_CLIENT_PFX_BASE64` 及签名凭据仍须使用 Secrets。请勿将值写入日志、工作流输出或命令参数。
+只有这两项公开应用 ID 可以使用 Variables。仅读取 Market 仓库内容的 `MARKET_SIDECAR_READ_TOKEN`、含私钥的 API 客户端证书 `PCLN_API_CLIENT_PFX_BASE64` 及签名凭据仍须使用 Secrets。请勿将值写入日志、工作流输出或命令参数。
+
+启动器构建不接收 CurseForge 密钥。使用 `eng/release/verify_public_catalog.py` 检查公开产物。发布包含实时查询的版本前须单独核实第三方许可范围和网关启用状态。服务端密钥不得作为启动器构建输入。
 
 分支推送会运行发布工具测试和元数据预检，只报告输入是否齐全。即使输入齐全，也会跳过打包，防止嵌有 API 客户端证书的安装包进入分支附件。标签、发布和手动打包都要求两项 ID 及其他发布输入齐全。Launcher Build 核对两份 Sidecar 源码锁后，调用 `launcher-package.yml`，通过受遮蔽的工作流密钥传递应用 ID。正式编译和 UI 可复现性检查都通过相同的 MSBuild 环境属性读取 ID。未配置资源管理器签名身份时，Windows 安装器工作流仍会构建并验证更新助手和原生测试组件。
 

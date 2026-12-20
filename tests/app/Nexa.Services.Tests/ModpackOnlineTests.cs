@@ -130,35 +130,40 @@ internal static partial class Program
                             if (scenario == "bad-download") { bytes = nextBytes.ToArray(); bytes[0] ^= 1; }
                             return new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
                         }
-                        var modrinth = new JsonObject(); var curse = new JsonArray();
-                        foreach (var (fingerprint, id) in new[] { (old, source.Old), (next, source.Next) })
-                        {
-                            if (provider == ResourceProvider.Modrinth) modrinth[fingerprint.Sha512] = new JsonObject { ["project_id"] = source.Project, ["id"] = id };
-                            else curse.Add((JsonNode)new JsonObject
-                            {
-                                ["file"] = new JsonObject
-                                {
-                                    ["modId"] = 123,
-                                    ["id"] = long.Parse(id, System.Globalization.CultureInfo.InvariantCulture),
-                                    ["fileFingerprint"] = fingerprint.CurseForge,
-                                    ["hashes"] = new JsonArray(new JsonObject { ["algo"] = 1, ["value"] = fingerprint.Sha1 })
-                                }
-                            });
-                        }
-                        return new(HttpStatusCode.OK)
-                        {
-                            Content = new StringContent(request.RequestUri!.AbsolutePath.EndsWith("version_files", StringComparison.Ordinal)
-                            ? modrinth.ToJsonString() : new JsonObject { ["data"] = new JsonObject { ["exactMatches"] = curse } }.ToJsonString())
-                        };
+                        AssertTrue(request.RequestUri!.AbsolutePath.EndsWith("version_files", StringComparison.Ordinal));
+                        var modrinth = new JsonObject();
+                        if (provider == ResourceProvider.Modrinth)
+                            foreach (var (fingerprint, id) in new[] { (old, source.Old), (next, source.Next) })
+                                modrinth[fingerprint.Sha512] = new JsonObject { ["project_id"] = source.Project, ["id"] = id };
+                        return new(HttpStatusCode.OK) { Content = new StringContent(modrinth.ToJsonString()) };
                     }));
                     string metadataCache = Path.Combine(temporary, "metadata"), archives = Path.Combine(temporary, "archives");
                     using var information = new ResourceOnlineInformationCache(directory: metadataCache);
                     var catalog = new MergedResourceCatalog(source, source, information);
                     var transport = new ResourceProviderHttp(http, "fixture-key") { CountryPolicy = new("US"), RequestTimeout = TimeSpan.FromSeconds(1) };
                     using var identities = new ResourceInstanceService(transport, information);
+                    // Exercise the actual unknown-identity path before supplying an isolated,
+                    // exact archive identity for the cross-provider update transaction tests.
+                    if (provider == ResourceProvider.CurseForge)
+                    {
+                        var actual = new ResourceModpackOnlineService(fixture.Install, identities, catalog,
+                            new(catalog, new DownloadService(fixture.Store), fixture.Tasks, http), information, archives);
+                        var unknown = await actual.ReadAsync(new(instance, MirrorFirst: false));
+                        AssertTrue(unknown.Project is null && unknown.UpdateVersion is null);
+                        AssertEqual(0, source.Reads); AssertEqual(0, transfers);
+                        AssertTrue(File.Exists(Path.Combine(instance, "mods", "main-1.jar")));
+                    }
+                    Task<ResourceIdentityMetadata> KnownArchive(ResourceInstanceService.Fingerprint file, bool mirror, CancellationToken token, bool refresh, bool wait)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        bool Matches(ContentFingerprint expected) => file.Sha512 == expected.Sha512 && file.Sha1 == expected.Sha1 && file.Size == expected.Length;
+                        string id = Matches(old) ? source.Old : Matches(next) ? source.Next : throw new InvalidDataException("Unknown test archive.");
+                        return Task.FromResult(new ResourceIdentityMetadata([new(new(provider, source.Project), id, file.Name, file.Sha512, true)], true));
+                    }
                     ResourceModpackOnlineService Create(ResourceOnlineInformationCache cache, ResourceInstanceService ids, IResourceCatalogSource sourceCatalog)
                         => new(fixture.Install, ids, sourceCatalog, new(sourceCatalog, new DownloadService(fixture.Store), fixture.Tasks, http)
-                        { CountryPolicy = new("US") }, cache, archives);
+                        { CountryPolicy = new("US") }, cache, archives)
+                        { IdentifyArchive = provider == ResourceProvider.CurseForge ? KnownArchive : ids.IdentifyAsync };
                     var service = Create(information, identities, catalog);
                     var query = new ResourceModpackOnlineQuery(instance, MirrorFirst: false);
                     if (scenario == "legacy-source-missing")
@@ -192,9 +197,18 @@ internal static partial class Program
                         var restoredCatalog = new MergedResourceCatalog(source, source, restoredCache);
                         var restored = Create(restoredCache, restoredIds, restoredCatalog);
                         int reads = source.Reads;
-                        AssertEqual(source.Project, (await restored.ReadAsync(query)).Project!.Id); AssertEqual(reads, source.Reads);
-                        var stale = await restored.ReadAsync(query with { Refresh = true });
-                        AssertEqual(source.Project, stale.Project!.Id); AssertTrue(stale.IsStale); AssertTrue(stale.UpdateVersion is null);
+                        if (provider == ResourceProvider.CurseForge)
+                        {
+                            AssertTrue((await restored.ReadAsync(query)).Project is null);
+                            AssertTrue(source.Reads > reads);
+                            AssertTrue((await restored.ReadAsync(query with { Refresh = true })).UpdateVersion is null);
+                        }
+                        else
+                        {
+                            AssertEqual(source.Project, (await restored.ReadAsync(query)).Project!.Id); AssertEqual(reads, source.Reads);
+                            var stale = await restored.ReadAsync(query with { Refresh = true });
+                            AssertEqual(source.Project, stale.Project!.Id); AssertTrue(stale.IsStale); AssertTrue(stale.UpdateVersion is null);
+                        }
                     }
                     if (scenario == "metadata-change") source.Changed = true;
                     if (scenario == "withdrawn") source.Withdrawn = true;

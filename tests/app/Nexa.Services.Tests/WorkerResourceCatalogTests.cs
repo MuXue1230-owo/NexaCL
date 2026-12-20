@@ -74,7 +74,7 @@ internal static partial class Program
 
     // Opt-in contract check against a loopback-only, synthetic workerd instance.
     // No configurable origin or certificate exception is part of the product.
-    private static async Task WorkerCatalogPreview(string value)
+    private static async Task WorkerCatalogPreview(string value, bool live = false)
     {
         if (!int.TryParse(value, out int port) || port is < 1024 or > 65535) throw new ArgumentException("Invalid preview port.");
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -88,6 +88,11 @@ internal static partial class Program
             using var legacy = (MergedResourceCatalog)WorkerResourceCatalog.Compose(client, transport, cache, () => "en");
             Environment.SetEnvironmentVariable(WorkerResourceCatalog.ModeVariable, "worker-v1");
             var catalog = (WorkerResourceCatalog)WorkerResourceCatalog.Compose(client, transport, cache, () => "zh-Hans");
+            if (live)
+            {
+                await WorkerLiveCatalogRoutes(catalog, client, stop.Token);
+                return;
+            }
             await WorkerCatalogRoutes(catalog, stop.Token);
             using var translations = new ResourceTranslationService(transport, cache) { Worker = catalog };
             var translated = await translations.ReadAsync(new(new(ResourceProvider.Modrinth, "ABC123"), "A short summary"), stop.Token);
@@ -103,14 +108,15 @@ internal static partial class Program
     private sealed class WorkerLoopback(int port) : DelegatingHandler(new SocketsHttpHandler
     { AllowAutoRedirect = false, UseCookies = false, UseProxy = false })
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var uri = request.RequestUri!;
-            AssertTrue(request.Method == HttpMethod.Get && uri.GetLeftPart(UriPartial.Authority) == "https://api.pcln.top"
+            AssertTrue(request.Method == (uri.AbsolutePath.EndsWith("/pack-files", StringComparison.Ordinal) ? HttpMethod.Post : HttpMethod.Get) && uri.GetLeftPart(UriPartial.Authority) == "https://api.pcln.top"
                 && uri.AbsolutePath.StartsWith("/v2/launcher/resources/", StringComparison.Ordinal)
                 && !request.Headers.Contains("x-api-key") && request.Headers.Authorization is null);
             request.RequestUri = new UriBuilder(Uri.UriSchemeHttp, "127.0.0.1", port, uri.AbsolutePath, uri.Query).Uri;
-            return base.SendAsync(request, cancellationToken);
+            try { return await base.SendAsync(request, cancellationToken); }
+            finally { request.RequestUri = uri; }
         }
     }
 
@@ -187,7 +193,7 @@ internal static partial class Program
         }));
         var transport = new ResourceProviderHttp(client, "") { CountryPolicy = new("US") };
         using var cache = new ResourceOnlineInformationCache();
-        using var instances = new ResourceInstanceService(transport, cache) { ModrinthOnly = true };
+        using var instances = new ResourceInstanceService(transport, cache);
         var file = new ResourceInstanceService.Fingerprint("local.jar", 8, 100, hash, new string('b', 40), 1, true);
         for (int i = 0; i < 2; i++)
         {

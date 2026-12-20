@@ -8,6 +8,42 @@ namespace Nexa.Services.Tests;
 
 internal static partial class Program
 {
+    private static async ValueTask LiveAddonsBypassMemoryDiskAndStaleFallback()
+    {
+        string directory = CreateTempDirectory();
+        try
+        {
+            var disk = new InstallCatalogInformationCache(directory);
+            using var cache = new SharedStateCache();
+            var store = CatalogInformationStore();
+            var source = new CatalogInformationSource();
+            using var service = new InstallCatalogService(store, source, cache, () => "official-v1|CN", disk);
+            InstallCatalogSnapshot Read() => ((InstallCatalogState)store.ReadAppliedValue(store.Resolve(InstallCatalogStateContract.StateKey))!)
+                .Catalogs.Single(c => c.Loader == InstallLoader.FabricApi);
+            var key = new StateCacheKey("minecraft.install-catalog", "1.20.1|FabricApi", "official-v1|CN");
+            cache.Store<IReadOnlyList<InstallCatalogVersion>>(key, [new("old", "retired")], InstallCatalogInformationCache.Policy);
+            for (int i = 1; i <= 2; i++)
+            {
+                var download = new InstallDownload("CurseForge", "live.jar", new($"https://edge.forgecdn.net/files/1/{i}/live.jar"), new('a', 40), 8);
+                InstallCatalogVersion[] versions = [new("live-" + i, "CurseForge", true, [download])];
+                AssertFalse(InstallCatalogInformationCache.Positive(versions));
+                source.Result = Task.FromResult<IReadOnlyList<InstallCatalogVersion>>(versions);
+                await service.ReadAsync(new("1.20.1", InstallLoader.FabricApi), default);
+                AssertEqual("live-" + i, Read().Versions.Single().Id);
+                AssertTrue(Read().CacheHit != true && !Read().IsStale);
+                AssertEqual(i, source.Calls);
+            }
+            source.Result = Task.FromException<IReadOnlyList<InstallCatalogVersion>>(new HttpRequestException("Offline"));
+            await service.ReadAsync(new("1.20.1", InstallLoader.FabricApi), default);
+            AssertTrue(Read().Versions.Count == 0 && Read().Error is not null && Read().CacheHit != true);
+            AssertEqual(3, source.Calls);
+            AssertTrue(cache.TryGet<IReadOnlyList<InstallCatalogVersion>>(key, out var untouched));
+            AssertEqual("old", untouched!.Value.Single().Id);
+            AssertFalse(Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Any());
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
     private static async ValueTask InstallCatalogInformationReleasesNetworkBeforeNormalizationAndPersistence()
     {
         string directory = CreateTempDirectory();
