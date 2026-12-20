@@ -67,7 +67,8 @@ var probe = await network.ProbeAsync(new()
     CurseForgeProviderEnabled = false,
     MirrorProviderEnabled = false
 }, deadline.Token);
-if (probe.Endpoints.Count != 3 || probe.Endpoints.Any(endpoint => endpoint.StatusCode is not null || endpoint.ErrorKind != "HttpRequestException"))
+if (!probe.Endpoints.Select(endpoint => endpoint.Host).SequenceEqual(["piston-meta.mojang.com", "api.modrinth.com"])
+    || probe.Endpoints.Any(endpoint => endpoint.StatusCode is not null || endpoint.ErrorKind != "HttpRequestException"))
     throw new InvalidDataException("Native manual probes did not preserve provider admission.");
 await NativeDownloadCases.RunAsync(network, deadline.Token);
 await CancellationCases.RunAsync(http, network, deadline.Token);
