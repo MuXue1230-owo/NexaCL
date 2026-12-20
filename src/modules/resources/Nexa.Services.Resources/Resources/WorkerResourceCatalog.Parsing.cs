@@ -64,7 +64,9 @@ internal sealed partial class WorkerResourceCatalog
         if (sources.Length == 0 || sources[0] != source || sources.Select(s => s.Provider).Distinct().Count() != sources.Length) throw Invalid();
         string? icon = Optional(row, "iconUrl");
         if (icon is not null && (!ResourceIconService.IsAllowed(icon) || icon.Contains('?') ||
-            (source.Provider == ResourceProvider.Modrinth) != icon.StartsWith("https://cdn.modrinth.com/", StringComparison.Ordinal))) throw Invalid();
+            (source.Provider == ResourceProvider.Modrinth
+                ? !icon.StartsWith("https://cdn.modrinth.com/data/" + source.ProjectId + "/", StringComparison.Ordinal)
+                : icon.StartsWith("https://cdn.modrinth.com/", StringComparison.Ordinal)))) throw Invalid();
         var kind = Text(row, "kind") switch
         {
             "mod" => ResourceKind.Mod,
@@ -119,7 +121,7 @@ internal sealed partial class WorkerResourceCatalog
     {
         string? url = Optional(row, "url");
         // An unavailable primary must not silently select a different file.
-        if (url is null) return null;
+        if (url is null || Text(row, "access", 16) != "public") return null;
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != "https" || !uri.IsDefaultPort ||
             uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0 || url.Contains('\\') ||
             (project.Provider == ResourceProvider.Modrinth

@@ -20,8 +20,8 @@ internal static partial class Program
         {"source":"modrinth","id":"V1","projectId":"ABC123","name":"Release","number":"1.0","channel":"release",
         "games":["1.21.1"],"loaders":["fabric"],"published":"2026-01-01","changelog":"Patch notes",
         "dependencies":[{"kind":"required","projectId":"DEP1","versionId":"D1"}],
-        "files":[{"name":"wrong.jar","primary":false,"url":null},
-        {"name":"a.jar","primary":true,"url":"https://cdn.modrinth.com/data/ABC123/versions/V1/a.jar","size":8,"sha512":"HASH","sha1":null}]}
+        "files":[{"name":"wrong.jar","primary":false,"access":"public","url":"https://cdn.modrinth.com/data/ABC123/versions/V1/wrong.jar","size":8,"sha512":"HASH","sha1":null},
+        {"name":"a.jar","primary":true,"access":"public","url":"https://cdn.modrinth.com/data/ABC123/versions/V1/a.jar","size":8,"sha512":"HASH","sha1":null}]}
         """.Replace("HASH", hash, StringComparison.Ordinal);
 
     private static HttpResponseMessage WorkerReply(string op, string payload, string lang = "zh-Hans", long? expires = null)
@@ -242,6 +242,12 @@ internal static partial class Program
         expires = null;
         body = valid.Replace("\"https://cdn.modrinth.com/data/ABC123/versions/V1/a.jar\"", "null", StringComparison.Ordinal);
         AssertTrue((await worker.ReadVersionAsync(command, default))!.File is null);
+        // A contradictory response must never expose a restricted URL or substitute the public secondary file.
+        foreach (string access in new[] { "restricted", "temporary", "other" })
+        {
+            body = valid.Replace("\"primary\":true,\"access\":\"public\"", "\"primary\":true,\"access\":\"" + access + "\"", StringComparison.Ordinal);
+            AssertTrue((await worker.ReadVersionAsync(command, default))!.File is null);
+        }
         AssertTrue(calls[^1].Contains("lang=en", StringComparison.Ordinal));
         bool disabled = false;
         try { await worker.ReadVersionAsync(new(ResourceProvider.CurseForge, "12", "34", ""), default); }
