@@ -103,6 +103,9 @@ class HistoryFetchTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         (self.root / "GPG-PUBLIC-KEY.asc").write_bytes(b"public key fixture")
+        archive = self.root / "eng/release/keys/alpha-through-34.asc"
+        archive.parent.mkdir(parents=True)
+        archive.write_bytes(b"archived key fixture")
         self.output = self.root / "history"
         self.calls = []
         self.records = [record("v" + CURRENT), record("v" + PREVIOUS, 2)]
@@ -124,7 +127,7 @@ class HistoryFetchTests(unittest.TestCase):
         self.manifest_url = self.asset_base + "Nexa-Release.json"
         self.signature_url = self.manifest_url + ".asc"
         self.responses[self.signature_url] = b"signature fixture"
-        self.signature_status = f"[GNUPG:] VALIDSIG {history.FINGERPRINT} fixture\n".encode()
+        self.signature_status = f"[GNUPG:] VALIDSIG {history.LEGACY_FINGERPRINT} fixture\n".encode()
         self.signature_error = None
 
     def open(self, request, timeout):
@@ -145,7 +148,7 @@ class HistoryFetchTests(unittest.TestCase):
             raise response
         return io.BytesIO(response)
 
-    def fetch(self):
+    def fetch(self, current=CURRENT):
         with ExitStack() as stack:
             stack.enter_context(patch.object(history, "ROOT", self.root))
             stack.enter_context(patch.object(history, "REPOSITORIES", self.repositories))
@@ -154,8 +157,39 @@ class HistoryFetchTests(unittest.TestCase):
             stack.enter_context(patch.object(history, "gpg", return_value=self.signature_status, side_effect=self.signature_error))
             stack.enter_context(patch.object(history.urllib.request, "urlopen", side_effect=self.open))
             stack.enter_context(patch.object(history.os, "environ", {"GH_TOKEN": "fixture-token"}))
-            history.fetch(self.output, CURRENT)
-            imported.assert_called_once_with(self.root / "keyring", b"public key fixture", history.FINGERPRINT)
+            history.fetch(self.output, current)
+            for signer, key in ((history.LEGACY_FINGERPRINT, b"archived key fixture"), (history.FINGERPRINT, b"public key fixture")):
+                count = sum(call.args == (self.root / "keyring", key, signer) for call in imported.call_args_list)
+                used = any(history.history_publisher(directory.name)[0] == signer for directory in self.output.iterdir())
+                self.assertEqual(int(used), count)
+            self.assertLessEqual(imported.call_count, 2)
+
+    def test_publisher_rotation_is_scoped_to_canonical_archived_alpha_versions(self):
+        for version in ("2.0.0.alpha.1", "2.0.0.alpha.29", "2.0.0.alpha.34"):
+            self.assertEqual(history.LEGACY_FINGERPRINT, history.history_publisher(version)[0])
+        for version in ("2.0.0.alpha.0", "2.0.0.alpha.034", "2.0.0.alpha.35", "2.0.0.alpha.340", "2.0.0.beta.1", "2.0.0", "2.1.0.alpha.1"):
+            self.assertEqual(history.FINGERPRINT, history.history_publisher(version)[0])
+
+    def test_fetch_across_signer_rotation_pins_one_signer_per_version(self):
+        self.records = [record("v2.0.0.alpha.35", 35), record("v2.0.0.alpha.34", 34)]
+        for version in ("2.0.0.alpha.34", "2.0.0.alpha.35"):
+            self.add_source(version)
+
+        def status(_home, *args):
+            signer = history.history_publisher(Path(args[-1]).parent.name)[0]
+            return f"[GNUPG:] VALIDSIG {signer} fixture\n".encode()
+
+        self.signature_error = status
+        self.fetch("2.0.0.alpha.36")
+        self.assertEqual(12, len(list(self.output.glob("*/*"))))
+
+    def test_old_signer_cannot_authenticate_alpha_35_or_new_signer_alpha_34(self):
+        for version, signer in (("2.0.0.alpha.35", history.LEGACY_FINGERPRINT), ("2.0.0.alpha.34", history.FINGERPRINT)):
+            self.records = [record("v" + version)]
+            self.add_source(version)
+            self.signature_status = f"[GNUPG:] VALIDSIG {signer} fixture\n".encode()
+            with self.assertRaisesRegex(ValueError, "signer mismatch"):
+                self.fetch("2.0.0.alpha.36")
 
     def test_migration_fetches_the_signed_archive_from_its_pinned_legacy_origin(self):
         self.repositories = history.REPOSITORIES

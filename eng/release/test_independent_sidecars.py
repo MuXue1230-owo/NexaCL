@@ -44,6 +44,28 @@ class ReviewedSidecarInputsTests(unittest.TestCase):
 
 
 class MarketSourceInputsTests(unittest.TestCase):
+    def test_input_refs_support_full_git_ids_and_reject_intermediate_lengths(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            folder = root / 'eng/release'
+            folder.mkdir(parents=True)
+            artifact = json.loads((ROOT / 'eng/release/market-sidecar.lock.json').read_text())
+            source = source_lock()
+            for length in (39, 40, 41, 63, 64, 65):
+                for field in ('commit', 'hostReference'):
+                    with self.subTest(length=length, field=field):
+                        path = folder / 'market-sidecar-source.lock.json'
+                        path.write_text(json.dumps({**source, field: 'a' * length}))
+                        (folder / 'market-sidecar.lock.json').write_text(json.dumps({**artifact, field: 'b' * length}))
+                        if length in (40, 64):
+                            self.assertEqual('a' * length, source_lock(path)[field])
+                            self.assertEqual('b' * length, reviewed_locks(root)[0][1][field])
+                        else:
+                            with self.assertRaises(ValueError):
+                                source_lock(path)
+                            with self.assertRaises(ValueError):
+                                reviewed_locks(root)
+
     def test_launcher_provenance_preserves_full_git_ids(self):
         with patch.object(os, "environ", {"GITHUB_RUN_ID": "321"}):
             for length in (40, 64):

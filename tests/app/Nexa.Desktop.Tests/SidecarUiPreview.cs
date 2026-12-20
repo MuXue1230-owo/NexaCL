@@ -301,17 +301,60 @@ internal static partial class Program
                         Online("temporary.visible", "false"); Online("temporary.active", "false");
                     }
                     Activate("ui.sidecar.page.open", "#NexaMcMarketPage");
-                    Set("nsc.market.ready", "true"); Set("nsc.market.home", "true");
+                    bool storePages = session.Mirror!.Store.TryResolve(XsrSemanticId.Parse("nsc.market.detail.ready"), out _);
+                    void Market(string key, string value = "true") => Set("nsc.market." + key, value);
+                    Market("ready"); Market("home"); Set("nsc.auth.can.submit", "true");
+                    if (storePages)
+                    {
+                        Market("overview.error", "false"); Market("plugin.count", "浏览插件 · 暂无上架"); Market("theme.count", "浏览主题 · 1 款");
+                        Market("feature.2.visible"); Market("feature.2.name", "琉璃极光"); Market("feature.2.summary", "柔和的色彩，轻盈的玻璃质感。");
+                        Market("feature.2.meta", "主题 · Nexa · 免费 · 暂无评分"); Market("feature.2.target", "#NscMarketDetailPage?argument=theme-1");
+                    }
                     await Capture("market-home");
-                    Set("nsc.market.home", "false"); Set("nsc.market.list", "true"); Set("nsc.market.title", "主题");
-                    Set("nsc.market.home.selected", "false"); Set("nsc.market.theme.selected", "true");
+                    if (storePages) Activate("ui.sidecar.page.open", "#NscMarketCatalogPage?argument=theme");
+                    Market("home", "false"); Market("list"); Market("title", "主题"); Market("page.label", "已加载 10 / 10");
+                    Market("home.selected", "false"); Market("theme.selected");
                     for (int i = 0; i < 10; i++)
-                    { Set($"nsc.market.item.{i}.visible", "true"); Set($"nsc.market.item.{i}.name", $"社区主题 {i + 1}"); Set($"nsc.market.item.{i}.summary", "简洁的配色与舒适的阅读层级，让启动器更像你。"); }
+                    {
+                        Market($"item.{i}.visible"); Market($"item.{i}.name", $"社区主题 {i + 1}");
+                        Market($"item.{i}.summary", "简洁的配色与舒适的阅读层级，让启动器更像你。");
+                        Market($"item.{i}.meta", "社区创作者 · 免费 · 暂无评分");
+                        if (storePages) Market($"item.{i}.target", $"#NscMarketDetailPage?argument=theme-{i + 1}");
+                    }
                     await Capture("market-list");
-                    Set("nsc.market.list", "false"); Set("nsc.market.detail.visible", "true");
-                    Set("nsc.market.title", "真正的主题标题"); Set("nsc.market.subtitle", "这里是摘要，不是标题");
-                    Set("nsc.market.description", "主题正文");
+                    if (storePages)
+                    {
+                        Activate("ui.sidecar.page.open", "#NscMarketDetailPage?argument=theme-1");
+                        AssertEqual("NscMarketDetailPage", shell.Tree.Name(shell.Stage.Navigation.Current));
+                        Market("detail.ready"); Market("detail.theme"); Market("install.allowed"); Market("install.label", "获取并下载");
+                        Market("install.hint", "下载并校验主题包后，可以在这里应用主题。");
+                        Market("meta", "社区创作者 · 1.1.0\n12 人拥有 · 0 人评分 · 暂无评分");
+                        Market("delivery.info", "主题包"); Market("reviews", "暂无评价。");
+                        Market("security", "SHA-256  " + new string('b', 64));
+                    }
+                    else Market("list", "false");
+                    Market("detail.visible"); Market("title", "社区主题 1"); Market("subtitle", "柔和的色彩，轻盈的玻璃质感。");
+                    Market("description", "主题会调整启动器的背景、卡片与按钮配色，支持浅色和深色模式。");
                     await Capture("market-detail");
+                    if (storePages)
+                    {
+                        Activate("ui.page.back");
+                        AssertEqual("NscMarketCatalogPage", shell.Tree.Name(shell.Stage.Navigation.Current));
+                        AssertTrue(shell.Render(new(800, 700)).Nodes.Any(n => n.Text == "社区主题 1"));
+                        Activate("ui.page.back");
+                        AssertEqual("NexaMcMarketPage", shell.Tree.Name(shell.Stage.Navigation.Current));
+                        Activate("ui.sidecar.page.open", "#NscMarketDetailPage?argument=theme-1");
+                        Market("detail.theme", "false"); Market("title", "示例插件"); Market("subtitle", "本地测试，展示插件安装流程。");
+                        Market("description", "安装前请仔细检查插件请求的权限。"); Market("delivery.info", "插件 · example.desktop · 1.0.0");
+                        Market("install.label", "获取并安装"); Market("install.hint", "安装前会校验插件签名，并请你确认所需权限。");
+                        Market("reviews.failed"); Market("reviews", "暂时无法加载评价。");
+                        await Capture("market-plugin");
+                        Market("install.allowed", "false"); Market("install.pending"); Market("install.cancel");
+                        Market("notice.visible"); Market("notice", "正在下载插件… 60%");
+                        await Capture("market-transfer");
+                        Activate("ui.page.back");
+                        AssertEqual("NexaMcMarketPage", shell.Tree.Name(shell.Stage.Navigation.Current));
+                    }
                     if (warnings.Count > 0) throw new InvalidOperationException(string.Join("\n", warnings));
                     Console.WriteLine("PASS: offscreen Sidecar UI; raw touch copies device codes, explicitly opens the unfilled device page, and drags account/market lists at both widths and themes.");
                 }
@@ -327,7 +370,7 @@ internal static partial class Program
                 }
                 async Task Capture(string name)
                 {
-                    string? expected = name switch { "account-device-code" or "onboarding-device-code" => "ABCD-EFGH", "account-overview" => "6200 Exp", "market-list" => "社区主题 1", "market-detail" => "真正的主题标题", _ => null };
+                    string? expected = name switch { "account-device-code" or "onboarding-device-code" => "ABCD-EFGH", "account-overview" => "6200 Exp", "market-list" => "社区主题 1", "market-detail" => "柔和的色彩，轻盈的玻璃质感。", "market-plugin" => "获取并安装", "market-transfer" => "正在下载插件… 60%", _ => null };
                     long until = Environment.TickCount64 + 10000;
                     while (expected is not null && !shell.Render(new(1040, 700)).Nodes.Any(n => n.Text == expected))
                     {
@@ -382,19 +425,27 @@ internal static partial class Program
                                 AssertTrue(caption.Rect.X + caption.Rect.Width <= button.Rect.X + button.Rect.Width - 12);
                                 AssertTrue(button.IsEnabled);
                             }
-                            if (name is "market-list" or "market-detail")
+                            if (name == "market-list")
                             {
                                 var category = surface.Scene!.Nodes.Single(n => shell.Tree.GetComponent<XsrUiCommandBinding>(n.Entity)?.Command.Value == "nsc.market.navigate"
                                     && shell.Renderer.ReadIntentArgument(n.Entity) == "theme");
                                 var track = shell.Tree.GetComponent<XsrUiSegmentedTrack>(shell.Tree.Parent(category.Entity))!;
                                 AssertEqual(category.Entity, track.Selected);
                                 AssertTrue(category.IsSelected);
+                                if (session.Mirror!.Store.TryResolve(XsrSemanticId.Parse("nsc.market.detail.ready"), out _))
+                                {
+                                    var firstRow = surface.Scene.Nodes.Single(n => shell.Tree.Name(n.Entity) == "NscMarketRow0");
+                                    var nextRow = surface.Scene.Nodes.Single(n => shell.Tree.Name(n.Entity) == "NscMarketRow1");
+                                    AssertTrue(Math.Abs(nextRow.Rect.Y - firstRow.Rect.Y - 112) < .1);
+                                    var search = surface.Scene.Nodes.Single(n => shell.Tree.Name(n.Entity) == "NscMarketSearch");
+                                    AssertTrue(search.Rect.X - category.Rect.X - category.Rect.Width is > 0 and < 40);
+                                }
                             }
                             if (name == "market-detail")
                             {
                                 var heading = surface.Scene!.Nodes.Single(n => shell.Tree.Name(n.Entity) == "NscMarketDetailTitle");
-                                AssertEqual("真正的主题标题", heading.Text!);
-                                AssertTrue(surface.Scene.Nodes.Any(n => n.Text == "这里是摘要，不是标题"));
+                                AssertEqual("社区主题 1", heading.Text!);
+                                AssertTrue(surface.Scene.Nodes.Any(n => n.Text == "柔和的色彩，轻盈的玻璃质感。"));
                             }
                             if (name is "onboarding" or "onboarding-device-code")
                             {

@@ -3,7 +3,7 @@ namespace Nexa.Services.Updates;
 /// <summary>Detached GPG admission through the shared cryptographic engine.</summary>
 public sealed class UpdateGpgVerifier : IUpdateSignatureVerifier
 {
-    public const string ReleaseKeyFingerprint = "5701218D69B531E1A7ED35BB6E31F5974A273AEE";
+    public const string ReleaseKeyFingerprint = "70CB4C2BFA23C383E5DB86A3BCD2311337AC753B";
     private readonly string _armoredPublicKey;
     private readonly string _expectedFingerprint;
 

@@ -19,6 +19,19 @@ internal sealed partial class DesktopSidecarNxml
     }
     internal static bool CanCopyText(string value) => value.Length is > 0 and <= 4096 && !value.Any(char.IsControl);
 
+    internal static bool TryPageLink(string link, out string target, out string? argument)
+    {
+        target = link;
+        argument = null;
+        if (!link.Contains('?')) return true;
+        if (!link.StartsWith('#') || link.Length > 268
+            || !DesktopActivation.TryExtension("nexacl://extension/" + link[1..], out var page, out var item)
+            || link != "#" + page + "?argument=" + item) return false;
+        target = "#" + page;
+        argument = item;
+        return true;
+    }
+
     private sealed partial class Session
     {
         private static readonly XsrSemanticId OpenLink = XsrSemanticId.Parse("ui.sidecar.link.open");
@@ -121,14 +134,9 @@ internal sealed partial class DesktopSidecarNxml
             }
             if (intent.Command == OpenPage)
             {
-                string target = _shell.Renderer.ReadIntentArgument(intent.Source);
-                if (_owner.Runtime.TryResolvePage(exposure, target, out var module)
-                    && _pages.TryGetValue(module!.Exposure, out var page))
-                {
-                    if (!OpenStandalonePage(module.Exposure, page, target, intent.Source)) return true;
-                    if (_shell.Tree.GetComponent<XsrUiSemantic>(intent.Source)?.Role == XsrUiSemanticRole.NavigationItem)
-                        _shell.SelectAuxiliaryNavigation(intent.Source);
-                }
+                if (OpenLinkedPage(exposure, intent.Source)
+                    && _shell.Tree.GetComponent<XsrUiSemantic>(intent.Source)?.Role == XsrUiSemanticRole.NavigationItem)
+                    _shell.SelectAuxiliaryNavigation(intent.Source);
                 return true;
             }
             if (intent.Command == ContinueOnboarding)
@@ -171,6 +179,63 @@ internal sealed partial class DesktopSidecarNxml
             { if (!stop.IsCancellationRequested) _warn(error.Message); }
             finally { _importing = false; }
         }
+        // Activation is opt-in on the destination. The URI never selects a command
+        // and cannot invoke a Host capability or submit a form.
+        private bool TryActivation(PageInstance page, string key, out XsrUiEntityId source, out XsrUiCommandBinding? command)
+        {
+            XsrUiEntityId node = default;
+            int count = 0;
+            _shell.Tree.Walk(page.Root, entity =>
+            {
+                if (_shell.Tree.Name(entity) == key) { node = entity; count++; }
+                return true;
+            });
+            source = node;
+            command = count == 1 ? _shell.Tree.GetComponent<XsrUiCommandBinding>(node) : null;
+            return count == 0 || count == 1 && command is not null;
+        }
+
+        private bool IsPageCommand(Guid exposure, XsrUiCommandBinding binding) =>
+            _owner.Runtime.ReadCommandRoute(exposure, binding.Command) == XsrNxmlCommandRoute.Sidecar
+            && !_owner.Runtime.UsesFormSubmission(exposure, binding.Command);
+
+        // A retained child can represent a different item on every activation.
+        // Reset only its own controls. Returning through Pop never reaches this path.
+        private void ResetDestination(PageInstance page)
+        {
+            var tree = _shell.Tree;
+            tree.Walk(page.Root, node =>
+            {
+                if (_coordinator.TryGetExposure(node, out _)) return false;
+                if (tree.GetComponent<XsrUiTextInput>(node) is not null)
+                    _shell.Renderer.SetTextInputValue(node, string.Empty);
+                if (tree.GetComponent<XsrUiScroll>(node) is { } scroll)
+                {
+                    scroll.OffsetX = scroll.OffsetY = 0;
+                    tree.MarkDirty(node, XsrUiDirtyKinds.Layout);
+                }
+                return true;
+            });
+        }
+
+        private bool OpenLinkedPage(Guid exposure, XsrUiEntityId source)
+        {
+            if (!TryPageLink(_shell.Renderer.ReadIntentArgument(source), out var target, out var argument)
+                || !_owner.Runtime.TryResolvePage(exposure, target, out var module)
+                || !_pages.TryGetValue(module!.Exposure, out var page)) return false;
+            if (!TryActivation(page, "PageActivation", out var trigger, out var activation)
+                || (argument is not null && (!IsSubpage(page) || activation is null))
+                || (activation is not null && !IsPageCommand(module.Exposure, activation))) return false;
+            if (!OpenStandalonePage(module.Exposure, page, target, source)) return false;
+            if (argument is not null) ResetDestination(page);
+            if (activation is not null)
+            {
+                string value = argument ?? _shell.Tree.GetComponent<XsrUiCommandArgument>(trigger)?.Value ?? "";
+                _ = Dispatch(module.Exposure, activation.Command, value, page.Stop.Token);
+            }
+            return true;
+        }
+
         private void OpenExternal()
         {
             if (!_owner._external.TryPeek(out var request)) return;
@@ -184,16 +249,30 @@ internal sealed partial class DesktopSidecarNxml
             _owner._external.TryDequeue(out _);
             if (matches.Length != 1) { _warn("Ambiguous extension page."); return; }
             var module = matches[0]; var page = _pages[module.Exposure];
-            XsrUiCommandBinding? binding = null;
-            int count = 0;
-            _shell.Tree.Walk(page.Root, entity =>
-            {
-                if (_shell.Tree.Name(entity) == "ExternalActivation") { binding = _shell.Tree.GetComponent<XsrUiCommandBinding>(entity); count++; }
-                return true;
-            });
-            if (count != 1 || binding is null || _owner.Runtime.ReadCommandRoute(module.Exposure, binding.Command) != XsrNxmlCommandRoute.Sidecar)
+            if (IsSubpage(page) || !TryActivation(page, "ExternalActivation", out var trigger, out var binding) || binding is null)
             { _warn("Extension page does not accept external activation."); return; }
-            if (IsSubpage(page) || !OpenStandalonePage(module.Exposure, page, module.Source.Target)) return;
+
+            if (binding.Command == OpenPage)
+            {
+                // A root may delegate once to its own child. Resolve both opt-ins
+                // before changing navigation, without reading fields or browser arguments as targets.
+                var target = _shell.Tree.GetComponent<XsrUiCommandArgument>(trigger)?.Value;
+                if (string.IsNullOrEmpty(target) || !target.StartsWith('#') || target.Contains('?')
+                    || !_owner.Runtime.TryResolvePage(module.Exposure, target, out var child)
+                    || !_pages.TryGetValue(child!.Exposure, out var destination) || !IsSubpage(destination)
+                    || !TryActivation(destination, "ExternalActivation", out _, out var childBinding)
+                    || childBinding is null || !IsPageCommand(child.Exposure, childBinding))
+                { _warn("Extension child page does not accept external activation."); return; }
+                if (!OpenStandalonePage(module.Exposure, page, module.Source.Target)
+                    || !OpenStandalonePage(child.Exposure, destination, target)) return;
+                ResetDestination(destination);
+                _ = Dispatch(child.Exposure, childBinding.Command, request.Argument, destination.Stop.Token);
+                return;
+            }
+
+            if (!IsPageCommand(module.Exposure, binding))
+            { _warn("Extension page does not accept external activation."); return; }
+            if (!OpenStandalonePage(module.Exposure, page, module.Source.Target)) return;
             _ = Dispatch(module.Exposure, binding.Command, request.Argument, page.Stop.Token);
         }
 

@@ -21,7 +21,7 @@ def source_lock(path=SOURCE_LOCK):
     if lock['repository'] != REPOSITORY:
         raise ValueError('Invalid Market source repository')
     for key in ('commit', 'hostReference'):
-        if not re.fullmatch(r'[0-9a-f]{40}', lock[key]):
+        if not isinstance(lock.get(key), str) or not re.fullmatch(r'[0-9a-f]{40}(?:[0-9a-f]{24})?', lock[key]):
             raise ValueError('Market requires a full reviewed commit')
     if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', lock['runtimeVersion']):
         raise ValueError('Invalid independent Market runtime version')

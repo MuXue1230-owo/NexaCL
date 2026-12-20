@@ -131,12 +131,23 @@ class UpdateRepositoryPublicationTests(unittest.TestCase):
                     publish_updates.publish(self.tag, self.public)
                 execute.assert_not_called()
 
+    def test_archived_releases_never_open_a_destination_or_replace_the_live_mirror(self):
+        rows = [{"tag_name": "v2.0.0.alpha." + str(n), "draft": False} for n in (34, 9, 1)]
+        with patch.object(publish_updates, "api", return_value=rows) as api, patch.object(publish_updates, "gh") as gh:
+            self.assertEqual([], publish_updates.recent_tags())
+            api.reset_mock()
+            for item in rows:
+                with self.assertRaisesRegex(ValueError, "Archived Alpha"):
+                    publish_updates.publish(item["tag_name"], self.public)
+            api.assert_not_called()
+            gh.assert_not_called()
+
     def test_schedule_selects_one_public_release_per_channel(self):
         rows = [{"tag_name": tag, "draft": draft} for tag, draft in [
             ("v2.0.0.ci.abcdef", False), ("v2.0.0.beta.3", True), ("v2.0.0.beta.2", False),
-            ("v2.0.0.alpha.9", False), ("v2.0.0.beta.1", False), ("v2.0.0", False)]]
+            ("v2.0.0.alpha.34", False), ("v2.0.0.alpha.35", False), ("v2.0.0.beta.1", False), ("v2.0.0", False)]]
         with patch.object(publish_updates, "api", return_value=rows):
-            self.assertEqual(["v2.0.0.beta.2", "v2.0.0.alpha.9", "v2.0.0"], publish_updates.recent_tags())
+            self.assertEqual(["v2.0.0.beta.2", "v2.0.0.alpha.35", "v2.0.0"], publish_updates.recent_tags())
 
 
 if __name__ == "__main__":

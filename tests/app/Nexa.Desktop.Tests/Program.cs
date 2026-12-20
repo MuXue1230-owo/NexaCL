@@ -345,6 +345,7 @@ internal static partial class Program
         ("SystemAutostartIsOwnedReversibleAndLocal", SystemAutostartIsOwnedReversibleAndLocal),
         ("single instance waits for closing owner before reopening", DesktopSingleInstanceWaitsForClosingOwner),
         ("desktop branding and safe default single-instance bootstrap", DesktopBrandAndBootstrapDefaults),
+        ("sidecar item links keep the Host return stack and require destination opt-in", SidecarItemLinksUseHostNavigation),
         ("sidecar external activation requires owned opt-in", SidecarExternalActivationRequiresOwnedOptIn),
         ("general Sidecar effects keep credentials and runtime objects in Host", SidecarEffectsAbi),
         ("general Sidecar presentation publishes and retires session-owned pages", SidecarPresentationAbi),

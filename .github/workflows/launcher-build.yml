@@ -38,16 +38,18 @@ jobs:
         with:
           python-version: '3.12'
       - run: python eng/test.py --release --verbose
-      - name: Identify source-only branch builds
+      - name: Check publisher inputs and reviewed Worker revision
         id: inputs
-        if: github.event_name == 'push' && github.ref_type == 'branch' && github.repository != 'Nexa-MC/NexaCL'
         env:
-          NO_PUBLISHER_INPUTS: ${{ secrets.MARKET_SIDECAR_READ_TOKEN == '' && secrets.GPG_PRIVATE_KEY == '' }}
-        run: |
-          if [[ "$NO_PUBLISHER_INPUTS" == true ]]; then
-            echo 'source_only=true' >> "$GITHUB_OUTPUT"
-            echo '::notice::No Market token or publisher key configured. Checking release tools and metadata only.'
-          fi
+          HAS_MARKET_SIDECAR_READ_TOKEN: ${{ secrets.MARKET_SIDECAR_READ_TOKEN != '' }}
+          HAS_GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY != '' }}
+          HAS_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE != '' }}
+          HAS_NEXA_SHELL_SIGNING_PFX_BASE64: ${{ secrets.NEXA_SHELL_SIGNING_PFX_BASE64 != '' }}
+          HAS_NEXA_SHELL_SIGNING_PFX_PASSWORD: ${{ secrets.NEXA_SHELL_SIGNING_PFX_PASSWORD != '' }}
+          HAS_CLIENT_ID: ${{ secrets.CLIENT_ID != '' || secrets.MS_CLIENT_ID != '' || secrets.PCL_MS_CLIENT_ID != '' }}
+          HAS_CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY != '' }}
+          HAS_PCLN_API_CLIENT_PFX_BASE64: ${{ secrets.PCLN_API_CLIENT_PFX_BASE64 != '' }}
+        run: python eng/release/publisher_inputs.py
       - name: Require human-written notes before building a tagged release
         if: startsWith(github.ref, 'refs/tags/')
         env:

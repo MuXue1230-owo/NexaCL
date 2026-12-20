@@ -104,6 +104,99 @@ internal static partial class Program
         }
     }
 
+    private static void SidecarItemLinksUseHostNavigation()
+    {
+        AssertTrue(DesktopSidecarNxml.TryPageLink("#Detail?argument=demo-1_A", out var page, out var id));
+        AssertEqual("#Detail", page); AssertEqual("demo-1_A", id!);
+        foreach (string bad in new[] { "#Detail?argument=", "#Detail?argument=..", "#Detail?argument=a&b",
+            "#Detail?argument=two%20words", "#Detail?other=name", "#Detail?argument=" + new string('a', 129),
+            "#../Detail?argument=test", "https://example.invalid?argument=demo" })
+            AssertFalse(DesktopSidecarNxml.TryPageLink(bad, out _, out _));
+
+        using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
+        var adapter = new DesktopSidecarNxml(fixture.Store);
+        List<string> warnings = [];
+        using var presentation = adapter.Attach(fixture.Shell, fixture.Intents, fixture.Store, warnings.Add);
+        var (session, peer) = ActivateCaptionPatch(new(), "", declarations:
+            [new(SidecarRegistrationKind.Command, "test.item", 0, 0),
+             PageDeclaration("test.navigation", "#navigation-toggle", SidecarNxmlOperation.Before,
+                 """<NavigationItem Key="OpenStore" Content="Store" Label="Store" Icon="lucide/store" Height="42" Command="ui.sidecar.page.open" Argument="#Store" />"""),
+             PageDeclaration("test.store", "#Store", SidecarNxmlOperation.Page, """
+                <Page Key="Store">
+                  <Button Key="ExternalActivation" IsVisible="false" Command="ui.sidecar.page.open" Argument="#Detail" />
+                  <Button Key="Browse" Content="Browse" Height="48" Command="ui.sidecar.page.open" Argument="#Catalog?argument=plugin" />
+                </Page>
+                """),
+             PageDeclaration("test.catalog", "#Catalog", SidecarNxmlOperation.Page, """
+                <Page Key="Catalog" Label="Catalog" DismissCommand="ui.page.back">
+                  <Button Key="PageActivation" IsVisible="false" Command="test.item" />
+                  <StackPanel Key="Listings" Height="210" Scroll="true" ScrollGesture="true">
+                    <TextInput Key="SearchDraft" Label="Search" Height="36" />
+                    <Button Key="Item" Content="Item" Height="48" Command="ui.sidecar.page.open" Argument="#Detail?argument=pack-7" />
+                    <StackPanel Height="520" />
+                  </StackPanel>
+                </Page>
+                """),
+             PageDeclaration("test.detail", "#Detail", SidecarNxmlOperation.Page, """
+                <Page Key="Detail" Label="Detail" DismissCommand="ui.page.back">
+                  <Button Key="PageActivation" IsVisible="false" Command="test.item" />
+                  <Button Key="ExternalActivation" IsVisible="false" Command="test.item" />
+                  <Text Content="Test detail" />
+                  <TextInput Key="ReviewDraft" Label="Review" Height="36" />
+                </Page>
+                """),
+             PageDeclaration("test.blocked", "#Blocked", SidecarNxmlOperation.Page,
+                 """<Page Key="Blocked"><Button Key="ExternalActivation" IsVisible="false" Command="ui.sidecar.page.open" Argument="#Catalog" /></Page>""")],
+            features: SidecarFeatures.All, nxml: adapter).GetAwaiter().GetResult();
+        using (session) using (peer)
+        {
+            var loop = session.RunReceiveLoopAsync().AsTask();
+            fixture.Shell.Renderer.ReducedMotion = true;
+            void Click(string key)
+            {
+                var scene = fixture.Shell.Render(new(1000,650));
+                AssertTrue(fixture.Shell.Renderer.Activate(FindByKey(fixture.Shell, scene, key).Entity));
+            }
+            void Page(string key, int depth)
+            {
+                fixture.Shell.Render(new(1000,650));
+                AssertEqual(key, fixture.Shell.Tree.Name(fixture.Shell.Stage.Navigation.Current));
+                AssertEqual(depth, fixture.Shell.Stage.Navigation.Depth);
+            }
+            void Receive(string value)
+            {
+                var request = peer.ReceiveAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+                var call = SidecarDataMessages.DecodeBinaryRequest(request.Payload.Span);
+                AssertEqual(1u, call.ContractId); AssertEqual(value, Encoding.UTF8.GetString(call.Value.Span));
+                peer.SendAsync(new(SidecarProtocol.Version, SidecarMessageType.CommandResult, SidecarFrameTraits.Final,
+                    request.CorrelationId, SidecarDataMessages.EncodeBinaryResult(true, new(0, []), null))).AsTask().GetAwaiter().GetResult();
+            }
+            Click("OpenStore"); Page("Store",1);
+            Click("Browse"); Page("Catalog",2); Receive("plugin");
+            var scene = fixture.Shell.Render(new(1000, 650));
+            var listings = fixture.Shell.Tree.GetComponent<XsrUiScroll>(FindByKey(fixture.Shell, scene, "Listings").Entity)!;
+            var search = FindByKey(fixture.Shell, scene, "SearchDraft").Entity;
+            fixture.Shell.Renderer.SetTextInputValue(search, "find me");
+            listings.OffsetY = 16;
+            Click("Item"); Page("Detail",3); Receive("pack-7");
+            var draft = FindByKey(fixture.Shell, fixture.Shell.Render(new(1000, 650)), "ReviewDraft").Entity;
+            fixture.Shell.Renderer.SetTextInputValue(draft, "private comment");
+            AssertEqual("private comment", fixture.Shell.Tree.GetComponent<XsrUiTextInput>(draft)!.ReadDraft());
+            fixture.Shell.Stage.Navigation.Pop(); Page("Catalog",2);
+            AssertEqual("find me", fixture.Shell.Tree.GetComponent<XsrUiTextInput>(search)!.ReadDraft());
+            AssertTrue(Math.Abs(listings.OffsetY - 16) < .1);
+            fixture.Shell.Stage.Navigation.Pop(); Page("Store",1);
+            adapter.EnqueueExternal("nexacl://extension/Store?argument=pack-8");
+            Page("Detail",2); Receive("pack-8");
+            AssertEqual("", fixture.Shell.Tree.GetComponent<XsrUiTextInput>(draft)!.ReadDraft());
+            fixture.Shell.Stage.Navigation.Pop(); Page("Store",1);
+            AssertEqual(0, warnings.Count);
+            adapter.EnqueueExternal("nexacl://extension/Blocked?argument=pack-9");
+            Page("Store",1); AssertEqual(1, warnings.Count);
+            session.Dispose(); loop.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+        }
+    }
+
     private static SidecarRegistrationItem PageDeclaration(string id, string target, SidecarNxmlOperation operation, string markup, string revision = "1")
     {
         byte[] payload = SidecarNxmlDocument.Encode(new(target, operation, "main.nxml", new Dictionary<string, string> { ["main.nxml"] = markup }) { OnboardingRevision = revision });

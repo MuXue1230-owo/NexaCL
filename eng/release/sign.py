@@ -12,7 +12,7 @@ from verify import expected_names, verify
 from manifest import MANIFEST_NAME, validate_manifest
 from delta import validate_index
 
-FINGERPRINT = "5701218D69B531E1A7ED35BB6E31F5974A273AEE"
+FINGERPRINT = "70CB4C2BFA23C383E5DB86A3BCD2311337AC753B"
 
 
 def tool_path(value, executable):

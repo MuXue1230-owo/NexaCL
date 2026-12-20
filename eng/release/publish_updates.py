@@ -11,6 +11,7 @@ from metadata import LAUNCHER_REPOSITORY as SOURCE, UPDATE_REPOSITORY as DESTINA
 from release_notes import get_release, require_notes
 from sign import verify_signatures
 from delta import INDEX_NAME, digest, validate_index
+from delta_history import uses_archived_publisher
 from verify import expected_names
 from refresh_sidecars import refreshable, upload_order
 
@@ -38,6 +39,8 @@ def identity(tag):
     channel = release_channel(version)
     if channel == "ci":
         raise ValueError("CI builds cannot become public update offers")
+    if uses_archived_publisher(version):
+        raise ValueError("Archived Alpha releases cannot be republished under the current publisher")
     return version, channel
 
 

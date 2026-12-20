@@ -6,7 +6,13 @@
 
 迁移已签名的历史版本（例如 Alpha 34）时，先比对历史源码，在对应提交上建草稿并上传原文件。核对签名清单、每份分离签名和上传后的 SHA-256 摘要，再公开草稿。直接推送版本标签会触发新构建。已带 `SHA256SUMS.asc` 的草稿公开后，发布事件会跳过重新构建。以下步骤适用于新版本。
 
-在 `Nexa-MC/NexaCL` 之外的仓库，普通分支推送若同时缺少 Market 令牌和发布私钥，发布流程只执行发布工具测试和元数据验证。未配置资源管理器签名身份时，Windows 安装器工作流仍构建并验证更新助手和原生测试组件。工作流会明确提示未覆盖的签名环节。标签、正式发布和手动打包仍须提供真实凭据。
+在可信的 Windows 工作区执行 `pwsh -NoProfile -File eng/release/configure_publisher.ps1`，默认只核对仓库和密钥名称。`-SelfTest` 在离线环境验证临时密钥。`-Apply` 配置独立的 OpenPGP 发布密钥与资源管理器签名身份，恢复文件由 Windows 当前用户的 DPAPI 保护，请妥善备份。个人 Git 签名密钥与发行密钥分开保管。发布前须确认仓库公钥和客户端固定指纹一致。
+
+使用 `-Apply -IncludeServiceInputs` 可从进程环境中补齐服务凭据，脚本不会输出凭据值或覆盖已有配置。为 `MARKET_SIDECAR_READ_TOKEN` 配置仅允许读取 Market 仓库内容的独立细粒度令牌。微软应用 ID 可用 `CLIENT_ID`、`MS_CLIENT_ID` 或 `PCL_MS_CLIENT_ID`。另需提供 CurseForge 签发的 `CURSEFORGE_API_KEY` 以及含私钥的 Cloudflare 客户端证书 `PCLN_API_CLIENT_PFX_BASE64`。LittleSkin 为可选项。凭据请勿写进源码、工作流输出或命令参数。
+
+在 `Nexa-MC/NexaCL` 之外，普通分支推送缺少打包输入时，Launcher Build 会明确提示缺项，仅运行发布工具测试与元数据检查。标签、正式发布和手动打包会在启动六平台任务前检查所需凭据和独立 Worker 的来源记录。未配置资源管理器签名身份时，Windows 安装器工作流仍会构建并验证更新助手和原生测试组件。
+
+Alpha 35 更换发布密钥，同步前须先让更新仓固定[新指纹](security.zh-CN.md)。Alpha 34 及更早的用户需从新发布页手动升级一次。历史公钥只用于验证旧版差分来源。
 
 1. 在 `eng/xsr/Xsr.Version.props` 设置规范版本，提交源码和维护者编写的发布说明；运行源码 CI。
 2. 为准确的完整提交 SHA 创建有非空说明的 draft prerelease，创建并推送 `v<version>` 标签。

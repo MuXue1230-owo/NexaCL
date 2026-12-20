@@ -20,7 +20,7 @@ from verify import expected_names
 
 @unittest.skipUnless(shutil.which('gpg'), 'GnuPG is required for publisher verification')
 class DifferentialBackfillTests(unittest.TestCase):
-    version, previous = '2.0.0.alpha.8', '2.0.0.alpha.7'
+    version, previous = '2.0.0.alpha.35', '2.0.0.alpha.34'
     tag = 'v' + version
 
     @classmethod
@@ -126,7 +126,7 @@ class DifferentialBackfillTests(unittest.TestCase):
     def run_mirror(self, destination):
         release = dict(self.api(f'repos/{backfill.SOURCE}/releases/tags/{self.tag}'),
                        html_url=f'https://github.com/{backfill.SOURCE}/releases/tag/{self.tag}',
-                       body='Verified Alpha 8 release notes')
+                       body='Verified Alpha 35 release notes')
         operations = []
         def api(path):
             if path == f'repos/{backfill.SOURCE}/releases/tags/{self.tag}':

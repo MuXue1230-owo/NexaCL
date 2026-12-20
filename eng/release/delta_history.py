@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import re
 import tempfile
 import urllib.error
 import urllib.request
@@ -18,6 +19,18 @@ REPOSITORIES = (REPOSITORY, UPDATE_REPOSITORY, "Nexa-MC/NexaCL", "Nexa-MC/PCL-N"
 ROOT = Path(__file__).resolve().parents[2]
 HISTORY_LIST_LIMIT = MAX_HISTORY_SOURCES + 1  # The current release may already be present.
 HISTORY_LIST_BYTES = 4 * 1024 * 1024
+LEGACY_FINGERPRINT = "5701218D69B531E1A7ED35BB6E31F5974A273AEE"
+
+
+def uses_archived_publisher(version):
+    """Only archived alpha 1–34 packages use the previous publisher identity."""
+    return re.fullmatch(r"2\.0\.0\.alpha\.(?:[1-9]|[12][0-9]|3[0-4])", version) is not None
+
+
+def history_publisher(version):
+    if uses_archived_publisher(version):
+        return LEGACY_FINGERPRINT, ROOT / "eng/release/keys/alpha-through-34.asc"
+    return FINGERPRINT, ROOT / "GPG-PUBLIC-KEY.asc"
 
 
 def download(url, output, maximum, authenticated=False):
@@ -127,7 +140,7 @@ def fetch(history, version):
         return
     with tempfile.TemporaryDirectory(prefix="nexa-history-") as temp, keyring() as home:
         work = Path(temp)
-        import_public(home, (ROOT / "GPG-PUBLIC-KEY.asc").read_bytes(), FINGERPRINT)
+        imported = set()
         catalogs = []
         for number, repository in enumerate(REPOSITORIES):
             listing = work / f"releases-{number}"
@@ -154,9 +167,13 @@ def fetch(history, version):
                 raise
             signature = directory / "Nexa-Release.json.asc"
             download(base + signature.name, signature, 1024 * 1024)
+            signer, public_key = history_publisher(value)
+            if signer not in imported:
+                import_public(home, public_key.read_bytes(), signer)
+                imported.add(signer)
             status = gpg(home, "--status-fd", "1", "--verify", str(signature), str(manifest))
             signers = [line.split()[2].decode() for line in status.splitlines() if line.startswith(b"[GNUPG:] VALIDSIG ")]
-            if signers != [FINGERPRINT]:
+            if signers != [signer]:
                 raise ValueError("Historical release signer mismatch")
             assets = validate_remote_manifest(manifest.read_bytes(), value)
             destination = history / value

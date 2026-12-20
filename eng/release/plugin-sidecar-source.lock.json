@@ -1,0 +1,7 @@
+{
+  "repository": "Nexa-MC/PluginSidecar",
+  "commit": "13b655a0cc50f59c2e21a723dac5ea5c15d231c4",
+  "hostReference": "0eb085dd28fe1a7bf43c35e0349d103b2b73915d914f32a8cf0a4cd2b4413fdc",
+  "runtimeVersion": "0.2.0-alpha.14",
+  "minimumHostVersion": "2.0.0.alpha.35"
+}

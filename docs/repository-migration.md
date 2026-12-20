@@ -16,8 +16,10 @@ the independently pinned Sidecar inputs keep their original locations.
 New launcher builds query this public repository first. A missing GitHub
 repository allows a lookup on the previous distribution mirror. Asset URLs
 must match the responding repository and tag. The update helper verifies the
-publisher's original key, signed manifest and package hashes before activation.
-Existing signed clients retain the update routes they shipped with.
+pinned release key, signed manifest and package hashes before activation.
+Existing signed clients retain their original routes and key. The first upgrade
+to Alpha 35 or later requires a verified full installer or portable package from
+the new release page. See [the key transition](security.md).
 
 Clone the SHA-256 repository into a new directory with Git 2.30 or newer.
 Use `git rev-parse --show-object-format` to check the local format. Keep uncommitted

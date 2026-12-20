@@ -51,6 +51,26 @@ NativeAOT modules exchange versioned C ABI integers, bounded bytes, buffers, and
 
 Update architecture documentation before changing a public contract or owner, then update implementation, consumers, and verification together. External extension engines remain in their own repositories, without adjacent-workspace source references.
 
+## Sidecar page activation
+
+A page link can open a child within the same active Sidecar session and supply
+one item ID with `#ChildPage?argument=id`. The ID must be 1 to 128 ASCII letters,
+digits, hyphens or underscores. The target page declares its own unique
+`PageActivation` button bound to a Sidecar command. Plain links continue to
+work without an activation button. When present on a plain destination, that
+button supplies its own declared argument. The Host never takes a command name
+from a link or forwards credentials or form data. Opening a parameterized child
+clears the destination’s local drafts and scroll offsets. Popping a child preserves
+the parent’s search, scroll position and focus.
+
+An external link still addresses a root page. The root's `ExternalActivation`
+may explicitly delegate to one same-session child using `ui.sidecar.page.open`.
+The child must declare its own unique `ExternalActivation` bound to a Sidecar
+command. Only one hop is allowed. Validate the route before navigation, keep
+the parent state on the navigation stack and use the Host back button. The
+launcher's activation flow cannot grant ownership, install files or approve
+permissions. These effects require separate actions.
+
 ## Independent plugin Sidecar
 
 ### Ownership and release boundary

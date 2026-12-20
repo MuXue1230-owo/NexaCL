@@ -145,6 +145,20 @@ after compiler/runtime and native dependency evidence, never by adding untested 
 
 实例管理仅允许经 Core 验证目标为对应 `/private` 目录且目标祖先无链接的 macOS 系统根别名 `/var`、`/tmp`、`/etc`。自定义目录链接仍被拒绝；内容读取与修改采用相同准入规则。
 
+## Sidecar 页面激活
+
+同一活动会话内可以用 `#ChildPage?argument=id` 打开子页并传递一个商品 ID。
+ID 仅限 1 到 128 个 ASCII 字母、数字、连字符或下划线。目标页用唯一的
+`PageActivation` 按钮声明 Sidecar 命令。普通链接仍可直接打开页面，
+此时若存在激活按钮，则使用按钮声明的参数。链接不能指定命令或携带凭据和表单。
+打开带参数的子页时，Host 清空目标页的输入草稿与滚动偏移。返回时保留父页的搜索、滚动位置和焦点。
+
+外部链接仍然只指向根页面。根页面可用 `ExternalActivation` 显式指定
+`ui.sidecar.page.open`，将 ID 转交同一会话的子页。子页也必须声明唯一的
+`ExternalActivation` 并绑定 Sidecar 命令。转交仅限一次。Host 先核对路由，
+再将子页压入导航栈，保留上级页面和返回焦点。打开链接不授予所有权，不安装文件，
+也不代替用户确认权限。
+
 ## 独立插件 Sidecar
 
 ### 所有权与发布边界

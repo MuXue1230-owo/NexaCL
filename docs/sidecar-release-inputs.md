@@ -11,7 +11,7 @@ and UI assets remain inside the PluginSidecar image.
 `eng/release/market-sidecar-source.lock.json` pins the private Market repository,
 full source revision, its Host ABI reference and its independent runtime version.
 Market 1.2.0 requires a Host with title-bar navigation for NXML subpages and
-the instance inbox. The minimum for independent updates is 2.0.0.alpha.35.
+the instance inbox. Its store uses Host-managed catalog and item pages. The minimum for independent updates is 2.0.0.alpha.35.
 Alpha 34 uses its original Market 1.1.2 and only replaces ordinary pages.
 Configure `MARKET_SIDECAR_READ_TOKEN` on the NexaCL repository with Contents read
 access to the private Market repository. Checkout credentials are discarded before
@@ -26,6 +26,13 @@ images. `NexaCL-Update` mirrors those assets from the verified public launcher
 release. Compatible launchers can install the Market component independently.
 
 ## Produce reviewed inputs
+
+For Alpha 35 the Worker must include the reviewed store delivery public key and
+permission dialog support. The older Alpha 34 Worker cannot install these packages.
+`eng/release/plugin-sidecar-source.lock.json` records the required source revision,
+Host ABI and runtime version. This source record alone cannot authorize a release.
+The six-platform artifact lock must match all three fields. The Host ABI can
+refer to a full SHA-1 or SHA-256 Git ID. Image digests remain SHA-256.
 
 In `Nexa-MC/PluginSidecar`, run `distribution-build.yml` with `expected_sha` set to
 the full reviewed commit. The workflow builds all six RIDs on matching runners.

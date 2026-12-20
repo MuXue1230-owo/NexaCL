@@ -26,7 +26,7 @@ def reviewed_locks(root=ROOT, *, market_from_source=False):
             raise ValueError('Sidecar input lock must be a regular reviewed file')
         lock = json.loads(path.read_text(encoding='utf-8'))
         for key in ('commit', 'hostReference'):
-            if not isinstance(lock.get(key), str) or not re.fullmatch('[0-9a-f]{40}', lock[key]):
+            if not isinstance(lock.get(key), str) or not re.fullmatch(r'[0-9a-f]{40}(?:[0-9a-f]{24})?', lock[key]):
                 raise ValueError('Invalid Sidecar source identity')
         repository = lock.get('inputRepository', 'Nexa-MC/NexaCL')
         if not isinstance(repository, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}', repository):
