@@ -1,3 +1,0 @@
-<nxml-component>
-  <Node Kind="HorizontalPager" Recipe="HorizontalPager" Role="Content" AcceptsChildren="true" IsVisible="true" />
-</nxml-component>

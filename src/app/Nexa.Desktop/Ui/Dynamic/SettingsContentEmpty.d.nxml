@@ -1,3 +1,0 @@
-<nxml-dynamic>
-<Text Key="ContentManagement.Empty" Content="{data message}" Localize="false" Class="settings-content-empty" />
-</nxml-dynamic>

@@ -1,3 +1,0 @@
-<nxml-component>
-  <Node Kind="Progress" Recipe="Progress" Role="ProgressBar" AcceptsChildren="false" IsVisible="true" Value="0" />
-</nxml-component>

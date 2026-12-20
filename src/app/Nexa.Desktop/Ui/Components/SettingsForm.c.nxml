@@ -1,3 +1,0 @@
-<nxml-component>
-  <Node Recipe="StackLayout" Kind="SettingsForm" Class="settings-form-group" />
-</nxml-component>

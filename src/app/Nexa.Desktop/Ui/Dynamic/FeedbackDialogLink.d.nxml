@@ -1,3 +1,0 @@
-<nxml-dynamic>
-  <Button Key="{data key}" Label="{data label}" Content="{data label}" Localize="false" Command="ui.feedback.dialog.link" Icon="lucide/external-link" Margin="0,8,0,0" Width="454" Height="36" TrimOverflow="true" Class="feedback-dialog-secondary" />
-</nxml-dynamic>

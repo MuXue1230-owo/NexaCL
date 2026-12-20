@@ -1,3 +1,0 @@
-<nxml-dynamic>
-<SettingsChoiceSlot Key="{data key}" Label="{data label}" Class="settings-catalog-selector settings-catalog-grid" />
-</nxml-dynamic>

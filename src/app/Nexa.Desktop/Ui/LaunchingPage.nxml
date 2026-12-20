@@ -1,5 +1,0 @@
-<nxml-page>
-  <Page Key="LaunchingPage" Label="正在启动">
-    <Dynamic Key="LaunchingWorkspaceSlot" Class="launch-install-home-slot" />
-  </Page>
-</nxml-page>

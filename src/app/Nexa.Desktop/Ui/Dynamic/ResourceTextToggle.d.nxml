@@ -1,3 +1,0 @@
-<nxml-dynamic>
-  <Text Content="{data marker} {data label}" Localize="false" />
-</nxml-dynamic>

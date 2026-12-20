@@ -1,3 +1,0 @@
-<nxml-dynamic>
-  <Text Content="{data provider}  ·  {data channel}  ·  {data loaders}  ·  Minecraft {data games}" Localize="false" />
-</nxml-dynamic>

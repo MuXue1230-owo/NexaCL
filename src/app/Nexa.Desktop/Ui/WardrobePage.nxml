@@ -1,5 +1,0 @@
-<nxml-page>
-  <Page Key="AccountWardrobePage" Label="更衣橱">
-    <Dynamic Key="WardrobeWorkspaceSlot" Weight="1" />
-  </Page>
-</nxml-page>

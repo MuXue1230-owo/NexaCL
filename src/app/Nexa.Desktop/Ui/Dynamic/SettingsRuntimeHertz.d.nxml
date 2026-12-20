@@ -1,3 +1,0 @@
-<nxml-dynamic>
-<Text Content="{data value} Hz" Localize="false" />
-</nxml-dynamic>

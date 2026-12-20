@@ -1,3 +1,0 @@
-<nxml-dynamic>
-  <Text Content="{data text} · {data notice}" Localize="false" />
-</nxml-dynamic>

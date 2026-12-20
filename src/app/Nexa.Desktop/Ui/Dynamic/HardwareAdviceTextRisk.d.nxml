@@ -1,3 +1,0 @@
-<nxml-dynamic>
-  <Text Content="{data severity} · {data codes}" Localize="false" />
-</nxml-dynamic>

@@ -1,3 +1,0 @@
-<nxml-component>
-  <Node Kind="Button" Recipe="CommandInput" Role="Button" AcceptsChildren="true" IsVisible="true" Focusable="true" Clickable="true" />
-</nxml-component>

@@ -1,3 +1,0 @@
-<nxml-dynamic>
-  <ProcessLogEntry Key="{data key}" Label="{data text}" Content="{data sequence}  {data text}" Localize="false" MaxLines="0" Selected="{data selected}" Class="{data style}" />
-</nxml-dynamic>

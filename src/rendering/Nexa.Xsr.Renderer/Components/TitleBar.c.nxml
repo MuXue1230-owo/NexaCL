@@ -1,3 +1,0 @@
-<nxml-component>
-  <Node Kind="TitleBar" Recipe="StackLayout" Role="TitleBar" AcceptsChildren="true" IsVisible="true" Label="标题栏" StretchLastChild="false" />
-</nxml-component>

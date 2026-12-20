@@ -1,3 +1,0 @@
-<nxml-component>
-  <Node Kind="Notification" Recipe="StackLayout" Role="Status" AcceptsChildren="true" IsVisible="true" Label="通知" StretchLastChild="false" Scroll="false" />
-</nxml-component>

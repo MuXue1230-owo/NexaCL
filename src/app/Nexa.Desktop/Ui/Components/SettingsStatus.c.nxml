@@ -1,3 +1,0 @@
-<nxml-component>
-  <Node Recipe="Text" Kind="SettingsStatus" Role="Status" AcceptsChildren="false" />
-</nxml-component>

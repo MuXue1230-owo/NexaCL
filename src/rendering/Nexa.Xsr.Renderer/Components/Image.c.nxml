@@ -1,3 +1,0 @@
-<nxml-component>
-  <Node Kind="Image" Recipe="Image" Role="Image" AcceptsChildren="false" IsVisible="true" Required="Source" />
-</nxml-component>

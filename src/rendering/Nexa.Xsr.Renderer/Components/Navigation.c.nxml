@@ -1,3 +1,0 @@
-<nxml-component>
-  <Node Kind="Navigation" Recipe="StackLayout" Role="Navigation" AcceptsChildren="true" IsVisible="true" Label="主导航" StretchLastChild="false" />
-</nxml-component>

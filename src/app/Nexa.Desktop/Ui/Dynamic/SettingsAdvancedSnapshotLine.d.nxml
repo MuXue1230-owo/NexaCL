@@ -1,3 +1,0 @@
-<nxml-dynamic>
-<Text Content="{data key} | {data kind} | {data source} | {data timing} | {data mode} | {data value}" Localize="false" />
-</nxml-dynamic>

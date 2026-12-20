@@ -1,3 +1,0 @@
-<nxml-dynamic>
-<Dynamic Key="{data key}" IsVisible="{data visible}" Orientation="Horizontal" Class="resource-extension-row" />
-</nxml-dynamic>

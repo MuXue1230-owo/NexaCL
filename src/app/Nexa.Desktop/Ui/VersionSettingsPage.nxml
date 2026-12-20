@@ -1,5 +1,0 @@
-<nxml-page>
-  <Page Key="VersionSettingsPage" Label="版本设置">
-    <Dynamic Key="SettingsWorkspaceSlot" Layout="Overlay" Weight="1" />
-  </Page>
-</nxml-page>

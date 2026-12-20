@@ -1,3 +1,0 @@
-<nxml-component>
-  <Node Kind="ContentHost" Recipe="Element" Role="Content" AcceptsChildren="true" IsVisible="true" Label="内容区域" />
-</nxml-component>

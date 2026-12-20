@@ -1,3 +1,0 @@
-<nxml-dynamic>
-  <Dynamic Key="{data key}" Height="{data height}" Spacing="{data spacing}" Class="resource-grid-row" />
-</nxml-dynamic>

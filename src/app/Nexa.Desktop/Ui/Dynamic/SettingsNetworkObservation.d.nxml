@@ -1,3 +1,0 @@
-<nxml-dynamic>
-  <Text Content="{data value}" Class="settings-network-observation" />
-</nxml-dynamic>

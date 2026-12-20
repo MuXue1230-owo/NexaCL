@@ -1,5 +1,0 @@
-<nxml-page>
-  <Page Key="WardrobeLibraryPage" Label="皮肤库">
-    <Dynamic Key="WardrobeLibraryWorkspaceSlot" Weight="1" />
-  </Page>
-</nxml-page>

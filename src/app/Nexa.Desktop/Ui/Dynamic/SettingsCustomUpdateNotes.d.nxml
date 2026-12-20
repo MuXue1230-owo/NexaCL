@@ -1,3 +1,0 @@
-<nxml-dynamic>
-<Button Key="SettingsUpdateNotes" Content="更新日志" Label="更新日志" Command="ui.settings.update.notes" Class="settings-catalog-action settings-custom-update-action settings-custom-update-action-wide" />
-</nxml-dynamic>

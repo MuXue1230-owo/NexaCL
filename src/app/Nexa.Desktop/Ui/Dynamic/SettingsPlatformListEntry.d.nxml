@@ -1,3 +1,0 @@
-<nxml-dynamic>
-  <Text Content="{data value}" Label="{data value}" Localize="false" Class="platform-list-entry" />
-</nxml-dynamic>

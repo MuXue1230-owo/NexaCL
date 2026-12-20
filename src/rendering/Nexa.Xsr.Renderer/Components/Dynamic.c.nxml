@@ -1,3 +1,0 @@
-<nxml-component>
-  <Node Kind="Dynamic" Recipe="DynamicSlot" Role="None" AcceptsChildren="false" Required="Key" />
-</nxml-component>

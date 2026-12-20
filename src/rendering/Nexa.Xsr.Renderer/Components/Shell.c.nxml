@@ -1,3 +1,0 @@
-<nxml-component>
-  <Node Kind="Shell" Recipe="StackLayout" Role="Page" AcceptsChildren="true" IsVisible="true" StretchLastChild="true" />
-</nxml-component>

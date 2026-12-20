@@ -1,3 +1,0 @@
-<nxml-dynamic>
-<Dynamic Key="{data key}" IsVisible="{data visible}" Orientation="Vertical" Class="resource-extension-stack" />
-</nxml-dynamic>

@@ -1,3 +1,0 @@
-<nxml-dynamic>
-<Node Recipe="StackLayout" Kind="ContentSpacer" Key="{data key}" Height="{data height}" />
-</nxml-dynamic>

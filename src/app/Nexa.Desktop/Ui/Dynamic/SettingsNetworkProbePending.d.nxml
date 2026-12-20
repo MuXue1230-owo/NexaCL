@@ -1,5 +1,0 @@
-<nxml-dynamic>
-  <LoadingView Key="NetworkProbe.Start" Class="loading-view loading-inline">
-    <Text Content="正在网络探测" Class="loading-hint" LiveSetting="Polite" />
-  </LoadingView>
-</nxml-dynamic>

@@ -1,3 +1,0 @@
-<nxml-dynamic>
-  <Button Key="NetworkProbe.Start" Content="开始网络探测" Command="ui.settings.network.probe.start" Class="settings-network-probe" />
-</nxml-dynamic>

@@ -1,3 +1,0 @@
-<nxml-dynamic>
-  <SettingsChoice Key="{data key}" Content="{data label}" Label="{data label}" Selected="{data selected}" MinWidth="{data minimum}" MaxWidth="{data width}" Weight="{data width}" Command="ui.settings.section" Class="{data style}" />
-</nxml-dynamic>

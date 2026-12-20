@@ -1,3 +1,0 @@
-<nxml-dynamic>
-  <Text Content="{data count} 项" Localize="false" />
-</nxml-dynamic>

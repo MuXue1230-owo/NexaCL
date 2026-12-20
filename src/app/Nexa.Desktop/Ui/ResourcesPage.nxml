@@ -1,1 +1,0 @@
-<nxml-page><Page Key="ResourcesPage" Label="资源"><ContentHost Key="ResourcesContent"><Dynamic Key="ResourceWorkspaceSlot" Class="resource-workspace-slot" /></ContentHost></Page></nxml-page>

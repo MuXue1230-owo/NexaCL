@@ -1,5 +1,0 @@
-<nxml-page>
-  <Page Key="JavaInstallPage" Label="{state launch.install.title}" Localize="false">
-    <Dynamic Key="JavaInstallWorkspaceSlot" Weight="1" />
-  </Page>
-</nxml-page>
