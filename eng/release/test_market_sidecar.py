@@ -22,8 +22,8 @@ class MarketSidecarTests(unittest.TestCase):
     def test_pinned_input_signed_bundle_and_tampering(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            lock = dict(runtimeVersion='1.0.0', commit='a' * 40, hostReference='b' * 40, artifacts={})
-            plugin_lock = dict(runtimeVersion='0.2.0-beta.1', commit='c' * 40, hostReference='b' * 40, artifacts={})
+            lock = dict(runtimeVersion='1.0.0', commit='a' * 64, hostReference='b' * 64, artifacts={})
+            plugin_lock = dict(runtimeVersion='0.2.0-beta.1', commit='c' * 64, hostReference='b' * 64, artifacts={})
             for rid in RIDS:
                 source = root / f'Nexa.Cloud.Market.Sidecar-{rid}.nsc'
                 source.write_bytes(('native fixture ' + rid).encode() * 8)

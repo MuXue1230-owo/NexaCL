@@ -17,7 +17,7 @@ import subprocess
 
 from manifest import release_channel
 from metadata import LAUNCHER_REPOSITORY as SOURCE
-from market_ci import PACKAGE as MARKET, built_lock
+from sidecar_sources import MARKET, built_lock
 from sidecar_catalog import RIDS
 from sign import FINGERPRINT, gpg, import_public, keyring, sign_files
 
@@ -161,7 +161,7 @@ def main():
     version, before = published(args.tag)
     if not refreshable() <= before.keys():
         raise ValueError('Release does not publish the complete Market update set')
-    lock = built_lock(args.provenance, RIDS)
+    lock = built_lock('market', args.provenance, RIDS)
     args.work.mkdir(parents=True, exist_ok=False)
     for name in sorted(published_inputs()):
         gh('release', 'download', args.tag, '--repo', SOURCE, '--pattern', name, '--dir', args.work)

@@ -21,7 +21,7 @@ features and retires its pages and resources when the session ends. See the
   1.1.3, guests can host or join a direct Terracotta room using an invite.
   Six-character Nexa room codes, friends and chat require a signed-in account.
   The Host keeps its publisher, region and account checks.
-- [PluginSidecar](https://github.com/Nexa-MC/PluginSidecar) owns plugin loading,
+- [PluginSidecar](https://github.com/MuXue1230-owo/NexaCL-Plugin-Sidecar) owns plugin loading,
   permissions, installation records, guest lifecycle tests and UI publication.
   Its navigation uses the same NXML extension mechanism as other Sidecars.
   Launcher builds do not require the private plugin repository or its SDK.

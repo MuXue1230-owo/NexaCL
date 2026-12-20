@@ -17,17 +17,14 @@ class PublisherInputs(unittest.TestCase):
         source = ROOT / "eng/release"
         for name in ("market-sidecar-source.lock.json", "plugin-sidecar-source.lock.json"):
             (self.dest / name).write_bytes((source / name).read_bytes())
-        self.lock = json.loads((source / "plugin-sidecar.lock.json").read_text())
-        self.lock.update(json.loads((source / "plugin-sidecar-source.lock.json").read_text()))
-        self.lock["inputRelease"] = "plugin-inputs-" + self.lock["commit"][:12]
-        self.write_lock()
+        self.lock = json.loads((source / "plugin-sidecar-source.lock.json").read_text())
         self.output = self.root / "output"
         self.env = {"GITHUB_REPOSITORY": "MuXue1230-owo/NexaCL", "GITHUB_EVENT_NAME": "push",
                     "GITHUB_OUTPUT": str(self.output), "GITHUB_REF": "refs/heads/main",
                     **{"HAS_" + key: "true" for key in INPUTS}}
 
     def write_lock(self):
-        (self.dest / "plugin-sidecar.lock.json").write_text(json.dumps(self.lock))
+        (self.dest / "plugin-sidecar-source.lock.json").write_text(json.dumps(self.lock))
 
     def result(self, **changes):
         with contextlib.redirect_stdout(io.StringIO()) as capture:
@@ -61,16 +58,18 @@ class PublisherInputs(unittest.TestCase):
                     self.assertIn(name, message)
                     self.assertFalse(self.output.exists())
 
-    def test_worker_source_must_agree_with_the_reviewed_artifacts(self):
+    def test_preflight_requires_both_source_locks_with_one_abi(self):
         self.assertEqual([], missing_inputs(self.env, self.root))
-        for key, value in (("commit", "1" * 40), ("hostReference", "2" * 40),
-                           ("runtimeVersion", "0.0.1"), ("minimumHostVersion", "2.0.0.alpha.1"),
-                           ("inputRelease", "older"), ("inputRepository", "unauthorized/images")):
+        for key, value in (("commit", "1" * 40), ("hostReference", "2" * 64),
+                           ("runtimeVersion", "preview"), ("minimumHostVersion", "latest"),
+                           ("repository", "unauthorized/images")):
             with self.subTest(key=key):
                 original = self.lock[key]
                 self.lock[key] = value
                 self.write_lock()
-                self.assertEqual(1, self.result(GITHUB_EVENT_NAME="workflow_dispatch")[0])
+                with self.assertRaises(ValueError):
+                    self.result(GITHUB_EVENT_NAME="workflow_dispatch")
                 self.lock[key] = original
-        (self.dest / "plugin-sidecar.lock.json").unlink()
-        self.assertEqual(1, self.result(GITHUB_EVENT_NAME="workflow_dispatch")[0])
+        (self.dest / "plugin-sidecar-source.lock.json").unlink()
+        with self.assertRaises(ValueError):
+            self.result()

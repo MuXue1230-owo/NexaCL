@@ -15,9 +15,11 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $destination = 'MuXue1230-owo/NexaCL'
-$market = 'Nexa-MC/Nexa-Cloud-Market-Sidecar'
+$market = 'MuXue1230-owo/NexaCL-Market-Sidecar'
+$plugin = 'MuXue1230-owo/NexaCL-Plugin-Sidecar'
+$pluginId = 1503969183
 $destinationId = 1502946555
-$marketId = 1297850914
+$marketId = 1503901259
 $generated = @('GPG_PRIVATE_KEY','GPG_PASSPHRASE','NEXA_SHELL_SIGNING_PFX_BASE64','NEXA_SHELL_SIGNING_PFX_PASSWORD')
 $requiredExternal = @('MARKET_SIDECAR_READ_TOKEN','CLIENT_ID','PCLN_API_CLIENT_PFX_BASE64','CURSEFORGE_API_KEY')
 $external = $requiredExternal + @('LITTLESKIN_CLIENT_ID')
@@ -89,9 +91,9 @@ function Get-PublisherSecretNames {
     }
 }
 
-function Assert-PublisherRepository([string]$Slug,[long]$ExpectedId,[bool]$Private) {
+function Assert-PublisherRepository([string]$Slug,[long]$ExpectedId,[bool]$Private,[bool]$RequireAdmin=$true) {
     $repo = Get-PublisherJson "repos/$Slug"
-    if ($repo.id -ne $ExpectedId -or $repo.full_name -cne $Slug -or !$repo.permissions.admin -or
+    if ($repo.id -ne $ExpectedId -or $repo.full_name -cne $Slug -or ($RequireAdmin -and !$repo.permissions.admin) -or
         $repo.private -ne $Private -or $repo.archived -or $repo.disabled) { throw "Unexpected repository or permission for $Slug" }
 }
 
@@ -239,6 +241,7 @@ if ($SelfTest) {
 if ((Get-PublisherJson 'user').login -cne 'MuXue1230-owo') { throw 'Unexpected GitHub identity.' }
 Assert-PublisherRepository $destination $destinationId $false
 Assert-PublisherRepository $market $marketId $true
+Assert-PublisherRepository $plugin $pluginId $false $false
 $existing = @(Get-PublisherSecretNames)
 if ($Apply) {
     if (!$IsWindows -or $env:GITHUB_ACTIONS) { throw 'Provision only from a trusted local Windows desktop.' }

@@ -1,73 +1,73 @@
-# Independent Sidecar release inputs
+# Launcher and Sidecar source builds
 
-A launcher source build requires neither the plugin SDK nor a PluginSidecar
-checkout. In release CI, NexaCL builds Market from a pinned source checkout and consumes
-the reviewed PluginSidecar image when its lock is present. Packaging adds the
-publisher's detached signatures and verifies the results in the portable archives. All plugin-specific managed code, native libraries
-and UI assets remain inside the PluginSidecar image.
+Ordinary NexaCL builds keep both Sidecars outside the Host project graph.
+The **Build launcher and locked Sidecars** workflow and the six-target
+**Launcher Build** matrix share the same source verification and native build steps.
 
-## Build Market in launcher CI
+## Reviewed inputs
 
-`eng/release/market-sidecar-source.lock.json` pins the private Market repository,
-full source revision, its Host ABI reference and its independent runtime version.
-Market 1.2.0 requires a Host with title-bar navigation for NXML subpages and
-the instance inbox. Its store uses Host-managed catalog and item pages. The minimum for independent updates is 2.0.0.alpha.35.
-Alpha 34 uses its original Market 1.1.2 and only replaces ordinary pages.
-Configure `MARKET_SIDECAR_READ_TOKEN` on the NexaCL repository with Contents read
-access to the private Market repository. Checkout credentials are discarded before
-building, and only the executable and its provenance leave the build step. A
-missing credential or source mismatch stops the job before packaging.
+| Component | GitHub repository | Lock under `eng/release` |
+| --- | --- | --- |
+| Market | [MuXue1230-owo/NexaCL-Market-Sidecar](https://github.com/MuXue1230-owo/NexaCL-Market-Sidecar) (private) | `market-sidecar-source.lock.json` |
+| Plugin | [MuXue1230-owo/NexaCL-Plugin-Sidecar](https://github.com/MuXue1230-owo/NexaCL-Plugin-Sidecar) (public) | `plugin-sidecar-source.lock.json` |
 
-Each target runner verifies the pinned project, publishes NativeAOT, and records
-its image hash, size, CI run and launcher commit. The packaging step signs those
-exact bytes. Distribution verifies every portable archive against all six
-provenance records before exporting the signed Sidecar catalog and per-platform
-images. `NexaCL-Update` mirrors those assets from the verified public launcher
-release. Compatible launchers can install the Market component independently.
+Both locks pin full SHA-256 Git commit IDs, one shared Host ABI commit,
+the component runtime version and the minimum compatible launcher version.
+The Host ABI identifies the contract used to build the shared packages.
+The current launcher commit identifies the application under test.
+Check both Sidecar reference files and the launcher package manifest before
+changing either lock. Updating the ABI requires reviewing both Sidecars together.
 
-## Produce reviewed inputs
+Market 1.2.0 uses Host title-bar navigation, the instance inbox and Host-managed
+catalog pages. The Plugin Worker needs the reviewed store delivery public key
+and permission dialog support. The locks require at least 2.0.0.alpha.35 for
+independent updates. Alpha 34 keeps its original Market 1.1.2.
 
-For Alpha 35 the Worker must include the reviewed store delivery public key and
-permission dialog support. The older Alpha 34 Worker cannot install these packages.
-`eng/release/plugin-sidecar-source.lock.json` records the required source revision,
-Host ABI and runtime version. This source record alone cannot authorize a release.
-The six-platform artifact lock must match all three fields. The Host ABI can
-refer to a full SHA-1 or SHA-256 Git ID. Image digests remain SHA-256.
+## Verify the three repositories without publishing
 
-In `Nexa-MC/PluginSidecar`, run `distribution-build.yml` with `expected_sha` set to
-the full reviewed commit. The workflow builds all six RIDs on matching runners.
-It tests a lone image with no adjacent native/UI dependencies, concurrent native
-extraction cleanup, and a real authenticated Host session importing and invoking
-a Wasm guest. macOS ad-hoc signing occurs before the artifact hash is recorded.
+In NexaCL Actions, run **Build launcher and locked Sidecars** on `main`, or use
+`gh workflow run sidecar-sources.yml -R MuXue1230-owo/NexaCL --ref main`.
+This job builds Nexa.Desktop and both native images on Linux x64. It runs
+the Market contract and process checks, generates Wasm fixtures from the
+Plugin checkout, runs the Worker suites, and starts the packaged native Worker
+in isolation. The last step verifies both images against the run and their source
+locks. The job creates no tag, release or distribution artifact.
 
-Only after that run succeeds, run `publish-distribution-inputs.yml` with its run
-ID and the same commit. The publication workflow verifies the successful run's
-repository, workflow and commit, requires exactly six images, and publishes an
-immutable `plugin-inputs-<commit-prefix>` prerelease with `provenance.json`.
-These are unsigned inputs, not end-user installable releases.
+Plugin checkout uses the default read-only workflow token. In NexaCL Actions
+secrets, configure `MARKET_SIDECAR_READ_TOKEN` for the private Market repository
+alone with read-only Contents permission. Only its checkout receives this token.
+A missing token stops the Market step. A successful metadata job or a successful
+independent repository build cannot establish a successful joint build.
 
-## Enable a component in the launcher release
+For an isolated local check, use clean checkouts at the locked commits with
+their GitHub HTTPS origins. Install the pinned .NET SDK, the platform NativeAOT
+toolchain, Python 3.12, PowerShell 7 and Clang with wasm-ld. From the launcher
+root, set `RID`, `PLUGIN`, `MARKET` and `WORK` to the native target, the two
+checkout paths and an empty scratch directory outside the repositories.
 
-Review and commit `eng/release/plugin-sidecar.lock.json` with:
+```bash
+dotnet build src/app/Nexa.Desktop/Nexa.Desktop.csproj -c Release \
+  -p:XsrVersionChannel=ci -p:XsrCommitShort="$(git rev-parse HEAD | cut -c1-6)"
+common=(--local --output "$WORK/out" --provenance "$WORK/proof" --rid "$RID")
+python eng/release/sidecar_ci.py build --component plugin --checkout "$PLUGIN" "${common[@]}"
+python eng/release/sidecar_ci.py build --component market --checkout "$MARKET" "${common[@]}"
+python eng/release/sidecar_ci.py verify "${common[@]}"
+```
 
-- `repository` and `inputRepository`: `Nexa-MC/PluginSidecar`.
-- `commit` and `buildRun`: the complete source commit and successful distribution run.
-- `inputRelease`: the immutable input prerelease tag.
-- `runtimeVersion`: the actual Worker version, not the launcher version.
-- `hostReference`: the full Host commit pinned by the Worker's reference lock.
-- `minimumHostVersion`: the first launcher product release providing those generic APIs.
-- `artifacts`: all six RIDs, each with the exact `size` and lowercase `sha256` from the verified provenance.
+Local outputs are unsigned. The release pipeline rejects local evidence.
 
-Never use zero hashes, an unverified cross-compilation, a branch name or an old
-Host minimum version to fill this file. Until this reviewed lock exists,
-PluginSidecar is explicitly omitted; the pipeline reports that omission. This is
-not evidence that the plugin-enabled release is complete.
+## Release checks
 
-`independent_sidecars.py` fetches each pinned image, signs it, verifies it through
-the NativeAOT Host, checks every portable archive and exports a combined update
-catalog. Catalogs require the same component set on all RIDs and reject duplicate
-identities. Re-exporting one component preserves the others. macOS outer-bundle
-sealing temporarily holds all `.nsc` files so their signed bytes cannot change.
+The launcher matrix compiles each image on its target runner. Only Wasm test
+fixtures built in the same run travel between runners before native compilation.
+On macOS the runner signs native executables ad hoc before hashing them.
+Each image record binds its repository, commit, Host reference, runtime versions,
+RID, size, SHA-256 digest, launcher commit and run ID. Packaging requires both
+records before signing. The production Host must admit both signed images.
+Distribution checks all twelve records against the portable archives before
+exporting the per-platform images and combined update catalogs. Each catalog
+contains the same two components. macOS sealing preserves the signed bytes.
+`NexaCL-Update` mirrors the verified public assets.
 
 ## Market refresh without a launcher release
 
@@ -81,7 +81,7 @@ Market part of that existing release instead of creating a new tag.
 2. Run **Refresh Market Sidecar in a published release** from `main` with the
    release `tag` and the exact `expected_sha` of that reviewed commit.
 
-`refresh_sidecars.py` builds Market from the lock on all six RIDs, verifies the
+The workflow builds Market from the lock on all six RIDs. `refresh_sidecars.py` verifies the
 published `SHA256SUMS` and catalogs with the pinned key, refuses anything but a
 higher Market runtime version, then rewrites only the six Market images, the six
 catalogs and `SHA256SUMS` (signed again). Installers, portable packages,
@@ -90,7 +90,7 @@ launcher's own update verification is unaffected; portable packages keep the
 Market they bundled and the updater replaces it after install. Images upload
 before checksums and catalogs, so a catalog never names unpublished bytes.
 
-The update repository mirrors the result on its next scheduled run: it verifies
+The update repository mirrors the result on its next scheduled run. It verifies
 the complete source distribution and replaces only that Market update set
 (`publish_updates.refresh_sidecars`). Any other differing byte is still refused.
 
@@ -98,7 +98,5 @@ the complete source distribution and replaces only that Market update set
 
 The local release tests exercise real GPG signatures, archive export, altered
 hashes, mismatched runtime sets, duplicate identities and macOS sealing failure
-recovery. The native Worker test establishes Linux behavior when run on Linux;
-it does not substitute for successful Windows or macOS distribution jobs.
-A CI billing or runner failure must be resolved before recording those artifacts
-or publishing a plugin-enabled launcher release.
+recovery. The non-publishing job covers one native target. A release requires successful
+native builds and verified portable archives on every supported target.

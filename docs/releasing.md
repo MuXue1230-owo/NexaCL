@@ -41,10 +41,8 @@ Source Actions Secrets hold release private keys; the update repository needs pu
 
 ## Independent Sidecar inputs
 
-The release pipeline builds Market from its reviewed source commit and exports its
-signed images and update catalogs to the independent update source. PluginSidecar
-is included when `plugin-sidecar.lock.json` records a successful reviewed
-six-platform build. Ordinary Host builds remain independent.
-Follow [the Sidecar input procedure](sidecar-release-inputs.md) to produce,
-review and enable those artifacts. A missing lock means the plugin-enabled
-release is still pending, not that a placeholder package can be published.
+Launcher CI builds both Market and Plugin from their reviewed source locks.
+It checks the native images against this run's records for all six targets
+before exporting the signed update catalogs. Ordinary Host builds remain independent.
+Follow [the Sidecar build procedure](sidecar-release-inputs.md) to check
+the three repositories together without publishing a launcher release.

@@ -1,0 +1,91 @@
+name: Build a locked Sidecar
+description: Check out one reviewed source revision, test it, and build its native image
+inputs:
+  component:
+    description: plugin or market
+    required: true
+  rid:
+    description: Native runtime identifier (omit only for guest fixtures)
+    required: false
+    default: ''
+  market-token:
+    description: Read-only access to the private Market repository
+    required: false
+    default: ''
+  guest-only:
+    description: Compile the Plugin test guests for this run's release matrix
+    required: false
+    default: 'false'
+  shared-guests:
+    description: Use test guests downloaded from this run on another runner
+    required: false
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Resolve reviewed source
+      id: source
+      shell: bash
+      env:
+        COMPONENT: ${{ inputs.component }}
+      run: python eng/release/sidecar_ci.py source --component "$COMPONENT" >> "$GITHUB_OUTPUT"
+    - name: Require private Market access
+      if: inputs.component == 'market' && inputs.market-token == ''
+      shell: bash
+      run: |
+        echo '::error::Configure MARKET_SIDECAR_READ_TOKEN with Contents read on MuXue1230-owo/NexaCL-Market-Sidecar.'
+        exit 1
+    - name: Check out public Plugin source
+      if: inputs.component == 'plugin'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ steps.source.outputs.repository }}
+        ref: ${{ steps.source.outputs.commit }}
+        path: .sidecar-ci-source
+        persist-credentials: false
+    - name: Check out private Market source
+      if: inputs.component == 'market'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ steps.source.outputs.repository }}
+        ref: ${{ steps.source.outputs.commit }}
+        path: .sidecar-ci-source
+        token: ${{ inputs.market-token }}
+        persist-credentials: false
+    - name: Build from a separate, clean source tree
+      shell: pwsh
+      env:
+        COMPONENT: ${{ inputs.component }}
+        TARGET_RID: ${{ inputs.rid }}
+        GUEST_ONLY: ${{ inputs.guest-only }}
+        SHARED_GUESTS: ${{ inputs.shared-guests }}
+        PYTHONDONTWRITEBYTECODE: '1'
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $workspace = (Resolve-Path -LiteralPath $env:GITHUB_WORKSPACE).Path
+        $temp = (Resolve-Path -LiteralPath $env:RUNNER_TEMP).Path
+        $source = Get-Item -LiteralPath (Join-Path $workspace '.sidecar-ci-source') -Force
+        $checkout = [IO.Path]::GetFullPath((Join-Path $temp 'nexa-sidecar-source'))
+        if (!$source.PSIsContainer -or $source.LinkType -or $source.Parent.FullName -ne $workspace -or
+            [IO.Path]::GetDirectoryName($checkout) -ne $temp -or (Test-Path -LiteralPath $checkout)) {
+          throw 'Unexpected Sidecar checkout location'
+        }
+        Move-Item -LiteralPath $source.FullName -Destination $checkout
+        try {
+          $guests = Join-Path $temp 'plugin-guests'
+          if ($env:GUEST_ONLY -eq 'true') {
+            python eng/release/sidecar_ci.py guest --checkout $checkout --output $guests
+          } else {
+            $extra = if ($env:SHARED_GUESTS -eq 'true') { @('--fixtures', $guests) } else { @() }
+            python eng/release/sidecar_ci.py build --component $env:COMPONENT --checkout $checkout `
+              --output (Join-Path $temp 'sidecar-input') --provenance (Join-Path $temp 'sidecar-provenance') `
+              --rid $env:TARGET_RID @extra
+          }
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        } finally {
+          $tree = Get-Item -LiteralPath $checkout -Force
+          if ($tree.LinkType -or $tree.Parent.FullName -ne $temp -or $tree.Name -ne 'nexa-sidecar-source') {
+            throw 'Unexpected Sidecar cleanup location'
+          }
+          Remove-Item -LiteralPath $tree.FullName -Recurse -Force
+        }

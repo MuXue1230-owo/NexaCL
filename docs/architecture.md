@@ -84,6 +84,15 @@ The Host remains the authority for its accounts, instances, settings and platfor
 effects, while PluginSidecar enforces each guest's narrower grants. Account
 credentials remain in their owning service and are never exported as generic state.
 
+The launcher CI checks out both independent Sidecar repositories at reviewed
+full Git object IDs and builds their native images from source. The Market
+and Plugin locks must select the same Host ABI revision and package version.
+Each runtime keeps its own version. Packaging verifies both images against
+the current run, launcher commit and target platform before signing. A
+non-publishing build uses the same compilation and verification steps
+without launcher service credentials or signing keys. See
+[Sidecar build inputs](sidecar-release-inputs.md).
+
 PluginSidecar is an optional signed distribution component. Its absence, failed
 admission, startup failure or later exit cannot prevent the launcher from starting
 or operating its core features. Safe mode suppresses extension execution. Release
@@ -92,7 +101,7 @@ EXP_IDs. Source cutover does not itself publish Beta or establish production
 Market compatibility.
 
 Plugin behavior and offline admission are specified and tested in the independent
-[PluginSidecar repository](https://github.com/Nexa-MC/PluginSidecar). Host builds
+[PluginSidecar repository](https://github.com/MuXue1230-owo/NexaCL-Plugin-Sidecar). Host builds
 consume no guest SDK packages. The coverage verifier has no SDK package-name
 exemptions; a dependency manifest cannot exempt a product assembly identity. Automatic instrumentation continues to cover
 Host-owned source assemblies except rendering; see [instrumentation](instrumentation.md).
@@ -797,16 +806,13 @@ embedded-plugin integration tests retire with the removed owner. Sidecar-owned
 tests exercise guest behavior, while native Host tests retain generic contracts,
 resource ownership, UI routing and retirement coverage.
 
-### Independently built optional Sidecar distribution
+### Sidecar distribution
 
-The release pipeline can bundle multiple independently built, reviewed Sidecar
-images. Each image is pinned by source commit, build run, RID, size and SHA-256,
-then signed with the existing publisher key. PluginSidecar remains an optional
-process: its SDK, native libraries and UI assets never enter the Host project
-graph. Ordinary Host builds do not fetch it. Release catalogs describe the same
-package set for all six RIDs. macOS sealing preserves every signed Sidecar image
-byte-for-byte. A new component is enabled only after its complete six-RID input
-lock is reviewed; an absent PluginSidecar lock does not fabricate an artifact.
+The release pipeline requires both reviewed source locks and both native
+images from each target job. The same package set must reach the update
+catalog for every supported RID. macOS sealing preserves each signed image
+byte-for-byte. The components remain optional at runtime. Their SDKs,
+native libraries and UI assets stay outside the Host project graph.
 
 ### Authenticated native Sidecar peer services
 

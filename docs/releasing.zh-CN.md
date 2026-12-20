@@ -35,9 +35,8 @@ Alpha/Beta 保持 prerelease，稳定版按对应渠道设置。完整包包括 
 
 ## 独立 Sidecar 构建输入
 
-发布 CI 检出固定提交并编译 Market，校验六平台来源记录后签名。签名后的 Market 映像与更新目录会随发布同步至 `NexaCL-Update`，供兼容宿主单独安装。PluginSidecar 需要经过审核的六平台 `plugin-sidecar.lock.json` 才会进入发布包。普通宿主构建仍保持独立。
+主仓 CI 按两份源码锁检出 Market 和 Plugin，在六个目标平台上分别构建原生映像，
+逐个核对本次运行的构建记录后签名并导出更新目录。普通宿主构建保持独立。
 
-具体步骤见 [Sidecar 输入流程](sidecar-release-inputs.md)：先在 PluginSidecar 仓库运行
-`distribution-build.yml`，再以相同提交及成功构建编号运行 `publish-distribution-inputs.yml`，
-核对其 `provenance.json` 后填写锁文件。不得用零哈希、旧平台产物或占位版本补足缺口。
-缺少锁文件表示插件发布尚未完成；CI 计费或运行器问题须先解决，不能视为平台测试通过。
+按[联编与发布输入](sidecar-release-inputs.md)运行 **Build launcher and locked Sidecars**，
+即可在主仓检验三个仓库的源码能否一起编译。这个任务不会创建发行版。
