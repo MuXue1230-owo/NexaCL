@@ -46,16 +46,17 @@ internal sealed partial class MinecraftServiceSession
             var installation = _installation ?? throw new InvalidOperationException("Installation is not configured.");
             var region = _installationRegion!;
             _resourceHttp = CreateInstallationHttp(false); _resourceHttp.Timeout = TimeSpan.FromSeconds(45);
-            _resourceTransport = new(_resourceHttp, ResourceProviderHttp.ResolveApiKey(key)) { SourcePriority = ResourcePriority, CountryPolicy = region };
+            _resourceTransport = new(_resourceHttp, WorkerResourceCatalog.Enabled ? "" : ResourceProviderHttp.ResolveApiKey(key)) { SourcePriority = ResourcePriority, CountryPolicy = region };
             string? cache = _catalogCacheDirectory is null ? null : Path.GetDirectoryName(_catalogCacheDirectory);
             _resourceInformation = new(_cache, cache is null ? null : Path.Combine(cache, "resource-information"));
-            _resourceSource = reverse ? new ResourceSource(this) : new MergedResourceCatalog(new ResourceCatalogService(_resourceHttp, _resourceTransport),
-                new CurseForgeResourceCatalog(_resourceTransport), _resourceInformation, () => _resourceTransport.CachePolicyIdentity);
-            _resourceTranslations = new(_resourceTransport, _resourceInformation);
+            string? Language() => Volatile.Read(ref _resourcePolicy)?.Values.FirstOrDefault(item => item.Key == "general.language")?.Value.Value;
+            _resourceSource = reverse ? new ResourceSource(this) :
+                WorkerResourceCatalog.Compose(_resourceHttp, _resourceTransport, _resourceInformation, Language);
+            _resourceTranslations = new(_resourceTransport, _resourceInformation) { Worker = _resourceSource as WorkerResourceCatalog };
             _resourceIcons = new(_resourceHttp, _cache) { WorkScheduler = _work, SourcePriority = ResourcePriority, CountryPolicy = region };
             _resourceFavorites = new(favorites);
             _resourceDownloads = new(_resourceSource, _sessionDownloads, _tasks, _resourceHttp) { SourcePriority = ResourcePriority, CountryPolicy = region };
-            _resourceInstances = new(_resourceTransport, _resourceInformation);
+            _resourceInstances = new(_resourceTransport, _resourceInformation) { ModrinthOnly = _resourceSource is WorkerResourceCatalog };
             _resourceContent = new(_resourceInstances, _resourceSource, _resourceTranslations);
             _resourceUpdates = new(_resourceContent, _resourceDownloads, _store);
             _resourcePacks = new(installation, _resourceInstances, _resourceSource, _resourceDownloads, _resourceInformation, Path.Combine(cache ?? Path.GetTempPath(), "modpack-archives"));

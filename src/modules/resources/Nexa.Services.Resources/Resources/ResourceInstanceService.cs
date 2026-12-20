@@ -9,6 +9,8 @@ namespace Nexa.Services.Resources;
 public sealed class ResourceInstanceService(ResourceProviderHttp http, ResourceOnlineInformationCache? information = null) : IDisposable
 {
     public ResourceInstanceService(ResourceProviderHttp http) : this(http, null) { }
+    // Installed-file fingerprints stay off the public metadata gateway.
+    internal bool ModrinthOnly { get; init; }
     internal sealed record Fingerprint(string Name, long Size, long Modified, string Sha512, string Sha1, uint CurseForge, bool Enabled);
     private readonly ResourceOnlineInformationCache _information = information ?? new();
     public void Dispose() { if (information is null) _information.Dispose(); }
@@ -72,6 +74,7 @@ public sealed class ResourceInstanceService(ResourceProviderHttp http, ResourceO
     {
         token.ThrowIfCancellationRequested();
         string policy = ResourceOnlineInformationCache.Identity(http.CachePolicyIdentity, mirror.ToString());
+        if (ModrinthOnly) policy = ResourceOnlineInformationCache.Identity(policy, "worker-modrinth-only");
         var identified = new Dictionary<string, ResourceIdentityMetadata>(StringComparer.OrdinalIgnoreCase);
         var missing = new List<Fingerprint>();
         foreach (var file in files.DistinctBy(file => file.Sha512, StringComparer.OrdinalIgnoreCase))
@@ -91,7 +94,10 @@ public sealed class ResourceInstanceService(ResourceProviderHttp http, ResourceO
         string batchIdentity = ResourceOnlineInformationCache.Identity(policy, string.Join(",", files.Select(file => file.Sha512).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal)));
         async Task<ResourceIdentityBatchMetadata> Read(CancellationToken ct)
         {
-            var results = await Task.WhenAll(ReadModrinth(missing, mirror, ct), ReadCurseForge(missing, mirror, ct)).ConfigureAwait(false);
+            var modrinth = ReadModrinth(missing, mirror, ct);
+            (ResourceInstalledFile[] Files, bool Complete)[] results = ModrinthOnly
+                ? [await modrinth.ConfigureAwait(false)]
+                : await Task.WhenAll(modrinth, ReadCurseForge(missing, mirror, ct)).ConfigureAwait(false);
             bool complete = results.All(result => result.Complete);
             var matches = results.SelectMany(result => result.Files).ToLookup(match => match.Sha512, StringComparer.OrdinalIgnoreCase);
             var values = new Dictionary<string, ResourceIdentityMetadata>(StringComparer.OrdinalIgnoreCase);

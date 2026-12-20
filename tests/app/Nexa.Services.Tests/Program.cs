@@ -97,6 +97,7 @@ internal static partial class Program
         if (args is ["--jvm-host"]) return await ReceiveJvmHostFixture();
         if (args is ["--jvm-child-use-probe", var runtimeRoot, var component]) return RunLauncherJavaUseProbe(runtimeRoot, component);
         if (args.Contains("--live-install-catalog")) { await LiveInstallCatalogSmoke(); return 0; }
+        if (args is ["--resource-worker-preview", var port]) { await WorkerCatalogPreview(port); return 0; }
         if (args.Contains("--live-resource-catalog")) { await LiveResourceCatalogSmoke(); return 0; }
         int shard = 1, shards = 1;
         if (args is ["--shard", ..])

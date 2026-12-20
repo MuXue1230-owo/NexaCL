@@ -36,12 +36,12 @@ public static class ResourceCatalogRuntimeComposer
         string SourcePriority() => !RegionalPolicy.Current.IsMainlandChina ? "official-first"
             : host?.SettingsPolicy.Read(new()).Value?.Values.FirstOrDefault(item => item.Key == "network.resource-source")?.Value.Value ?? "follow-request";
         bool AutoDependencies() => host?.SettingsPolicy.Read(new()).Value?.Values.FirstOrDefault(item => item.Key == "network.auto-install-dependencies")?.Value.Value != "false";
-        var transport = http is null ? null : new ResourceProviderHttp(http, ResourceProviderHttp.ResolveApiKey(packagedCurseForgeApiKey)) { SourcePriority = SourcePriority };
+        var transport = http is null ? null : new ResourceProviderHttp(http, WorkerResourceCatalog.Enabled ? "" : ResourceProviderHttp.ResolveApiKey(packagedCurseForgeApiKey)) { SourcePriority = SourcePriority };
         var information = new ResourceOnlineInformationCache(host?.SharedStateCache,
             host?.CacheDirectory is null ? null : Path.Combine(host.CacheDirectory, "resource-information"));
-        source ??= new MergedResourceCatalog(new ResourceCatalogService(http!, transport), new CurseForgeResourceCatalog(transport!),
-            information, () => transport!.CachePolicyIdentity);
-        var translations = transport is null ? null : new ResourceTranslationService(transport, information);
+        string? Language() => host?.SettingsPolicy.Read(new()).Value?.Values.FirstOrDefault(item => item.Key == "general.language")?.Value.Value;
+        source ??= WorkerResourceCatalog.Compose(http!, transport!, information, Language);
+        var translations = transport is null ? null : new ResourceTranslationService(transport, information) { Worker = source as WorkerResourceCatalog };
         ResourceIconService? icons = http is null ? null : new(http, host?.SharedStateCache) { WorkScheduler = host?.Work, SourcePriority = SourcePriority };
         XsrQueryRouterBuilder queries = new();
         queries.Register<ResourceNetworkPolicyQuery, ResourceNetworkPolicySnapshot>(ResourceCatalogContract.NetworkPolicy,
@@ -65,7 +65,7 @@ public static class ResourceCatalogRuntimeComposer
         if (host is not null && http is not null)
         {
             var downloader = new ResourceDownloadService(source, host.Downloads, host.Tasks, http) { SourcePriority = SourcePriority };
-            var instances = new ResourceInstanceService(transport!, information);
+            var instances = new ResourceInstanceService(transport!, information) { ModrinthOnly = source is WorkerResourceCatalog };
             var content = new ResourceContentOnlineService(instances, source, translations);
             queries.Register<ResourceContentOnlineQuery, ResourceContentOnline>(ResourceCatalogContract.ContentOnline,
                 async (query, token) => XsrResult.Success(await content.ReadAsync(query, token).ConfigureAwait(false)));

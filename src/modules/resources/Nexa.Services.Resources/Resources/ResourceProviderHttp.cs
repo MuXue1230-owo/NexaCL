@@ -69,6 +69,18 @@ public sealed class ResourceProviderHttp(HttpClient http, string? curseForgeKey 
         token.ThrowIfCancellationRequested();
         throw new IOException("资源站暂时无法访问。", last);
     }
+    internal async Task<JsonDocument> ReadCatalogAsync(ResourceProvider provider, string path, CancellationToken token)
+    {
+        const string host = "api.pcln.top";
+        var resolution = new ResourceSourceResolution(provider, DateTimeOffset.UtcNow, "worker-v1",
+            false, false, Array.AsReadOnly(new[] { host }), null);
+        Volatile.Write(ref _lastResolution, resolution);
+        // The catalog has a fixed origin. In particular it never receives the provider API key.
+        var document = await GetAsync("https://" + host + "/v2/launcher/resources/" + path, token).ConfigureAwait(false);
+        Volatile.Write(ref _lastResolution, resolution with { ObservedAt = DateTimeOffset.UtcNow, SelectedHost = host });
+        return document;
+    }
+
     internal async Task<JsonDocument> GetAsync(string url, CancellationToken token, string? key = null, string? json = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token); timeout.CancelAfter(RequestTimeout);

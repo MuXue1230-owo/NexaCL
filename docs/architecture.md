@@ -177,6 +177,19 @@ stores. Launcher-mediated launch scripts refresh identity through the launcher
 rather than embedding account tokens. Embedded launcher/runtime selection must be
 explicit, bounded and reproducible; failures cannot produce a successful export.
 
+Resources can opt into schema 1 of the existing pcln-api Worker's
+`/v2/launcher/resources/` routes with `NEXACL_RESOURCE_CATALOG=worker-v1`.
+The default composition keeps the existing providers until rollout. Managed and
+native Minecraft composition use the same adapter. Built-in Plugin Sidecar
+catalog requests still use the Host query router. Custom providers are separate.
+The Worker owns metadata, source attribution, reviewed project mappings and
+fixed-expiry caching. Repeated reads, including refresh, never extend a lease.
+Only Modrinth is enabled. A missing source cannot authorize a direct fallback.
+Translated text must match the original and respect the existing regional
+policy. The client owns presentation, dependency planning, destination checks,
+approved CDN downloads and hash verification. Neither credentials nor binary
+downloads are part of the Worker catalog protocol. See [catalog migration](resource-catalog-worker.md).
+
 Online modpack inspection uses the existing Resources owner before installation;
 the confirmed archive SHA-256 and optional-file IDs travel in typed private
 contracts and are rechecked for installation and retry. CurseForge exports may

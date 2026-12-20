@@ -65,6 +65,13 @@ operation IDs and public Sidecar protocol/SDK contracts remain unchanged.
 检查通过后才解析清单或提交暂存文件。即使平台流在声明长度处停止读取，
 也能识别校验值不符的截断内容。归档摘要和来源校验继续保留。
 
+资源目录预览使用现有 pcln-api Worker 的 `/v2/launcher/resources/` 接口。
+通过 `NEXACL_RESOURCE_CATALOG=worker-v1` 显式启用，默认保留旧客户端调用路径。
+托管和原生 Minecraft 共用同一适配器，内置插件资源查询沿用宿主路由。
+Worker 负责来源标识、可信项目映射、元数据和固定过期时间。手动刷新不续期。
+目前仅启用 Modrinth。翻译受原文和地区校验约束。依赖规划、原站下载和文件校验
+仍由启动器负责。目录请求不携带凭据或模组文件。详见[迁移说明](resource-catalog-worker.md)。
+
 CurseForge 新装任务会分批查询文件，保留已验证的内容。某项暂时不可用时，
 安装器继续处理其余项，重试时只补缺项。玩家可将从官网取得的同名文件放入
 游戏根目录下的 `CurseForge/`，安装器会核对项目、文件、大小和 SHA-1。
