@@ -79,10 +79,10 @@ internal static partial class Program
             Dictionary<string, string> callerModel = new() { ["text"] = "initial" };
             await session.ReplacePresentationWithModelsAsync(0, [DynamicPage("First"), DynamicPage("Second")], [callerModel, new Dictionary<string, string>()]);
             callerModel["text"] = "mutated caller memory";
-            var before = store.Read<XsrNxmlModuleSnapshot>(state).Value!.Modules.ToArray();
+            var before = await ReadProjection(1);
             AssertEqual("initial", (string)before[0].Presentation.Artifact);
             await session.UpdatePresentationModelsAsync(1, new Dictionary<int, IReadOnlyDictionary<string, string>> { [0] = new Dictionary<string, string> { ["text"] = "updated" } });
-            var after = store.Read<XsrNxmlModuleSnapshot>(state).Value!.Modules;
+            var after = await ReadProjection(2, changedFrom: "initial");
             AssertEqual(before[0].Exposure, after[0].Exposure); AssertEqual(before[1].Exposure, after[1].Exposure);
             AssertEqual("updated", (string)after[0].Presentation.Artifact); AssertEqual("empty", (string)after[1].Presentation.Artifact);
             await AssertThrowsAsync<InvalidDataException>(async () => await session.UpdatePresentationModelsAsync(2,
@@ -96,11 +96,27 @@ internal static partial class Program
             AssertEqual(2L, session.PresentationRevision);
             await session.DeactivateAsync(); await DataPlaneReceiveAsync(peer);
             await session.ActivateAsync(); await DataPlaneReceiveAsync(peer);
-            var restored = store.Read<XsrNxmlModuleSnapshot>(state).Value!.Modules;
+            var restored = await ReadProjection(2);
             AssertEqual("updated", (string)restored[0].Presentation.Artifact);
             AssertFalse(before[0].Exposure == restored[0].Exposure);
             await session.ReplacePresentationAsync(2, [DynamicPage("Reset")]);
-            AssertEqual("empty", (string)store.Read<XsrNxmlModuleSnapshot>(state).Value!.Modules.Single().Presentation.Artifact);
+            AssertEqual("empty", (string)(await ReadProjection(3)).Single().Presentation.Artifact);
+
+            async ValueTask<IReadOnlyList<XsrNxmlModuleView>> ReadProjection(long revision, string? changedFrom = null)
+            {
+                // A commit can return while a previous observer is still publishing.
+                // Model updates retain the exposure, so also wait for the previous value to leave.
+                var documents = session.CapturePresentation(revision).Documents;
+                IReadOnlyList<XsrNxmlModuleView>? modules = null;
+                await WaitUntil(() =>
+                {
+                    modules = store.Read<XsrNxmlModuleSnapshot>(state).Value?.Modules;
+                    return modules is { Count: > 0 } && modules.Count == documents.Count
+                        && modules[0].Exposure == documents[0].Exposure
+                        && (changedFrom is null || !Equals(modules[0].Presentation.Artifact, changedFrom));
+                });
+                return modules!;
+            }
         }
     }
 
