@@ -4,6 +4,8 @@ English | [简体中文](building.zh-CN.md)
 
 Run commands from the repository root. Install the .NET 10 SDK pinned in `global.json` and Python 3. NativeAOT additionally requires the target OS compiler, linker, and platform libraries. The actual setup is specified by `.github/workflows/launcher-build.yml` and `xsr-ci.yml`.
 
+The desktop uses system fonts. For Chinese text on minimal Linux installations, install a CJK font before starting the launcher or capturing previews. On Debian and Ubuntu, use `sudo apt install fonts-noto-cjk`.
+
 ```sh
 dotnet restore NexaCL.slnx
 dotnet build NexaCL.slnx -c Release -m:1

@@ -7,7 +7,9 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Media.TextFormatting;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Nexa.Desktop.Ui;
@@ -25,6 +27,22 @@ namespace Nexa.Desktop.Tests;
 internal static partial class Program
 {
     private static readonly string[] NativeThemeLaunchSignatureKeys = ["TitleMain", "CardAccount", "CardVersion", "LaunchButton"];
+
+    // Nonempty PNGs can still contain only .notdef boxes on minimal desktop images.
+    private static void RequireChinesePreviewGlyphs()
+    {
+        const string labels = "启动安装资源设置啟動資源設定";
+        using var layout = new TextLayout(labels, AvaloniaUiTypefaceCache.GetDefault(FontWeight.Normal), 14, Brushes.Black);
+        int glyphs = 0;
+        foreach (var run in layout.TextLines.SelectMany(line => line.TextRuns).OfType<ShapedTextRun>())
+        {
+            foreach (var glyph in run.ShapedBuffer)
+                if (glyph.GlyphIndex != 0) glyphs++;
+        }
+
+        if (glyphs != labels.Length)
+            throw new InvalidOperationException("Native previews require a Chinese system font. See docs/building.md.");
+    }
 
     // Native theme IO, services, session, controllers and decoders are real. Only
     // game/account/instance data and explicit picker selections are isolated fixtures.
@@ -94,6 +112,7 @@ internal static partial class Program
         {
             await startup.InvokeAsync(() =>
             {
+                RequireChinesePreviewGlyphs();
                 harness = new();
                 var fixture = harness.Fixture;
                 if (pagesOnly)
