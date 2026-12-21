@@ -432,6 +432,9 @@ public sealed partial class XsrUiRenderer
         double measuredWidth = 0;
         int lines = 1;
         bool wraps = double.IsFinite(maximumWidth) && maximumWidth > 0;
+        const double pathAdvance = 9;
+        bool mayWrapPath = wraps && maximumLines != 1 && text.Length * pathAdvance * scale > maximumWidth;
+        bool inPath = false;
         foreach (char character in text)
         {
             if (character == '\r')
@@ -442,10 +445,19 @@ public sealed partial class XsrUiRenderer
             {
                 measuredWidth = Math.Max(measuredWidth, currentWidth);
                 currentWidth = lastBreakWidth = 0;
+                inPath = false;
                 lines++;
                 continue;
             }
 
+            // Native proportional fonts can move a whole directory name to the next line.
+            // Allow a digit-width advance for path components in wrapping text. Keep
+            // ordinary labels, single-line controls and native-shaped text unchanged.
+            if (mayWrapPath)
+            {
+                if (character is '/' or '\\') inPath = true;
+                else if (inPath && char.IsWhiteSpace(character)) inPath = false;
+            }
             double characterWidth = 0;
             if (character == '\t')
             {
@@ -453,7 +465,8 @@ public sealed partial class XsrUiRenderer
             }
             else if (!char.IsControl(character))
             {
-                characterWidth = (character <= 0x7f ? 7 : 14) * scale;
+                double latinAdvance = inPath && char.IsAsciiLetterOrDigit(character) ? pathAdvance : 7;
+                characterWidth = (character <= 0x7f ? latinAdvance : 14) * scale;
             }
 
             if (wraps && currentWidth > 0 && currentWidth + characterWidth > maximumWidth)

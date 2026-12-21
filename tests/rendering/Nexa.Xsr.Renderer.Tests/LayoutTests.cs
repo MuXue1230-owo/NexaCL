@@ -285,13 +285,22 @@ internal static partial class Program
         AssertEqual(60d, Height("alpha-\nabcdefghijklmnopqr"));
         AssertEqual(40d, Height("启动安装资源设置"));
 
-        static double Height(string text, int maxLines = 0)
+        // A proportional font can move an entire identifier after the last directory
+        // separator. The final warning must remain inside the measured dialog body.
+        const string destination = "/tmp/nexa-desktop-tests/dca763579139485dbce35a23dc86a5d4/Nexa-Migrated-20261221-115808-5f522142";
+        AssertEqual(60d, Height(destination, width: 460));
+        AssertEqual(60d, Height(@"C:\Temp\nexa-desktop-tests\dca763579139485dbce35a23dc86a5d4\Nexa-Migrated-20261221-115808-5f522142", width: 460));
+        AssertEqual(40d, Height("/tmp abcdefghij"));
+        AssertEqual(100d, Height("目标\n" + destination + "\n原目录会保留", width: 460));
+        AssertEqual(40d, Height(destination, maxLines: 2, width: 460));
+
+        static double Height(string text, int maxLines = 0, double width = 70)
         {
             XsrUiTree tree = new();
             var root = tree.Create("root");
             tree.SetComponent(root, new XsrUiStackPanel(XsrUiOrientation.Vertical));
             var message = tree.Create("message");
-            tree.SetComponent(message, new XsrUiElement { Width = 70 });
+            tree.SetComponent(message, new XsrUiElement { Width = width });
             tree.SetComponent(message, new XsrUiText(text) { MaxLines = maxLines });
             tree.SetComponent(message, new XsrUiVisualStyle { FontSize = 14, WrapText = true });
             tree.Attach(message, root);
