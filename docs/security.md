@@ -13,10 +13,10 @@ gpg --dearmor --output ./Nexa-publisher.gpg ./GPG-PUBLIC-KEY.asc
 gpg --show-keys --fingerprint ./Nexa-publisher.gpg
 ```
 
-Check that exactly one primary key appears and that its full fingerprint matches the current release identity above. This example verifies the Windows x64 installer. For other platforms replace both filenames.
+Check that exactly one primary key appears and that its full fingerprint matches the current release identity above. This example verifies the Alpha 36 Windows x64 installer. For other versions or platforms, replace both filenames with the exact names from the release.
 
 ```shell
-gpgv --keyring ./Nexa-publisher.gpg ./Nexa-2.0.0.alpha.35-win-x64.setup.exe.asc ./Nexa-2.0.0.alpha.35-win-x64.setup.exe
+gpgv --keyring ./Nexa-publisher.gpg ./Nexa-2.0.0.alpha.36-win-x64.setup.exe.asc ./Nexa-2.0.0.alpha.36-win-x64.setup.exe
 ```
 
 Run the installer only if the fingerprint matches and `gpgv` succeeds.
