@@ -1,6 +1,6 @@
 <nxml-dynamic>
-  <Node Kind="ContentHost" Recipe="Element" Key="{data chrome}" Clickable="true" Class="feedback-dialog-scrim">
-    <Dialog Label="{data owner}" Localize="false" HorizontalAlignment="Center" VerticalAlignment="Center" Class="feedback-dialog-card" Width="680" Height="510">
+  <Node Kind="ContentHost" Recipe="Element" Key="{data chrome}" Clickable="true" OverlayMotion="DialogScrim" Class="feedback-dialog-scrim">
+    <Dialog Label="{data owner}" Localize="false" OverlayMotion="Dialog" HorizontalAlignment="Center" VerticalAlignment="Center" Class="feedback-dialog-card" Width="680" Height="510">
       <StackPanel Weight="1" Margin="24,18,24,20" Spacing="12">
         <StackPanel Orientation="Horizontal" Height="34" Spacing="14">
           <Text Content="{data owner}" Localize="false" Class="feedback-dialog-message" Weight="1" VerticalAlignment="Center" MaxLines="1" TrimOverflow="true" />

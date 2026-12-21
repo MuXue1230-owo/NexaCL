@@ -85,7 +85,12 @@ internal static partial class Program
             AssertEqual(1, fixture.Shell.Stage.Overlays.Count(node => fixture.Shell.Tree.GetComponent<XsrUiOverlayLayer>(node)?.IsModal == true));
             var chrome = fixture.Shell.Stage.Overlays.Single(node => fixture.Shell.Tree.GetComponent<XsrUiOverlayLayer>(node)?.IsModal == true);
             var scene = fixture.Shell.Render(new(1000, 750));
-            var input = FindByKey(fixture.Shell, scene, "ModalDraft").Entity;
+            var backdrop = scene.Nodes.Single(node => node.Entity == chrome);
+            AssertEqual(XsrUiOverlayMotionKind.DialogScrim, backdrop.OverlayMotion);
+            AssertTrue(backdrop.OverlayAnchor == backdrop.Rect);
+            var field = FindByKey(fixture.Shell, scene, "ModalDraft");
+            AssertEqual(XsrUiOverlayMotionKind.Dialog, field.OverlayMotion);
+            var input = field.Entity;
             fixture.Shell.Renderer.SetTextInputValue(input, "preserve this draft");
             var foreignClose = adapter.ChangeDialogAsync(other, 0, 0, false, default).AsTask();
             await Present(); await foreignClose; AssertTrue(fixture.Shell.Stage.Overlays.Contains(chrome));

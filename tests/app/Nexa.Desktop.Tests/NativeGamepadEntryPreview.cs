@@ -59,10 +59,14 @@ internal static partial class Program
                             long started = Stopwatch.GetTimestamp();
                             if (index * step >= 1000) entry.Step([pad with { LeftX = 1, RightX = -1 }], clock);
                             else entry.UpdatePresentation(clock);
-                            fixture.Shell.Render(new(window.Bounds.Width, window.Bounds.Height));
+                            int age = index * step - introStart;
+                            // Exercise a pointer over the dismissible backdrop regardless of the physical mouse position.
+                            if (age is >= 600 and <= 800)
+                                fixture.Shell.Renderer.PointerMoved(new(window.Bounds.Width / 2, window.Bounds.Height / 2));
+                            var scene = fixture.Shell.Render(new(window.Bounds.Width, window.Bounds.Height));
+                            if (age == 800) AssertTrue(scene.Nodes.Any(node => node.Entity == entry.Root && node.IsHovered));
                             double projectionMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
                             projectionTimes.Add(projectionMs);
-                            int age = index * step - introStart;
                             if (age == 0) Console.WriteLine($"Intro started: active={window.IsActive} reduced={fixture.Shell.Renderer.ReducedMotion} suspended={fixture.Shell.Renderer.OptionalMotionSuspended}");
                             if (age >= 0 && age < GamepadEntrySession.IntroDuration && entry.IsIntroComplete)
                                 throw new InvalidOperationException($"Intro completed early at {age}ms: active={window.IsActive} reduced={fixture.Shell.Renderer.ReducedMotion} suspended={fixture.Shell.Renderer.OptionalMotionSuspended}");

@@ -9,7 +9,7 @@
 .feedback-dialog-message { Surface: None; Foreground: #5B697A; FontSize: 14; WrapText: true; }
 .feedback-dialog-secondary { Surface: Solid; Background: #EEF2F7; Foreground: #343D4A; CornerRadius: 8; Hover: #E0E6EE; FontSize: 14; FontWeight: 600; TextAlignment: Center; }
 .feedback-dialog-primary { Surface: Solid; Background: #0B5BCB; Foreground: #FFFFFF; CornerRadius: 8; Hover: #1370F3; FontSize: 14; FontWeight: 600; TextAlignment: Center; }
-.command-palette-scrim { Surface: Solid; Background: #0000006E; Foreground: #343D4A; FontSize: 13; Hover: #D5E6FD; }
+.command-palette-scrim { Surface: Solid; Background: #0000006E; Foreground: #343D4A; FontSize: 13; }
 .command-palette-card { Width: 520; MaxWidth: 600; MaxHeight: 520; HorizontalAlignment: Center; VerticalAlignment: Start; Margin: 16,64,16,16; Padding: 16; Spacing: 8; Surface: Solid; Background: #FFFFFF; Foreground: #343D4A; CornerRadius: 12; FontSize: 13; Hover: #D5E6FD; }
 .command-palette-title { Height: 28; Padding: 10,0,10,0; Surface: None; Foreground: #343D4A; FontSize: 13; }
 .command-palette-search { Height: 36; Padding: 10,0,10,0; Surface: Solid; Background: #F4F7FB; Foreground: #343D4A; CornerRadius: 6; FontSize: 13; Hover: #D5E6FD; }

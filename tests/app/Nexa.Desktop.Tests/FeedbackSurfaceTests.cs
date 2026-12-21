@@ -297,6 +297,8 @@ internal static partial class Program
         XsrUiSceneNode accept = FindByKey(fixture.Shell, scene, "DialogAccept");
         XsrUiSceneNode pageButton = FindByKey(fixture.Shell, scene, "LaunchButton");
         AssertRectClose(new XsrUiRect(0, 0, size.Width, size.Height), layer.Rect);
+        AssertEqual(XsrUiOverlayMotionKind.DialogScrim, layer.OverlayMotion);
+        AssertTrue(layer.OverlayAnchor == layer.Rect);
         AssertContains(layer.Rect, card.Rect);
         AssertEqual(XsrUiSemanticRole.None, layer.Role);
         AssertEqual(XsrUiSemanticRole.Dialog, card.Role);

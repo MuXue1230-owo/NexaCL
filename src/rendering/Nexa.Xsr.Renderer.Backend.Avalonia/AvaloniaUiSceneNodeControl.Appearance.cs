@@ -18,10 +18,15 @@ internal sealed partial class AvaloniaUiSceneNodeControl
 
     internal double PresentedInteractionScale => _pressScale.ScaleX;
 
+    private static bool IsDialogSurface(in XsrUiSceneNode node) =>
+        node.Role == XsrUiSemanticRole.Dialog
+        || (node.OverlayMotion == XsrUiOverlayMotionKind.DialogScrim && node.OverlayAnchor == node.Rect);
+
     // Geometry remains fixed for hit testing; presentation feedback must not pull a wide row away.
     internal static double InteractionScale(in XsrUiSceneNode node, bool reducedMotion)
     {
-        if (!node.IsEnabled || !node.IsPressed || reducedMotion || node.TextInput is not null) return 1;
+        if (!node.IsEnabled || !node.IsPressed || reducedMotion || node.TextInput is not null
+            || IsDialogSurface(node)) return 1;
         double extent = Math.Max(node.Rect.Width, node.Rect.Height);
         return 1 - Math.Min(1 - AvaloniaMotionTokens.PressScale, 2 / Math.Max(1, extent));
     }
@@ -32,7 +37,8 @@ internal sealed partial class AvaloniaUiSceneNodeControl
         if (style.Hover.Alpha > 0) return node.IsPressed
             ? style.Hover with { Alpha = (byte)Math.Min(255, style.Hover.Alpha + 20) }
             : style.Hover;
-        return node.IsClickable && node.TextInput is null
+        // Dismissible dialogs own the full viewport. Only explicit theme paint belongs on their backdrop.
+        return node.IsClickable && node.TextInput is null && !IsDialogSurface(node)
             ? node.ColorScheme.AccentText with { Alpha = node.IsPressed ? (byte)32 : (byte)16 }
             : XsrUiColor.Transparent;
     }
