@@ -90,6 +90,7 @@ internal static partial class Program
         ("maximum size and end alignment constrain paint rect", Sync(MaximumSizeAndEndAlignmentConstrainPaintRect)),
         ("stack measurement includes child margins", Sync(StackMeasurementIncludesChildMargins)),
         ("explicit width constrains wrapped intrinsic height", Sync(ExplicitWidthConstrainsWrappedIntrinsicHeight)),
+        ("fallback wrapping reserves full words and path segments", Sync(FallbackWrapKeepsWordsAndPathsVisible)),
         ("invisible entities leave scene and layout", Sync(InvisibleEntitiesLeaveSceneAndLayout)),
         ("hidden list mutations invalidate cached layout before reopening", Sync(HiddenListMutationsInvalidateLayout)),
         ("clean tree returns same scene", Sync(CleanTreeReturnsSameScene)),

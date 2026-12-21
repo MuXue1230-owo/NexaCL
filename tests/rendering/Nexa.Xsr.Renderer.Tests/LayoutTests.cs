@@ -236,6 +236,34 @@ internal static partial class Program
         AssertEqual(new XsrUiRect(0, 0, 100, 40), scene.Nodes.Single(node => node.Entity == copy).Rect);
     }
 
+    private static void FallbackWrapKeepsWordsAndPathsVisible()
+    {
+        // Ten Latin columns. Three six-column segments require three lines, even
+        // though splitting every ten characters would fit them into two.
+        AssertEqual(60d, Height("alpha bravo charly"));
+        AssertEqual(60d, Height("alpha-bravo-charly"));
+        AssertEqual(60d, Height("alpha/bravo/charly"));
+        AssertEqual(40d, Height("abcdefghijklmnopqr"));
+        AssertEqual(40d, Height("alpha-bravo-charly", 2));
+        AssertEqual(60d, Height("alpha-\nabcdefghijklmnopqr"));
+        AssertEqual(40d, Height("启动安装资源设置"));
+
+        static double Height(string text, int maxLines = 0)
+        {
+            XsrUiTree tree = new();
+            var root = tree.Create("root");
+            tree.SetComponent(root, new XsrUiStackPanel(XsrUiOrientation.Vertical));
+            var message = tree.Create("message");
+            tree.SetComponent(message, new XsrUiElement { Width = 70 });
+            tree.SetComponent(message, new XsrUiText(text) { MaxLines = maxLines });
+            tree.SetComponent(message, new XsrUiVisualStyle { FontSize = 14, WrapText = true });
+            tree.Attach(message, root);
+            XsrUiRenderer renderer = new(tree, new XsrStateStoreBuilder().Build());
+            renderer.SetRoot(root);
+            return renderer.Render().Nodes.Single(node => node.Entity == message).Rect.Height;
+        }
+    }
+
     private static void InvisibleEntitiesLeaveSceneAndLayout()
     {
         XsrUiTree tree = new();

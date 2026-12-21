@@ -428,6 +428,7 @@ public sealed partial class XsrUiRenderer
         double scale = fontSize > 0 ? fontSize / 14 : 1;
         double lineHeight = Math.Ceiling(20 * Math.Max(1, scale));
         double currentWidth = 0;
+        double lastBreakWidth = 0;
         double measuredWidth = 0;
         int lines = 1;
         bool wraps = double.IsFinite(maximumWidth) && maximumWidth > 0;
@@ -440,7 +441,7 @@ public sealed partial class XsrUiRenderer
             if (character == '\n')
             {
                 measuredWidth = Math.Max(measuredWidth, currentWidth);
-                currentWidth = 0;
+                currentWidth = lastBreakWidth = 0;
                 lines++;
                 continue;
             }
@@ -457,14 +458,20 @@ public sealed partial class XsrUiRenderer
 
             if (wraps && currentWidth > 0 && currentWidth + characterWidth > maximumWidth)
             {
-                measuredWidth = Math.Max(measuredWidth, currentWidth);
-                currentWidth = characterWidth;
+                // Native text moves the last word or path segment to the next line. Splitting
+                // at every character can leave the final line of a warning outside its scroll extent.
+                double lineWidth = lastBreakWidth > 0 && character is not (' ' or '\t')
+                    && currentWidth - lastBreakWidth + characterWidth <= maximumWidth
+                    ? lastBreakWidth : currentWidth;
+                measuredWidth = Math.Max(measuredWidth, lineWidth);
+                currentWidth -= lineWidth;
+                lastBreakWidth = 0;
                 lines++;
             }
-            else
-            {
-                currentWidth += characterWidth;
-            }
+
+            currentWidth += characterWidth;
+            if (wraps && character is ' ' or '\t' or '-' or '/' or >= '\u2E80')
+                lastBreakWidth = currentWidth;
         }
 
         measuredWidth = Math.Max(measuredWidth, currentWidth);
