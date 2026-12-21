@@ -469,6 +469,7 @@ internal static partial class Program
         ("launch state projections skip idle frames and wake on change", LaunchProjectionsDoNotRepeatOnIdleFrames),
         ("language catalog covers locales templates and fallbacks", LanguageCatalogCoversLocalesTemplatesAndFallbacks),
         ("language settings switch live without rebuilding controls", LanguageSettingSwitchesLiveAndPreservesControls),
+        ("settings captions resize after a language change without a settings read", SettingsCaptionsResizeWithoutAnotherSettingsRead),
         ("first run uses system language without settings state", FirstRunUsesSystemLanguageWithoutSettingsState),
         ("region formatting uses startup policy and restores culture", RegionFormattingUsesStartupPolicyAndRestoresCulture),
         ("region selector preserves custom cultures and saves presets", RegionSelectorPreservesCustomCulturesAndSavesPresets),

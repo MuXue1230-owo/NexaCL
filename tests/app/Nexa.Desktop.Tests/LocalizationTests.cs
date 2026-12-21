@@ -176,6 +176,34 @@ internal static partial class Program
         }
     }
 
+    private static void SettingsCaptionsResizeWithoutAnotherSettingsRead()
+    {
+        using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
+        using var settings = new SettingsPageController(fixture.Shell, fixture.Intents, fixture.Foundation.Queries,
+            fixture.Foundation.Commands, fixture.Store, fixture.Feedback);
+        var shell = fixture.Shell;
+        shell.Renderer.ReducedMotion = true;
+        fixture.Controller.SettingsPage = settings.Page;
+        Emit(fixture.Intents, "ui.navigation.settings");
+        var size = new XsrUiSize(1000, 650);
+        shell.Render(size);
+        var original = FindByKey(shell, shell.Render(size), "SettingsNav.network");
+
+        // The resolver can change after the settings query for that revision has already completed.
+        var language = new UiLocalizationCatalog();
+        language.SetLanguage("en");
+        shell.Renderer.TextLocalizer = language.Translate;
+        var translated = FindByKey(shell, shell.Render(size), "SettingsNav.network");
+        AssertEqual(original.Entity, translated.Entity);
+        AssertEqual("Downloads and network", translated.Text);
+        AssertTrue(translated.Rect.Width >= translated.Text!.Length * 7);
+
+        shell.Renderer.TextLocalizer = null;
+        var restored = FindByKey(shell, shell.Render(size), "SettingsNav.network");
+        AssertEqual(original.Entity, restored.Entity);
+        AssertClose(original.Rect.Width, restored.Rect.Width);
+    }
+
     private static void LanguageSettingSwitchesLiveAndPreservesControls()
     {
         using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
@@ -197,7 +225,8 @@ internal static partial class Program
         AssertEqual("简体中文", FindByKey(fixture.Shell, scene, "SettingsOption.general.language.zh-Hans").Text);
         AssertEqual("en", fixture.Store.Read<string>(fixture.Store.Resolve(Nexa.Xsr.XsrSemanticId.Parse("UiLanguage"))).Value);
         var navigation = FindByKey(fixture.Shell, scene, "SettingsNav.network");
-        AssertTrue(navigation.Rect.Width >= "Downloads & Network".Length * 7);
+        AssertEqual("Downloads and network", navigation.Text);
+        AssertTrue(navigation.Rect.Width >= navigation.Text!.Length * 7);
         Emit(fixture.Intents, "ui.settings.choice", traditional);
         fixture.Shell.Render(new(760, 500));
         AssertTrue(SpinWait.SpinUntil(() => fixture.Foundation.Host.Settings.GetValue<string>("UiLanguage").Value == "zh-Hant", TimeSpan.FromSeconds(5)));

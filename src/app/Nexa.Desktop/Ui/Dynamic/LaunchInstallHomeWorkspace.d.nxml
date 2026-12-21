@@ -23,7 +23,13 @@
             </StackPanel>
           </StackPanel>
           <StackPanel Key="AccountPicker" IsVisible="{state launch.account.roster-visible}" Class="layout-LaunchPage-AccountPicker">
-            <Text Key="AccountHint" Localize="false" Content="{state launch.account.hint}" IsVisible="{state launch.account.hint-visible}" Class="layout-LaunchPage-AccountHint" />
+            <StackPanel Key="AccountStatus" IsVisible="{state launch.account.hint-visible}" Class="launch-account-status">
+              <StackPanel Class="launch-account-status-content">
+                <Image Key="AccountStatusIcon" Source="lucide/user" IsVisible="{state launch.account.empty-visible}" Class="launch-account-status-icon" />
+                <Image Key="AccountStorageWarning" Source="lucide/triangle-alert" IsVisible="{state launch.account.storage-unavailable}" Class="launch-account-status-icon feedback-icon-warn" />
+                <Text Key="AccountHint" Localize="false" Content="{state launch.account.hint}" Class="layout-LaunchPage-AccountHint" />
+              </StackPanel>
+            </StackPanel>
             <Button Key="AccountEmptyAdd" Label="添加账户" Content="添加账户" Icon="lucide/plus" Command="ui.account.add" IsVisible="{state launch.account.empty-visible}" Class="layout-LaunchPage-AccountEmptyAdd" />
             <Dynamic Scroll="true" ScrollGesture="true" Key="AccountRows" Class="layout-LaunchPage-AccountRows" />
             <Button Key="AccountImport" Icon="nexa/folder-open" Label="导入旧档案" Content="导入旧档案" Command="ui.account.import" Class="layout-LaunchPage-AccountImport" />

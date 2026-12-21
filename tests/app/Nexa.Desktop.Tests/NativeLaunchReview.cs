@@ -1,7 +1,9 @@
 using Avalonia.Controls;
 using Nexa.Desktop.Ui;
+using Nexa.Services.Accounts;
 using Nexa.Services.Minecraft.Launch;
 using Nexa.Services.Settings;
+using Nexa.Xsr;
 using Nexa.Xsr.Renderer;
 using Nexa.Xsr.Renderer.Backend.Avalonia;
 
@@ -83,7 +85,6 @@ internal static partial class Program
         using var language = new DesktopLanguageSession(shell, fixture.Store, "zh-CN");
         AssertTrue(fixture.Foundation.Host.SettingsPolicy.Set(new("general.language", SettingsLayer.Global,
             new(SettingsOverrideMode.Custom, locale))).IsSuccess);
-        SeedFixtureOwner(fixture);
         shell.Renderer.ReducedMotion = true;
         shell.Renderer.ColorScheme = new(locale == "zh-Hant");
         var size = new XsrUiSize(810, 600);
@@ -91,6 +92,26 @@ internal static partial class Program
         AssertTrue(SpinWait.SpinUntil(() => { shell.Render(size); return resources.Rows.Length > 0; }, TimeSpan.FromSeconds(5)));
         Capture("filters", "ResourceHideLibraries");
         Emit(fixture.Intents, "ui.navigation.launch");
+        shell.Render(size);
+        // A locked key store must keep its full recovery instructions instead of showing the empty state.
+        var profiles = fixture.Store.Resolve(AccountService.ProfilesKey);
+        fixture.Store.MarkAvailability(profiles, XsrStateAvailability.Unavailable);
+        Capture("locked", "AccountHint");
+        var locked = shell.Render(size);
+        AssertFalse(HasKey(shell, locked, "AccountEmptyAdd"));
+        AssertFalse(HasKey(shell, locked, "AccountStatusIcon"));
+        AssertEqual("lucide/triangle-alert", FindByKey(shell, locked, "AccountStorageWarning").ImageSource);
+        var warning = FindByKey(shell, locked, "AccountHint");
+        AssertTrue(warning.Text!.Contains('\n'));
+        using var nativeText = new AvaloniaUiThemeTextLayout(0);
+        var style = warning.VisualStyle;
+        var measured = nativeText.Measure(new(warning.Text, warning.FontFamily, style.FontSize,
+            style.FontWeight > 0 ? style.FontWeight : 400, warning.Rect.Width)).Size;
+        AssertTrue(measured.Height <= warning.Rect.Height + .5);
+        AssertContains(FindByKey(shell, locked, "AccountStatus").Rect, warning.Rect);
+        AssertTrue(warning.Rect.Y + warning.Rect.Height <= FindByKey(shell, locked, "AccountImport").Rect.Y);
+        fixture.Store.MarkAvailability(profiles, XsrStateAvailability.Available);
+        SeedFixtureOwner(fixture);
         shell.Render(size);
         Emit(fixture.Intents, "ui.account.add");
         Capture("providers", "ProviderNide8");

@@ -38,7 +38,7 @@ NavigationItem:selected { Background: #ffffffa8; }
 #AccountName, #AccountHeader, #VersionName, #VersionHeader, #AboutTitle, #TriviaTitle, #EchoTitle,
 .settings-catalog-label, .theme-name, .theme-option-label, .world-message,
 .world-server-name, .world-online-name, .settings-category-title { Foreground: var(ink); }
-#AccountKind, #AccountHint, #AboutMessage, #TriviaMessage, #EchoMessage,
+#AccountKind, #AccountHint, #AccountStatusIcon, #AboutMessage, #TriviaMessage, #EchoMessage,
 .theme-version, .theme-description, .theme-group, .settings-save-status, .world-counter { Foreground: var(muted); }
 
 Button { CornerRadius: 12; }
@@ -81,7 +81,7 @@ Button:disabled { Opacity: 0.5; }
 @when option(appearance.accent) = "green" { #LaunchButton, #LaunchButtonProgress, #AccountEmptyAdd, .feedback-dialog-primary, .version-primary { Background: #006b3d; Hover: #005b34; } }
 @when option(appearance.accent) = "orange" { #LaunchButton, #LaunchButtonProgress, #AccountEmptyAdd, .feedback-dialog-primary, .version-primary { Background: #9b4000; Hover: #843600; } }
 #LaunchButtonText { Foreground: #ffffff; }
-#AccountAvatarSurface, #InstanceRow { Background: #e4f1f580; Foreground: var(ink); Border: #ffffff70; BorderWidth: 1; }
+#AccountAvatarSurface, #AccountStatus, #InstanceRow { Background: #e4f1f580; Foreground: var(ink); Border: #ffffff70; BorderWidth: 1; }
 @when option(appearance.accent) = "teal" { #WidgetAboutDot, #WidgetTriviaDot, #WidgetEchoDot { Background: #216f82; } }
 @when option(appearance.accent) = "blue" { #WidgetAboutDot, #WidgetTriviaDot, #WidgetEchoDot { Background: #0b5bcb; } }
 @when option(appearance.accent) = "purple" { #WidgetAboutDot, #WidgetTriviaDot, #WidgetEchoDot { Background: #6331b3; } }
@@ -135,7 +135,7 @@ TextInput, .settings-catalog-input, .settings-editor-input, .theme-input, .world
   #AccountName, #AccountHeader, #VersionName, #VersionHeader, #AboutTitle, #TriviaTitle, #EchoTitle,
   .settings-catalog-label, .theme-name, .theme-option-label, .world-message,
   .world-server-name, .world-online-name, .settings-category-title { Foreground: #e3f0f2; }
-  #AccountKind, #AccountHint, #AboutMessage, #TriviaMessage, #EchoMessage,
+  #AccountKind, #AccountHint, #AccountStatusIcon, #AboutMessage, #TriviaMessage, #EchoMessage,
   .theme-version, .theme-description, .theme-group, .settings-save-status, .world-counter { Foreground: #a4bdc7; }
   .capsule, #AccountAdd, #AccountBack, #AccountImport, #AccountSwitch, #AccountWardrobe, #InstanceListButton, #InstanceSettings, #InstanceModify,
   .theme-action, .theme-action-small, .settings-catalog-action { Border: #b0dfe32a; }
@@ -144,7 +144,7 @@ TextInput, .settings-catalog-input, .settings-editor-input, .theme-input, .world
   @when option(appearance.accent) = "purple" { .capsule, #AccountAdd, #AccountBack, #AccountImport, #AccountSwitch, #AccountWardrobe, #InstanceListButton, #InstanceSettings, #InstanceModify, .theme-action, .theme-action-small, .settings-catalog-action { Background: #9068d920; Foreground: #ceb7ff; Hover: #9e78e43b; } }
   @when option(appearance.accent) = "green" { .capsule, #AccountAdd, #AccountBack, #AccountImport, #AccountSwitch, #AccountWardrobe, #InstanceListButton, #InstanceSettings, #InstanceModify, .theme-action, .theme-action-small, .settings-catalog-action { Background: #2f9e6e20; Foreground: #86ddb7; Hover: #3dae7d3b; } }
   @when option(appearance.accent) = "orange" { .capsule, #AccountAdd, #AccountBack, #AccountImport, #AccountSwitch, #AccountWardrobe, #InstanceListButton, #InstanceSettings, #InstanceModify, .theme-action, .theme-action-small, .settings-catalog-action { Background: #cd7a3620; Foreground: #ffc790; Hover: #dc8b463b; } }
-  #AccountAvatarSurface, #InstanceRow { Background: #42647730; Foreground: #e3f0f2; Border: #b0dfe318; }
+  #AccountAvatarSurface, #AccountStatus, #InstanceRow { Background: #42647730; Foreground: #e3f0f2; Border: #b0dfe318; }
   TextInput, .settings-catalog-input, .settings-editor-input, .theme-input, .world-input {
     Background: #102431a8; Foreground: #e3f0f2; Border: #8fbacb30;
   }

@@ -110,6 +110,9 @@ internal sealed partial class SettingsPageController : IDisposable
         bool deferFactUpdates = visible && !_pending.IsEmpty;
         if (!deferFactUpdates) UpdateIndependentFacts();
         if (!visible) return;
+        // Language changes can reach the renderer after the settings revision has already been applied.
+        if (_catalog is not null && !ReferenceEquals(_captionLocalizer, _shell.Renderer.TextLocalizer))
+            UpdateCaptionWidths();
         string? instance = _instanceDirectory?.Invoke();
         if (_instanceDirectory is not null && string.IsNullOrWhiteSpace(instance))
         {
@@ -417,7 +420,7 @@ internal sealed partial class SettingsPageController : IDisposable
             string label = value?.Source >= SettingsLayer.Instance ? CatalogCopy("catalog.copy.5bd845d9a77abc81") : CatalogCopy("catalog.copy.6d82d484e54cf457");
             ReloadCatalog(_inheritRows[button], ("inheritLabel", label));
         }
-        UpdateNavigationWidths(); UpdateShiftSelectors(); UpdateAutomaticModes(); UpdateArgumentEditors(); UpdateHookEditors();
+        UpdateCaptionWidths(); UpdateAutomaticModes(); UpdateArgumentEditors(); UpdateHookEditors();
     }
 
     private void Save(Editor editor, string? selectedValue = null)

@@ -114,32 +114,44 @@ public sealed partial class XsrUiRenderer
             double main = 0;
             double cross = 0;
             int children = 0;
+            bool horizontal = stack.Direction == XsrUiOrientation.Horizontal;
+            XsrUiSize childAvailable = new(
+                Math.Max(0, contentWidth - padding.Horizontal),
+                Math.Max(0, contentHeight - padding.Vertical));
+            List<XsrUiEntityId>? columns = null;
             foreach (XsrUiEntityId child in OrderedChildren(entity))
             {
-                if (!ParticipatesInStackFlow(child))
+                if (!ParticipatesInStackFlow(child)) continue;
+                children++;
+                XsrUiElement? childElement = EffectiveElement(child);
+                if (horizontal && element?.Height is null && childElement?.Weight > 0 && double.IsFinite(childAvailable.Width))
                 {
+                    (columns ??= []).Add(child);
                     continue;
                 }
 
-                XsrUiSize childAvailable = new(
-                    Math.Max(0, contentWidth - padding.Horizontal),
-                    Math.Max(0, contentHeight - padding.Vertical));
-                XsrUiSize childDesired = Measure(child, childAvailable);
-                widthSensitive |= _widthSensitiveMeasures.Contains(child.Index);
-                XsrUiThickness childMargin = EffectiveElement(child)?.Margin ?? default;
-                bool isMainWidth = stack.Direction == XsrUiOrientation.Horizontal;
-                double childMain = isMainWidth
-                    ? childDesired.Width + childMargin.Horizontal
-                    : childDesired.Height + childMargin.Vertical;
-                double childCross = isMainWidth
-                    ? childDesired.Height + childMargin.Vertical
-                    : childDesired.Width + childMargin.Horizontal;
-                main += childMain;
-                cross = Math.Max(cross, childCross);
-                children++;
+                Include(child, childElement, childAvailable);
             }
 
             main += Math.Max(0, children - 1) * stack.Spacing;
+            if (columns is not null)
+            {
+                // Auto-height rows must measure wrapped content in the slot that arrange
+                // will assign. Fixed siblings and all gaps have already consumed 'main'.
+                var widths = AllocateWeightedMainSizes(stack.Direction, columns, childAvailable.Width - main, 0);
+                foreach (var column in columns)
+                    Include(column, EffectiveElement(column), childAvailable with { Width = widths[column.Index] });
+            }
+
+            void Include(XsrUiEntityId child, XsrUiElement? childElement, XsrUiSize constraint)
+            {
+                XsrUiSize size = Measure(child, constraint);
+                widthSensitive |= _widthSensitiveMeasures.Contains(child.Index);
+                XsrUiThickness inset = childElement?.Margin ?? default;
+                main += horizontal ? size.Width + inset.Horizontal : size.Height + inset.Vertical;
+                cross = Math.Max(cross, horizontal ? size.Height + inset.Vertical : size.Width + inset.Horizontal);
+            }
+
             width = stack.Direction == XsrUiOrientation.Horizontal ? main : cross;
             height = stack.Direction == XsrUiOrientation.Horizontal ? cross : main;
             _stackContentSizes[entity.Index] = new XsrUiSize(width, height);
@@ -407,14 +419,15 @@ public sealed partial class XsrUiRenderer
 
     private Dictionary<int, double> AllocateWeightedMainSizes(
         XsrUiOrientation direction,
-        XsrUiEntityId[] children,
+        IReadOnlyList<XsrUiEntityId> children,
         double availableMain,
         double spacing)
     {
         List<WeightedSlot> weighted = [];
-        double remaining = Math.Max(0, availableMain - Math.Max(0, children.Length - 1) * spacing);
-        foreach (XsrUiEntityId child in children)
+        double remaining = Math.Max(0, availableMain - Math.Max(0, children.Count - 1) * spacing);
+        for (int i = 0; i < children.Count; i++)
         {
+            XsrUiEntityId child = children[i];
             XsrUiElement? element = EffectiveElement(child);
             double weight = Math.Max(0, element?.Weight ?? 0);
             XsrUiSize desired = _desiredSizes.TryGetValue(child.Index, out XsrUiSize cached)

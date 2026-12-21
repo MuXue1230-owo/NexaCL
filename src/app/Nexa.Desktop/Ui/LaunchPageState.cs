@@ -19,6 +19,7 @@ internal static class LaunchPageState
     public static readonly XsrSemanticId AccountCanReturnKey = XsrSemanticId.Parse("launch.account.can-return");
     public static readonly XsrSemanticId AccountHintKey = XsrSemanticId.Parse("launch.account.hint");
     public static readonly XsrSemanticId AccountHintVisibleKey = XsrSemanticId.Parse("launch.account.hint-visible");
+    public static readonly XsrSemanticId AccountStorageUnavailableKey = XsrSemanticId.Parse("launch.account.storage-unavailable");
     public static readonly XsrSemanticId AccountEmptyVisibleKey = XsrSemanticId.Parse("launch.account.empty-visible");
     public static readonly XsrSemanticId AccountTitleKey = XsrSemanticId.Parse("launch.account.title");
     public static readonly XsrSemanticId AccountTransitionKey = XsrSemanticId.Parse("launch.account.transition");
@@ -93,6 +94,7 @@ internal static class LaunchPageState
         builder.Cell<bool>(AccountCanReturnKey, OwnerName);
         builder.Cell<string>(AccountHintKey, OwnerName);
         builder.Cell<bool>(AccountHintVisibleKey, OwnerName);
+        builder.Cell<bool>(AccountStorageUnavailableKey, OwnerName);
         builder.Cell<bool>(AccountEmptyVisibleKey, OwnerName);
         builder.Cell<string>(AccountTitleKey, OwnerName);
         builder.Cell<string>(AccountTransitionKey, OwnerName);

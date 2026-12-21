@@ -51,5 +51,11 @@ internal sealed partial class SettingsPageController
         }
     }
 
-    private void UpdateNavigationWidths() => UpdateNavigation();
+    private Func<string, string>? _captionLocalizer;
+    private void UpdateCaptionWidths()
+    {
+        _captionLocalizer = _shell.Renderer.TextLocalizer;
+        UpdateNavigation();
+        UpdateShiftSelectors();
+    }
 }

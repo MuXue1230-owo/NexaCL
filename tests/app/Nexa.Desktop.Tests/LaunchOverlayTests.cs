@@ -170,6 +170,8 @@ internal static partial class Program
         AssertClose(select.Y, accept.Y);
         AssertTrue(accept.X >= select.X + select.Width);
         AssertTrue(HasKey(fixture.Shell, scene, "LaunchingHintBox"));
+        XsrUiSceneNode hint = FindByKey(fixture.Shell, scene, "LaunchingHintValue");
+        AssertTrue(hint.VisualStyle.WrapText && hint.Rect.Height >= 2 * hint.VisualStyle.FontSize * 1.4);
         AssertEqual(XsrUiSemanticRole.Dialog, FindByKey(fixture.Shell, scene, "DialogCard").Role);
         AssertRectClose(new XsrUiRect(0, 0, 850, 500), FindByKey(fixture.Shell, scene, "DialogLayer").Rect);
         AssertFalse(FindByKey(fixture.Shell, scene, "LaunchingCancelButton").IsAccessible);

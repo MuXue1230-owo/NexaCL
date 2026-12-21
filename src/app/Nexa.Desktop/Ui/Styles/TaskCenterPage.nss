@@ -7,7 +7,7 @@
 .layout-TaskCenterPage-TaskCenterBody { Weight: 1; }
 .layout-TaskCenterPage-TaskCenterEmpty { Orientation: Vertical; Spacing: 8; HorizontalAlignment: Center; VerticalAlignment: Center; }
 .layout-TaskCenterPage-TaskCenterEmptyIcon { Width: 44; Height: 44; HorizontalAlignment: Center; }
-.layout-TaskCenterPage-TaskCenterEmptyTitle { Height: 20; HorizontalAlignment: Center; }
+.layout-TaskCenterPage-TaskCenterEmptyTitle { MinHeight: 26; HorizontalAlignment: Center; }
 .layout-TaskCenterPage-TaskCenterList { Orientation: Vertical; Spacing: 8; }
 
 .task-workspace-slot { Weight: 1; }

@@ -2,7 +2,7 @@
 .layout-LaunchPage-2 { Orientation: Horizontal; Spacing: 20; }
 .layout-LaunchPage-CardAccount { Orientation: Vertical; Weight: 0.92; MinWidth: 240; MaxWidth: 360; }
 .layout-LaunchPage-AccountContent { Orientation: Vertical; Weight: 1; Margin: 24,20,24,20; }
-.layout-LaunchPage-AccountHeaderRow { Orientation: Horizontal; Spacing: 8; Height: 32; Margin: 0,0,0,12; }
+.layout-LaunchPage-AccountHeaderRow { Orientation: Horizontal; Spacing: 8; Height: 32; Margin: 0,0,0,14; }
 .layout-LaunchPage-AccountBack { Width: 32; Height: 32; }
 .layout-LaunchPage-AccountHeader { Weight: 1; VerticalAlignment: Center; TransitionOffsetY: 0; }
 .layout-LaunchPage-AccountAdd { Width: 72; Height: 32; VerticalAlignment: Center; }
@@ -17,9 +17,12 @@
 .layout-LaunchPage-AccountSwitch { Height: 36; Width: 110; }
 .layout-LaunchPage-AccountWardrobe { Height: 36; Width: 96; }
 .layout-LaunchPage-AccountPicker { Orientation: Vertical; Weight: 1; Spacing: 10; }
-.layout-LaunchPage-AccountHint { Height: 36; }
+.launch-account-status { Orientation: Vertical; }
+.launch-account-status-content { Orientation: Horizontal; MinHeight: 48; Spacing: 10; Margin: 12,10,12,10; }
+.launch-account-status-icon { Width: 20; Height: 20; VerticalAlignment: Center; }
+.layout-LaunchPage-AccountHint { Weight: 1; VerticalAlignment: Center; }
 .layout-LaunchPage-AccountRows { Orientation: Vertical; Weight: 1; MaxHeight: 300; Spacing: 6; }
-.layout-LaunchPage-AccountEmptyAdd { Height: 40; }
+.layout-LaunchPage-AccountEmptyAdd { Height: 48; }
 .layout-LaunchPage-AccountImport { Height: 34; }
 .layout-LaunchPage-RightColumn { Orientation: Vertical; Spacing: 12; Weight: 1.35; MinWidth: 280; }
 .layout-LaunchPage-CardVersion { Orientation: Vertical; }

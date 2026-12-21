@@ -31,11 +31,16 @@ internal static partial class Program
         AssertEqual("版本", FindByKey(fixture.Shell, scene, "VersionHeader").Text);
         AssertEqual("关于 Nexa", FindByKey(fixture.Shell, scene, "AboutTitle").Text);
 
-        AssertTrue(FindByKey(fixture.Shell, scene, "AccountHint").Text!.Contains("还没有账户档案", StringComparison.Ordinal));
+        AssertEqual("还没有账户档案", FindByKey(fixture.Shell, scene, "AccountHint").Text);
+        AssertEqual("lucide/user", FindByKey(fixture.Shell, scene, "AccountStatusIcon").ImageSource);
+        AssertFalse(HasKey(fixture.Shell, scene, "AccountStorageWarning"));
         AssertFalse(HasKey(fixture.Shell, scene, "AccountName"));
         // Empty states offer one obvious next step and hide actions that cannot apply yet.
         XsrUiSceneNode emptyAdd = FindByKey(fixture.Shell, scene, "AccountEmptyAdd");
         AssertTrue(emptyAdd.IsClickable && emptyAdd.Rect.Height >= 40);
+        XsrUiRect launch = FindByKey(fixture.Shell, scene, "LaunchButton").Rect;
+        AssertClose(launch.Y, emptyAdd.Rect.Y);
+        AssertClose(launch.Height, emptyAdd.Rect.Height);
         AssertFalse(HasKey(fixture.Shell, scene, "InstanceModify"));
         AssertFalse(HasKey(fixture.Shell, scene, "InstanceSettings"));
         AssertEqual(

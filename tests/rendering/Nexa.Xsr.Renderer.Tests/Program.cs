@@ -87,6 +87,7 @@ internal static partial class Program
         ("cross alignment positions children", Sync(CrossAxisAlignmentPositionsChildren)),
         ("weighted stack distributes star slots and honors limits", Sync(WeightedStackDistributesStarSlotsAndHonorsLimits)),
         ("weighted stack fills remaining vertical space", Sync(WeightedStackFillsRemainingVerticalSpace)),
+        ("weighted text measures after sibling widths and reflows on resize", Sync(WeightedTextMeasuresItsActualColumn)),
         ("maximum size and end alignment constrain paint rect", Sync(MaximumSizeAndEndAlignmentConstrainPaintRect)),
         ("stack measurement includes child margins", Sync(StackMeasurementIncludesChildMargins)),
         ("explicit width constrains wrapped intrinsic height", Sync(ExplicitWidthConstrainsWrappedIntrinsicHeight)),
