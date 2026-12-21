@@ -30,8 +30,10 @@ internal static partial class Program
         AssertEqual(1d, AvaloniaUiSceneNodeControl.InteractionScale(backdrop with { IsPressed = true }, false));
         var layer = backdrop with
         {
-            Role = XsrUiSemanticRole.None, IsPressed = true,
-            OverlayMotion = XsrUiOverlayMotionKind.DialogScrim, OverlayAnchor = backdrop.Rect,
+            Role = XsrUiSemanticRole.None,
+            IsPressed = true,
+            OverlayMotion = XsrUiOverlayMotionKind.DialogScrim,
+            OverlayAnchor = backdrop.Rect,
         };
         AssertEqual((byte)0, AvaloniaUiSceneNodeControl.InteractionColor(layer, style).Alpha);
         AssertEqual(1d, AvaloniaUiSceneNodeControl.InteractionScale(layer, false));
