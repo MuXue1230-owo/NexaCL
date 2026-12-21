@@ -52,7 +52,9 @@ internal static partial class Program
             XsrUiTextAlignment.Center,
             FindByKey(fixture.Shell, scene, "LaunchButton").VisualStyle.TextAlignment);
 
-        AssertEqual("未找到可启动的游戏版本", ReadCell(fixture.Store, LaunchPageState.InstanceSummaryKey));
+        AssertEqual("暂无可启动版本", ReadCell(fixture.Store, LaunchPageState.InstanceSummaryKey));
+        AssertEqual("lucide/download", FindByKey(fixture.Shell, scene, "LaunchDownloadIcon").ImageSource);
+        AssertFalse(HasKey(fixture.Shell, scene, "LaunchPlayIcon"));
         // Downloading a game does not require an account. Only launch requires selection.
         AssertEqual("下载游戏", ReadCell(fixture.Store, LaunchPageState.ActionLabelKey));
         AssertTrue(FindByKey(fixture.Shell, scene, "LaunchButton").IsClickable);

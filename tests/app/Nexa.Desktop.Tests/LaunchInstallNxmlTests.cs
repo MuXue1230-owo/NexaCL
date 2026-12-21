@@ -27,6 +27,7 @@ internal static partial class Program
         AssertTrue(fixture.Shell.Tree.GetComponent<NxmlDynamicSlot>(rows) is not null);
         AssertTrue(fixture.Shell.Tree.GetComponent<XsrUiStableContent>(rows) is not null);
         var row = FindByKey(fixture.Shell, scene, "CatalogRow:game:1.20.1").Entity;
+        AssertEqual("nexa/version/Grass", FindByKey(fixture.Shell, scene, "CatalogCheck:game:1.20.1").ImageSource);
         AssertEqual(rows, fixture.Shell.Tree.Parent(row));
         var input = FindByKey(fixture.Shell, scene, "JavaInstallVersionInput").Entity;
         var inputState = fixture.Shell.Tree.GetComponent<XsrUiTextInput>(input)!;

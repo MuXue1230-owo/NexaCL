@@ -26,7 +26,7 @@
             <Text Key="AccountHint" Localize="false" Content="{state launch.account.hint}" IsVisible="{state launch.account.hint-visible}" Class="layout-LaunchPage-AccountHint" />
             <Button Key="AccountEmptyAdd" Label="添加账户" Content="添加账户" Icon="lucide/plus" Command="ui.account.add" IsVisible="{state launch.account.empty-visible}" Class="layout-LaunchPage-AccountEmptyAdd" />
             <Dynamic Scroll="true" ScrollGesture="true" Key="AccountRows" Class="layout-LaunchPage-AccountRows" />
-            <Button Key="AccountImport" Label="导入旧档案" Content="导入旧档案" Command="ui.account.import" Class="layout-LaunchPage-AccountImport" />
+            <Button Key="AccountImport" Icon="nexa/folder-open" Label="导入旧档案" Content="导入旧档案" Command="ui.account.import" Class="layout-LaunchPage-AccountImport" />
           </StackPanel>
         </StackPanel>
       </StackPanel>
@@ -40,7 +40,7 @@
           </StackPanel>
           <StackPanel Key="InstanceRow" Class="layout-LaunchPage-InstanceRow">
             <StackPanel Key="InstanceRowContent" Class="layout-LaunchPage-InstanceRowContent">
-              <Text Key="VersionName" Localize="false" Content="{state launch.instance.summary}" Class="layout-LaunchPage-VersionName" />
+              <Text Key="VersionName" MaxLines="2" TrimOverflow="true" Localize="false" Content="{state launch.instance.summary}" Class="layout-LaunchPage-VersionName" />
               <StackPanel Key="VersionActions" Class="layout-LaunchPage-VersionActions">
                 <Button Key="InstanceModify" Label="修改" Content="修改" Command="ui.launch.modify" Icon="lucide/wrench" Clickable="{state launch.instance.available}" IsVisible="{state launch.instance.available}" Class="layout-LaunchPage-InstanceModify" />
                 <Button Key="InstanceSettings" Label="设置" Content="设置" Command="ui.launch.settings" Icon="lucide/settings" Clickable="{state launch.instance.available}" IsVisible="{state launch.instance.available}" Class="layout-LaunchPage-InstanceSettings" />
@@ -48,8 +48,12 @@
             </StackPanel>
           </StackPanel>
           <Button Key="LaunchButton" Localize="false" Label="{state launch.action.label}" Command="ui.launch.primary" Clickable="{state launch.action.enabled}" Class="layout-LaunchPage-LaunchButton">
-            <ProgressRing Key="LaunchButtonProgress" Value="{state minecraft.launch.progress}" IsVisible="{state launch.action.busy}" Indeterminate="true" Width="24" Height="24" HorizontalAlignment="End" VerticalAlignment="Center" Label="任务进度" Margin="0,0,16,0" Foreground="#ffffff" />
-            <Text Key="LaunchButtonText" Localize="false" Content="{state launch.action.label}" Class="layout-LaunchPage-LaunchButtonText" />
+            <StackPanel Class="launch-action-content">
+              <Image Key="LaunchDownloadIcon" IsVisible="{state launch.action.download}" Source="lucide/download" Class="launch-action-icon" />
+              <Image Key="LaunchPlayIcon" IsVisible="{state launch.action.play}" Source="lucide/play" Class="launch-action-icon" />
+              <ProgressRing Key="LaunchButtonProgress" Value="{state launch.launching.fraction}" IsVisible="{state launch.action.busy}" Indeterminate="{data indeterminate}" Width="20" Height="20" VerticalAlignment="Center" Label="任务进度" Foreground="#ffffff" />
+              <Text Key="LaunchButtonText" MinWidth="{data action_min}" Localize="false" Content="{state launch.action.label}" Class="layout-LaunchPage-LaunchButtonText" />
+            </StackPanel>
           </Button>
         </StackPanel>
       </StackPanel>
@@ -58,18 +62,21 @@
           <StackPanel Class="layout-LaunchPage-40">
             <VerticalPager Key="LaunchWidgetPager" Label="启动页信息卡片，可使用上下方向键翻页" Class="layout-LaunchPage-LaunchWidgetPager">
               <StackPanel Key="AboutCopy" Class="layout-LaunchPage-AboutCopy">
+                <Image Key="AboutGlyph" Source="nexa/landscape" Class="launch-widget-glyph" />
                 <Text Key="AboutTitle" Content="关于 Nexa" Class="layout-LaunchPage-AboutTitle" />
-                <Text Key="AboutMessage" Content="让每一次出发都更简单。Nexa 是由社区独立维护的跨平台 Minecraft 启动器。" Class="layout-LaunchPage-AboutMessage" />
+                <Text Key="AboutMessage" Content="由社区独立维护的跨平台 Minecraft 启动器" Class="layout-LaunchPage-AboutMessage" />
               </StackPanel>
               <Button Key="TriviaPage" Label="你知道吗？点击换一条" Command="ui.launch.hint.refresh">
                 <StackPanel Class="layout-LaunchPage-46">
+                  <Image Key="TriviaGlyph" Source="nexa/idea" Class="launch-widget-glyph" />
                   <Text Key="TriviaTitle" Content="你知道吗？" Class="layout-LaunchPage-TriviaTitle" />
                   <Text Key="TriviaMessage" Content="{state launch.widget.hint}" TransitionKey="{state launch.widget.hint}" Class="layout-LaunchPage-TriviaMessage" />
                 </StackPanel>
               </Button>
               <StackPanel Key="EchoPage" Class="layout-LaunchPage-EchoPage">
+                <Image Key="EchoGlyph" Source="nexa/chat" Class="launch-widget-glyph" />
                 <Text Key="EchoTitle" Content="回声洞" Class="layout-LaunchPage-EchoTitle" />
-                <Text Key="EchoMessage" Content="玩家投稿的趣闻会在这里展示。投稿功能即将在官网开放。" Class="layout-LaunchPage-EchoMessage" />
+                <Text Key="EchoMessage" Content="玩家趣闻投稿即将开放" Class="layout-LaunchPage-EchoMessage" />
               </StackPanel>
               <StackPanel Key="MemoryPage" Scroll="true" Class="launch-memory-page">
                 <StackPanel Class="launch-memory-row">

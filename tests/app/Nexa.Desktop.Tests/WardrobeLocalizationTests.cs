@@ -82,7 +82,7 @@ internal static partial class Program
             AssertEqual("搜索皮肤", FindByKey(fixture.Shell, scene, "WardrobeLibraryCard.901.Name").Text);
             AssertEqual(locale == "en" ? "Uploaded by 皮肤 {0}" : "由 皮肤 {0} 上傳", FindByKey(fixture.Shell, scene, "WardrobeLibraryCard.901.Uploader").Text);
             AssertEqual("♥ 42 · Slim · HD", FindByKey(fixture.Shell, scene, "WardrobeLibraryCard.901.Metadata").Text);
-            AssertEqual(locale == "en" ? "Isometric · Change view" : "立體 · 切換視角", FindByKey(fixture.Shell, scene, "WardrobeLibraryCard.901.View").Text);
+            AssertEqual(locale == "en" ? "Isometric · Change view" : "立體 · 切換視角", LibraryViewLabel(fixture, "WardrobeLibraryCard.901.View"));
             AssertEqual(locale == "en" ? "Page 1 · 1 items · Blessing Skin 皮肤 {0}" : "第 1 頁 · 1 項 · Blessing Skin 皮肤 {0}", FindByKey(fixture.Shell, scene, "WardrobeLibrarySiteStatus").Text);
             foreach (string key in new[] { "WardrobeLibrarySiteName", "WardrobeLibraryCard.901.Name", "WardrobeLibraryCard.901.Uploader", "WardrobeLibrarySiteStatus" })
                 AssertFalse(fixture.Shell.Tree.GetComponent<XsrUiText>(FindEntity(fixture.Shell, key))!.Localize);

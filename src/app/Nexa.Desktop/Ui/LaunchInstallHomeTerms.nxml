@@ -19,7 +19,7 @@
   <Text Key="widget.echo.current" Content="回声洞，当前卡片" />
   <Text Key="widget.echo.open" Content="查看回声洞" />
   <Text Key="launch.scanning" Content="正在扫描本地版本…" />
-  <Text Key="launch.no-instances" Content="未找到可启动的游戏版本" />
+  <Text Key="launch.no-instances" Content="暂无可启动版本" />
   <Text Key="launch.no-profile" Content="未选择档案" />
   <Text Key="launch.download" Content="下载游戏" />
   <Text Key="launch.start" Content="启动游戏" />

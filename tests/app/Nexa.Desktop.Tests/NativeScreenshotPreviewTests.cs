@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Nexa.Core.Media;
@@ -19,10 +20,10 @@ namespace Nexa.Desktop.Tests;
 // typed screenshot fixtures. Markers let an external recorder capture actual screen pixels.
 internal static partial class Program
 {
-    private static int RunNativeScreenshotPreview(string theme, string outputDirectory) =>
-        RunNativeScreenshotPreviewAsync(theme, Path.GetFullPath(outputDirectory)).GetAwaiter().GetResult();
+    private static int RunNativeScreenshotPreview(string theme, string outputDirectory, bool render = false) =>
+        RunNativeScreenshotPreviewAsync(theme, Path.GetFullPath(outputDirectory), render).GetAwaiter().GetResult();
 
-    private static async Task<int> RunNativeScreenshotPreviewAsync(string theme, string outputDirectory)
+    private static async Task<int> RunNativeScreenshotPreviewAsync(string theme, string outputDirectory, bool render)
     {
         if (theme is not ("light" or "dark")) throw new ArgumentException("Expected light or dark.", nameof(theme));
         Directory.CreateDirectory(outputDirectory);
@@ -128,15 +129,16 @@ internal static partial class Program
             await startup.InvokeAsync(() => AssertEqual(theme == "dark", f.Shell.Renderer.ColorScheme.IsDark), timeout.Token);
             await Click("SettingsNav.screenshots", "ui.settings.section");
             await Eventually(() => surface!.Scene!.Nodes.Any(node =>
-                f.Shell.Tree.Name(node.Entity).StartsWith("ManagementScreenshot.", StringComparison.Ordinal)));
+                f.Shell.Tree.Name(node.Entity).StartsWith("ManagementScreenshot.", StringComparison.Ordinal))
+                && surface.Scene.Nodes.Count(IsSection) == 1);
             await Capture("gallery");
             double offset = 0;
             await startup.InvokeAsync(() =>
             {
-                var sections = Find("SettingsSections");
+                var sections = Sections();
                 AssertTrue(f.Shell.Renderer.PointerScroll(new(sections.Rect.X + 30, sections.Rect.Y + 40), 360));
                 surface!.CommitScene();
-                offset = Find("SettingsSections").Scroll!.Value.OffsetY;
+                offset = Sections().Scroll!.Value.OffsetY;
                 AssertTrue(offset > 0);
             }, timeout.Token);
             await Capture("scrolled");
@@ -155,7 +157,7 @@ internal static partial class Program
             await Capture("crop");
             await Click("ScreenshotPreview.Close", "ui.settings.screenshot-preview.action");
             await Eventually(() => !Has("ScreenshotPreviewImage"));
-            await startup.InvokeAsync(() => AssertClose(offset, Find("SettingsSections").Scroll!.Value.OffsetY), timeout.Token);
+            await startup.InvokeAsync(() => AssertClose(offset, Sections().Scroll!.Value.OffsetY), timeout.Token);
             await Capture("back");
 
             nint handle = 0;
@@ -171,6 +173,8 @@ internal static partial class Program
             outcome = 0;
 
             bool Has(string key) => surface?.Scene?.Nodes.Any(node => f.Shell.Tree.Name(node.Entity) == key) == true;
+            bool IsSection(XsrUiSceneNode node) => f.Shell.Tree.Name(node.Entity) == "SettingsSections" && node.Scroll is not null;
+            XsrUiSceneNode Sections() => surface!.Scene!.Nodes.Single(IsSection);
             XsrUiSceneNode Find(string key) => FindByKey(f.Shell, surface!.Scene!, key);
             async Task Click(string key, string intent)
             {
@@ -188,15 +192,35 @@ internal static partial class Program
             }
             async Task Capture(string stage)
             {
+                // Scene nodes are created before a dialog's entry transition is visible.
+                // Capture the settled presentation, including the frame in which it closes.
+                if (render && stage != "tray-hidden")
+                {
+                    await Eventually(() => window!.IsVisible && AvaloniaUiRuntimeDiagnostics.Capture().ActiveMotionTracks == 0
+                        && (stage is not ("enlarged" or "crop") || Find("ScreenshotPreview").PresentationOpacity >= .99));
+                }
                 string? marker = null;
                 await startup.InvokeAsync(() =>
                 {
                     if (window!.IsVisible) { window.UpdateLayout(); surface!.CommitScene(); }
+                    if (render)
+                    {
+                        // Capture only this test window. There is no visible surface in the hidden tray stage.
+                        if (!window.IsVisible) return;
+                        window.UpdateLayout();
+                        double scale = window.RenderScaling;
+                        using var frame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(window.Bounds.Width * scale),
+                            (int)Math.Ceiling(window.Bounds.Height * scale)), new Vector(96 * scale, 96 * scale));
+                        frame.Render(window);
+                        frame.Save(Path.Combine(outputDirectory, stage + ".png"), PngBitmapEncoderOptions.Default);
+                        return;
+                    }
                     var origin = window.PointToScreen(default);
                     marker = string.Join('\t', stage, origin.X.ToString(CultureInfo.InvariantCulture), origin.Y.ToString(CultureInfo.InvariantCulture),
                         ((int)Math.Ceiling(window.ClientSize.Width * window.RenderScaling)).ToString(CultureInfo.InvariantCulture),
                         ((int)Math.Ceiling(window.ClientSize.Height * window.RenderScaling)).ToString(CultureInfo.InvariantCulture), theme) + "\n";
                 }, timeout.Token);
+                if (render) return;
                 string path = Path.Combine(outputDirectory, "screenshot-preview.marker.tsv");
                 await File.WriteAllTextAsync(path + ".tmp", marker!, timeout.Token);
                 File.Move(path + ".tmp", path, overwrite: true);

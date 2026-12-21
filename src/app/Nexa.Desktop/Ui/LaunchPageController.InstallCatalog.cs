@@ -383,6 +383,8 @@ internal sealed partial class LaunchPageController
         if (message.Length == 0 && snapshot.Loader is not null && snapshot.Versions.Count > 0)
             message = eligibility?.Builds.Values.Select(item => item.Notice).FirstOrDefault(notice => notice is not null) ?? "";
         ProjectInstallStatus(_activeJavaInstallPage, message, snapshot.Loading && !_startupCatalogOffline);
+        string? loaderGlyph = snapshot.Loader is null ? null
+            : DesktopVersionText.Find("icon." + snapshot.Loader) ?? "lucide/blocks";
         foreach (var version in window)
         {
             string key = (snapshot.Loader is null ? "game:" : "loader:") + InstallIdentity(version.Id);
@@ -393,6 +395,8 @@ internal sealed partial class LaunchPageController
             string label = InstallFormat(immutable ? "CatalogImmutable" : selected ? "CatalogDeselect" : "CatalogSelect", ("version", version.Id));
             string rowStyle = LaunchInstallText.Raw(selected ? "style.row-selected" : "style.row");
             string checkStyle = LaunchInstallText.Raw(selected ? "style.check-selected" : "style.check");
+            string glyph = selected ? "lucide/circle-check" : conflict is not null ? "lucide/triangle-alert"
+                : loaderGlyph ?? DesktopVersionText.Raw(version.Stable ? "icon.Release" : "icon.Snapshot");
             if (!retained.TryGetValue(version.Id, out var row))
                 row = AppendInstall(host, "LaunchInstallCatalogRow.d.nxml", new()
                 {
@@ -401,6 +405,7 @@ internal sealed partial class LaunchPageController
                     ["margin"] = InstallRowMargin(virtualMetrics.Spacing),
                     ["row"] = "CatalogRow:" + key,
                     ["check"] = "CatalogCheck:" + key,
+                    ["glyph"] = glyph,
                     ["name"] = "CatalogName:" + key,
                     ["detailKey"] = "CatalogDetail:" + key,
                     ["version"] = version.Id,
@@ -414,7 +419,7 @@ internal sealed partial class LaunchPageController
             else ReloadInstall(row, ("height", InstallNumber(rowHeight)), ("width", InstallNumber(virtualMetrics.ItemWidth)),
                 ("margin", InstallRowMargin(virtualMetrics.Spacing)), ("version", version.Id), ("detail", detail), ("label", label),
                 ("selected", InstallFlag(selected)), ("enabled", InstallFlag(!immutable && (selected || conflict is null))),
-                ("rowStyle", rowStyle), ("checkStyle", checkStyle));
+                ("rowStyle", rowStyle), ("checkStyle", checkStyle), ("glyph", glyph));
             _shell.Renderer.ProtectVirtualGeometry(row);
             _catalogRows[row] = version;
             order.Add(row);

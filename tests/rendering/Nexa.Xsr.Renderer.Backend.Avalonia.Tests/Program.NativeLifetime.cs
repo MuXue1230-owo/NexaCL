@@ -179,6 +179,7 @@ internal static partial class Program
             VerifyCompositeRasterDrawing();
             VerifyWindowActionFeedback(window, surface);
             await VerifySpringIgnoresStaleSceneReads().ConfigureAwait(true);
+            await VerifyIconHints(shell, surface).ConfigureAwait(true);
             await VerifyCapsuleGeometryClock(shell, surface).ConfigureAwait(true);
             await VerifySegmentScrollClock(shell, surface).ConfigureAwait(true);
             await VerifyPagerNativeDragAndClock(window, shell, surface).ConfigureAwait(true);

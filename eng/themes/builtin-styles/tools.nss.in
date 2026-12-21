@@ -1,4 +1,6 @@
 /* Auxiliary flows keep their compact tool layout, with the same material hierarchy. */
+.setup-stage-current, .setup-stage-complete { Background: accent(fill); }
+.setup-stage-pending { Background: accent(soft); }
 .setup-surface, .settings-content-file-card, .settings-launcher-migration-instance,
 .process-log-output, .layout-LaunchingPage-LaunchingCard {
   Background: var(glass); Foreground: var(ink); Border: var(edge); BorderWidth: 1;

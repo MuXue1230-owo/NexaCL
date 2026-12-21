@@ -1,7 +1,13 @@
 <nxml-dynamic>
   <StackPanel Key="SetupFrame" Class="layout-FirstRunPage-SetupFrame setup-base" Width="{data frameWidth}">
     <Node IsVisible="{data !extensionsPending}" Recipe="Element" ModalLayer="false" Class="layout-FirstRunPage-SetupStep setup-base setup-step-layer">
-      <Text Key="SetupStep" Content="{data progress}" Class="layout-FirstRunPage-SetupStep setup-base setup-progress" Localize="false" MaxLines="0" TrimOverflow="true" />
+      <StackPanel Class="setup-step-row">
+        <ContentHost Key="SetupStage0" Class="{data stage0}" />
+        <ContentHost Key="SetupStage1" Class="{data stage1}" />
+        <ContentHost Key="SetupStage2" Class="{data stage2}" />
+        <ContentHost Key="SetupStage3" Class="{data stage3}" />
+        <Text Key="SetupStep" Content="{data stepLabel}" Label="{data progress}" Class="layout-FirstRunPage-SetupStep setup-base setup-progress" Localize="false" MaxLines="1" TrimOverflow="true" LiveSetting="Polite" />
+      </StackPanel>
     </Node>
     <StackPanel Key="SetupExtensionsPending" IsVisible="{data extensionsPending}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="20">
       <ProgressRing Width="48" Height="48" />
@@ -12,20 +18,20 @@
       <StackPanel Key="SetupForm" Scroll="true" Class="{data formStyle}" ScrollGesture="true">
         <Text Key="SetupTitle" Content="{data title}" TransitionKey="{state setup.presentation.step}" Localize="false" MaxLines="0" TrimOverflow="true" Class="setup-base setup-title" />
         <Text Key="SetupDescription" Content="{data description}" TransitionKey="{state setup.presentation.step}" Localize="false" MaxLines="0" TrimOverflow="true" Class="setup-base setup-description" />
-        <Button Key="SetupStart" Label="开始配置" Content="开始配置" Command="ui.setup.next" Class="layout-FirstRunPage-SetupStart setup-base setup-button setup-primary" Enabled="{data enabled}" IsVisible="{data welcome}" MaxLines="0" TrimOverflow="true" />
+        <Button Key="SetupStart" Icon="lucide/arrow-right" Label="开始配置" Content="开始配置" Command="ui.setup.next" Class="layout-FirstRunPage-SetupStart setup-base setup-button setup-primary" Enabled="{data enabled}" IsVisible="{data welcome}" MaxLines="0" TrimOverflow="true" />
         <StackPanel Key="SetupDirectory" IsVisible="{data directoryVisible}" Class="layout-FirstRunPage-SetupDirectory setup-base">
           <Text Key="SetupDirectoryLabel" Content="启动器数据位置" Class="layout-FirstRunPage-SetupDirectoryLabel setup-base" MaxLines="0" TrimOverflow="true" />
           <StackPanel Class="layout-FirstRunPage-12 setup-base">
             <ContentHost Key="SetupPathSurface" Class="layout-FirstRunPage-SetupPathSurface setup-base setup-surface">
               <Text Key="SetupPath" Content="{data directory}" Class="layout-FirstRunPage-SetupPath setup-base" Localize="false" MaxLines="0" TrimOverflow="true" />
             </ContentHost>
-            <Button Key="SetupBrowse" Label="选择文件夹" Content="浏览" Command="ui.setup.browse" Class="layout-FirstRunPage-SetupBrowse setup-base setup-button" Enabled="{data enabled}" IsVisible="{data browseVisible}" MaxLines="0" TrimOverflow="true" />
+            <Button Key="SetupBrowse" Icon="nexa/folder-open" Label="选择文件夹" Content="浏览" Command="ui.setup.browse" Class="layout-FirstRunPage-SetupBrowse setup-base setup-button" Enabled="{data enabled}" IsVisible="{data browseVisible}" MaxLines="0" TrimOverflow="true" />
           </StackPanel>
         </StackPanel>
-        <StackPanel Key="SetupConsent" IsVisible="{data consentVisible}" Class="layout-FirstRunPage-SetupConsent setup-base">
-          <Button Key="SetupPrivate" Label="仅共享必要遥测" Content="{data privateText}" Command="ui.setup.private" Class="{data privateStyle}" Enabled="{data enabled}" IsVisible="{data privateVisible}" Localize="false" />
-          <Button Key="SetupShare" Label="同时共享诊断信息" Content="{data shareText}" Command="ui.setup.share" Class="{data shareStyle}" Enabled="{data shareEnabled}" Localize="false" />
-        </StackPanel>
+        <SettingsChoiceTrack Key="SetupConsent" Label="{data title}" Localize="false" IsVisible="{data consentVisible}" Class="layout-FirstRunPage-SetupConsent setup-base">
+          <SettingsChoice Key="SetupPrivate" Selected="{data privateSelected}" Icon="{data privateIcon}" Label="{data privateText}" Content="{data privateText}" Command="ui.setup.private" Class="{data privateStyle}" Enabled="{data enabled}" IsVisible="{data privateVisible}" Localize="false" />
+          <SettingsChoice Key="SetupShare" Selected="{data shareSelected}" Icon="{data shareIcon}" Label="{data shareText}" Content="{data shareText}" Command="ui.setup.share" Class="{data shareStyle}" Enabled="{data shareEnabled}" Localize="false" />
+        </SettingsChoiceTrack>
         <ContentHost Key="SetupSummarySurface" IsVisible="{data summaryVisible}" Class="layout-FirstRunPage-SetupSummarySurface setup-base setup-surface">
           <Text Key="SetupSummary" Content="{data summary}" IsVisible="{data summaryVisible}" Class="layout-FirstRunPage-SetupSummary setup-base" Localize="false" MaxLines="0" TrimOverflow="true" />
         </ContentHost>
@@ -33,9 +39,9 @@
       </StackPanel>
     </StackPanel>
     <StackPanel Key="SetupFooter" Class="layout-FirstRunPage-SetupFooter setup-base" IsVisible="{data flow}">
-      <Button Key="SetupBack" Label="上一步" Content="上一步" Command="ui.setup.back" IsVisible="{data flow}" Class="layout-FirstRunPage-SetupBack setup-base setup-button" Enabled="{data enabled}" MaxLines="0" TrimOverflow="true" />
+      <Button Key="SetupBack" Icon="lucide/arrow-left" Label="上一步" Content="上一步" Command="ui.setup.back" IsVisible="{data flow}" Class="layout-FirstRunPage-SetupBack setup-base setup-button" Enabled="{data enabled}" MaxLines="0" TrimOverflow="true" />
       <ContentHost Class="layout-FirstRunPage-24 setup-base" />
-      <Button Key="SetupNext" Label="{data nextText}" Content="{data nextText}" Command="ui.setup.next" Class="layout-FirstRunPage-SetupNext setup-base setup-button setup-primary" Enabled="{data enabled}" Localize="false" MaxLines="0" TrimOverflow="true" />
+      <Button Key="SetupNext" Icon="{data nextIcon}" Label="{data nextText}" Content="{data nextText}" Command="ui.setup.next" Class="layout-FirstRunPage-SetupNext setup-base setup-button setup-primary" Enabled="{data enabled}" Localize="false" MaxLines="0" TrimOverflow="true" />
     </StackPanel>
   </StackPanel>
 </nxml-dynamic>

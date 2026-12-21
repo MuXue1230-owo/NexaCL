@@ -83,6 +83,16 @@ internal static partial class Program
             Environment.ExitCode = RunNativeGamepadEntryPreview(gamepadPreviewOutput);
             return;
         }
+        if (args is ["--native-launch-preview", var launchPreviewOutput])
+        {
+            Environment.ExitCode = RunNativeLaunchReview(launchPreviewOutput);
+            return;
+        }
+        if (args is ["--native-theme-pages-preview", var builtInMode, var builtInOutput])
+        {
+            Environment.ExitCode = RunNativeThemePreview(builtInMode, builtInOutput, pagesOnly: true);
+            return;
+        }
         if (args is ["--native-install-preview", var installPreviewOutput])
         {
             Environment.ExitCode = RunNativeInstallPreview(installPreviewOutput);
@@ -121,6 +131,11 @@ internal static partial class Program
         if (args is ["--native-nxml-settings-preview", var nxmlPreviewTheme, var nxmlPreviewDirectory])
         {
             Environment.ExitCode = RunNativeNxmlSettingsPreview(nxmlPreviewTheme, nxmlPreviewDirectory);
+            return;
+        }
+        if (args is ["--native-screenshot-render-preview", var renderTheme, var renderDirectory])
+        {
+            Environment.ExitCode = RunNativeScreenshotPreview(renderTheme, renderDirectory, render: true);
             return;
         }
         if (args is ["--native-screenshot-preview", var screenshotPreviewTheme, var screenshotPreviewDirectory])
@@ -457,6 +472,7 @@ internal static partial class Program
         ("first run uses system language without settings state", FirstRunUsesSystemLanguageWithoutSettingsState),
         ("region formatting uses startup policy and restores culture", RegionFormattingUsesStartupPolicyAndRestoresCulture),
         ("region selector preserves custom cultures and saves presets", RegionSelectorPreservesCustomCulturesAndSavesPresets),
+        ("startup page destinations fit and save in a narrow translated view", StartupPageDestinationsStayInView),
         ("settings transfer previews cancels applies and filters export", SettingsTransferPreviewsCancelsAppliesAndFiltersExport),
         ("settings reset requires confirmation and retires late decisions", SettingsResetRequiresConfirmationAndRetiresLateDecisions),
         ("settings priority selector uses readable choices and instance scope", SettingsPrioritySelectorUsesReadableChoicesAndInstanceScope),

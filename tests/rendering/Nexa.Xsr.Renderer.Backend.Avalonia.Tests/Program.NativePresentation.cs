@@ -337,6 +337,49 @@ internal static partial class Program
         Console.WriteLine("PASS: native caption hover, immediate press and cancellation feedback");
     }
 
+    private static async Task VerifyIconHints(XsrUiShell shell, AvaloniaUiSceneSurface surface)
+    {
+        foreach (string name in new[] { "lucide/rotate-cw", "lucide/arrow-right", "lucide/box", "lucide/image",
+            "lucide/external-link", "nexa/reset", "nexa/search", "nexa/arrow-up", "nexa/copy", "nexa/folder-open" })
+        {
+            AssertTrue(AvaloniaUiIcons.TryGetGeometry(name, out var paths));
+            AssertTrue(paths.Count > 0 && paths.All(path => path.Bounds.Width > 0 || path.Bounds.Height > 0));
+        }
+
+        var page = shell.Tree.Create("icon-hint-page");
+        var button = shell.Tree.Create("icon-hint-reset");
+        shell.Tree.SetComponent(button, new XsrUiElement { Width = 40, Height = 40 });
+        shell.Tree.SetComponent(button, new XsrUiInput { Clickable = true, Focusable = true });
+        shell.Tree.SetComponent(button, new XsrUiSemantic(XsrUiSemanticRole.Button, "重置"));
+        shell.Tree.SetComponent(button, new XsrUiImage("nexa/reset"));
+        shell.Tree.Attach(button, page);
+        shell.Stage.Navigation.Replace(page);
+        surface.CommitScene();
+        var control = surface.Children.OfType<AvaloniaUiSceneNodeControl>().Single(item => item.Node.Entity == button);
+        AssertTrue(control.HasIconHint);
+        var bounds = control.Node.Rect;
+        shell.Renderer.PointerMoved(new(bounds.X + 12, bounds.Y + 12));
+        surface.CommitScene();
+        await VerifyDisplayed();
+        shell.Renderer.PointerMoved(new(-1, -1));
+        surface.CommitScene();
+        AssertFalse(ToolTip.GetIsOpen(control));
+        shell.Renderer.Focus(button, showIndicator: true);
+        surface.CommitScene();
+        await VerifyDisplayed();
+        shell.Tree.SetComponent(button, new XsrUiText("重置"));
+        surface.CommitScene();
+        AssertFalse(control.HasIconHint || ToolTip.GetIsOpen(control));
+
+        async Task VerifyDisplayed()
+        {
+            DateTime deadline = DateTime.UtcNow.AddSeconds(2);
+            while (!ToolTip.GetIsOpen(control) && DateTime.UtcNow < deadline) await Task.Delay(16).ConfigureAwait(true);
+            AssertTrue(ToolTip.GetIsOpen(control));
+            AssertEqual("重置", ToolTip.GetTip(control) as string);
+        }
+    }
+
     private static async Task VerifyCapsuleGeometryClock(XsrUiShell shell, AvaloniaUiSceneSurface surface)
     {
         XsrUiEntityId page = shell.Tree.Create("capsule-clock-page");

@@ -2,8 +2,8 @@
   <StackPanel Key="ProcessLogLayout" Class="process-log-layout process-log-base">
     <StackPanel Key="ProcessLogSessionToolbar" Class="process-log-toolbar">
       <Text Key="ProcessLogSession" Localize="false" Content="{data ProcessLogSession}" MaxLines="1" TrimOverflow="true" Class="process-log-session" />
-      <Button Key="ProcessLogPreviousSession" Enabled="{data ProcessLogPreviousSession.enabled}" Content="‹" Localize="false" Label="上次运行" Command="ui.process.log.previous-session" Class="process-log-base process-log-button process-log-chevron" />
-      <Button Key="ProcessLogNextSession" Enabled="{data ProcessLogNextSession.enabled}" Content="›" Localize="false" Label="下次运行" Command="ui.process.log.next-session" Class="process-log-base process-log-button process-log-chevron" />
+      <Button Key="ProcessLogPreviousSession" Enabled="{data ProcessLogPreviousSession.enabled}" Icon="lucide/chevron-left" Label="上次运行" Command="ui.process.log.previous-session" Class="process-log-base process-log-button process-log-chevron" />
+      <Button Key="ProcessLogNextSession" Enabled="{data ProcessLogNextSession.enabled}" Icon="lucide/chevron-right" Label="下次运行" Command="ui.process.log.next-session" Class="process-log-base process-log-button process-log-chevron" />
       <Button Key="ProcessLogRefresh" Enabled="{data ProcessLogRefresh.enabled}" Icon="pcl/refresh" Label="刷新日志" Command="ui.process.log.refresh" Class="process-log-base process-log-button process-log-icon" />
     </StackPanel>
     <StackPanel Key="ProcessLogTools" Class="process-log-toolbar">
@@ -20,7 +20,10 @@
     <StackPanel Key="ProcessLogOutput" Class="process-log-output">
       <ContentHost Class="process-log-reading">
         <Dynamic Key="ProcessLogRows" Scroll="true" ScrollGesture="true" ShowsVerticalIndicator="true" Class="process-log-rows" />
-        <Text Key="ProcessLogEmpty" IsVisible="{data ProcessLogEmpty.visible}" Content="{data ProcessLogEmpty}" Localize="false" Class="process-log-empty" />
+        <StackPanel IsVisible="{data ProcessLogEmpty.visible}" Class="process-log-blank">
+          <Image Source="lucide/inbox" Class="process-log-inbox" />
+          <Text Key="ProcessLogEmpty" Content="{data ProcessLogEmpty}" Localize="false" Class="process-log-empty" />
+        </StackPanel>
         <LoadingView Key="ProcessLogLoading" IsVisible="{data loading}">
           <Text Content="正在读取日志…" Class="loading-hint" LiveSetting="Polite" />
         </LoadingView>
@@ -28,12 +31,12 @@
     </StackPanel>
     <StackPanel Key="ProcessLogFooter" Class="process-log-footer">
       <Text Key="ProcessLogStatus" Localize="false" Content="{data ProcessLogStatus}" MaxLines="1" TrimOverflow="true" Class="process-log-status" />
-      <Button Key="ProcessLogPrevious" Enabled="{data ProcessLogPrevious.enabled}" Content="‹" Localize="false" Label="上一页日志" Command="ui.process.log.previous" Class="process-log-base process-log-button process-log-page-arrow" />
+      <Button Key="ProcessLogPrevious" Enabled="{data ProcessLogPrevious.enabled}" Icon="lucide/chevron-left" Label="上一页日志" Command="ui.process.log.previous" Class="process-log-base process-log-button process-log-page-arrow" />
       <Text Key="ProcessLogPageNumber" Localize="false" Content="{data ProcessLogPageNumber}" Class="process-log-page-number" />
-      <Button Key="ProcessLogNext" Enabled="{data ProcessLogNext.enabled}" Content="›" Localize="false" Label="下一页日志" Command="ui.process.log.next" Class="process-log-base process-log-button process-log-page-arrow" />
+      <Button Key="ProcessLogNext" Enabled="{data ProcessLogNext.enabled}" Icon="lucide/chevron-right" Label="下一页日志" Command="ui.process.log.next" Class="process-log-base process-log-button process-log-page-arrow" />
       <Button Key="ProcessLogClearSelection" IsVisible="{data hasSelection}" Enabled="{data ProcessLogClearSelection.enabled}" Content="清除选择" Label="清除日志选择" Command="ui.process.log.clear-selection" Class="process-log-base process-log-button process-log-copy" />
-      <Button Key="ProcessLogCopySelected" IsVisible="{data hasSelection}" Enabled="{data ProcessLogCopySelected.enabled}" Content="复制所选" Label="复制所选日志" Command="ui.process.log.copy-selected" Class="process-log-base process-log-button process-log-copy" />
-      <Button Key="ProcessLogCopyPage" Enabled="{data ProcessLogCopyPage.enabled}" Content="复制本页" Label="复制本页日志" Command="ui.process.log.copy-page" Class="process-log-base process-log-button process-log-copy" />
+      <Button Key="ProcessLogCopySelected" Icon="nexa/copy" IsVisible="{data hasSelection}" Enabled="{data ProcessLogCopySelected.enabled}" Content="复制所选" Label="复制所选日志" Command="ui.process.log.copy-selected" Class="process-log-base process-log-button process-log-copy" />
+      <Button Key="ProcessLogCopyPage" Icon="nexa/copy" Enabled="{data ProcessLogCopyPage.enabled}" Content="复制本页" Label="复制本页日志" Command="ui.process.log.copy-page" Class="process-log-base process-log-button process-log-copy" />
     </StackPanel>
   </StackPanel>
 </nxml-dynamic>

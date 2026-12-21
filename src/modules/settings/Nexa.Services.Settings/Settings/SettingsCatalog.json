@@ -257,7 +257,7 @@
     "scope": "global",
     "page": "appearance",
     "section": "主题与配色",
-    "label": "系统 / 浅色 / 深色",
+    "label": "颜色模式",
     "kind": "Setting",
     "key": "appearance.theme-mode",
     "developer": false,

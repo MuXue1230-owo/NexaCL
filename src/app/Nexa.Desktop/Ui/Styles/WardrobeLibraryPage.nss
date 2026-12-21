@@ -8,14 +8,14 @@
 .layout-WardrobeLibraryPage-WardrobeLibraryManage { Height: 38; }
 .layout-WardrobeLibraryPage-WardrobeLibraryContent { Orientation: Vertical; Weight: 1; MaxWidth: 1320; Padding: 28,18,28,20; Spacing: 12; }
 .layout-WardrobeLibraryPage-WardrobeLibrarySiteName { Height: 28; }
-.layout-WardrobeLibraryPage-WardrobeLibrarySiteStatus { Height: 32; }
+.layout-WardrobeLibraryPage-WardrobeLibrarySiteStatus { Height: 24; }
 .layout-WardrobeLibraryPage-12 { Orientation: Horizontal; Spacing: 8; Height: 34; }
-.layout-WardrobeLibraryPage-WardrobeLibraryDocs { Width: 94; Height: 34; }
-.layout-WardrobeLibraryPage-WardrobeLibraryOpenSite { Width: 94; Height: 34; }
-.layout-WardrobeLibraryPage-WardrobeLibraryRefresh { Width: 64; Height: 34; }
+.layout-WardrobeLibraryPage-WardrobeLibraryDocs { Width: 36; Height: 34; }
+.layout-WardrobeLibraryPage-WardrobeLibraryOpenSite { Width: 36; Height: 34; }
+.layout-WardrobeLibraryPage-WardrobeLibraryRefresh { Width: 36; Height: 34; }
 .layout-WardrobeLibraryPage-16 { Orientation: Horizontal; Spacing: 10; Height: 36; }
 .layout-WardrobeLibraryPage-WardrobeLibrarySearch { Weight: 1; Height: 36; }
-.layout-WardrobeLibraryPage-WardrobeLibrarySearchButton { Width: 64; Height: 36; }
+.layout-WardrobeLibraryPage-WardrobeLibrarySearchButton { Width: 78; Height: 36; }
 .layout-WardrobeLibraryPage-WardrobeLibraryFilters { Orientation: Horizontal; Spacing: 6; Height: 36; }
 .layout-WardrobeLibraryPage-WardrobeLibrarySkin { Width: 68; Height: 36; }
 .layout-WardrobeLibraryPage-WardrobeLibraryCape { Width: 68; Height: 36; }

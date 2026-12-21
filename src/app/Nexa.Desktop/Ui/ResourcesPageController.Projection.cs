@@ -91,6 +91,7 @@ internal sealed partial class ResourcesPageController
     private void UpdateSegmentWidths()
     {
         var metric = DesktopResourcesText.Metric("selector"); List<(string Key, string Value)> values = [];
+        double headerWidth = metric.Spacing;
         foreach (var (track, minimum) in _segments)
         {
             double total = 0; string name = _shell.Tree.Name(track);
@@ -101,11 +102,30 @@ internal sealed partial class ResourcesPageController
                 double desired = Math.Max(minimum, text.Sum(character => character > 127 ? metric.Width!.Value : metric.Height!.Value) + metric.Padding.Left);
                 values.Add((_shell.Tree.Name(option) + "_width", Number(desired))); total += desired;
             }
+            if (name is "ResourceCategory" or "ResourceOrder") headerWidth += total;
             if (name != "ResourceCategory") values.Add((name + "_width", Number(total)));
         }
+        _shell.Renderer.TryGetLayoutFacts(_shell.Root, out var root);
+        _shell.Renderer.TryGetLayoutFacts(_shell.Content, out var page);
+        double rail = _shell.IsNavigationExpanded ? XsrUiShell.ExpandedRailWidth : XsrUiShell.CollapsedRailWidth;
+        double available = _shell.Renderer.Viewport.Width - rail - root.Padding.Horizontal - page.Padding.Horizontal;
+        bool stacked = headerWidth > available;
+        double rowHeight = metric.MinHeight!.Value;
+        values.Add(("headerDirection", stacked ? "Vertical" : "Horizontal"));
+        values.Add(("headerHeight", Number(stacked ? rowHeight * 2 + metric.Spacing : rowHeight)));
         WorkspaceResource(values.ToArray());
     }
+
+    private string ResourceCheckWidth()
+    {
+        var metric = DesktopResourcesText.Metric("selector");
+        double Width(string term) => L(DesktopResourcesText.Raw(term))
+            .Sum(character => character > 127 ? metric.Width!.Value : metric.Height!.Value);
+        return Number(Math.Max(Width("filter.installed"), Width("filter.libraries")) + metric.Padding.Left + metric.Width!.Value);
+    }
+
     private void UpdateResourceChecks() => ReloadResource(_filters,
-        ("hideInstalled", L(_hideInstalled ? DesktopResourcesText.Raw("copy.4210925779f6") : DesktopResourcesText.Raw("copy.b55ae05faf55"))),
-        ("hideLibraries", L(_hideLibraries ? DesktopResourcesText.Raw("copy.057f07d84234") : DesktopResourcesText.Raw("copy.cedf91a64972"))));
+        ("checkWidth", ResourceCheckWidth()),
+        ("hideInstalled", Flag(_hideInstalled)),
+        ("hideLibraries", Flag(_hideLibraries)));
 }

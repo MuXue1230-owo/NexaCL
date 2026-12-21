@@ -10,7 +10,6 @@ internal sealed partial class SettingsPageController
     private static readonly XsrSemanticId ArgumentAdd = XsrSemanticId.Parse("ui.settings.argument.add");
     private static readonly XsrSemanticId ArgumentRemove = XsrSemanticId.Parse("ui.settings.argument.remove");
     private sealed record ShiftSelector(Editor Editor, XsrUiEntityId Track, Dictionary<XsrUiEntityId, string> Options);
-    private const int SelectorGridThreshold = 8, SelectorGridColumns = 5;
     private readonly HashSet<XsrUiEntityId> _gridSelectors = [];
     private sealed class ArgumentEditor(SettingsCatalogEntry entry, XsrUiEntityId rows)
     {
@@ -28,10 +27,11 @@ internal sealed partial class SettingsPageController
         string key = "SettingsSelector." + entry.SettingKey;
         Dictionary<XsrUiEntityId, string> options = [];
         string[] values = entry.SettingKey == "general.region" ? ["auto", "follow-language", "zh-CN", "zh-TW", "en-US"]
-            : entry.Definition!.Kind == SettingsValueKind.Boolean ? entry.InvertBoolean ? ["false", "true"] : ["true", "false"]
-            : entry.Definition.Choices.Split('|');
-        // Long choice lists wrap into a grid; a single segmented row would overflow the settings card.
-        bool grid = values.Length > SelectorGridThreshold;
+            : entry.Definition!.Choices.Split('|');
+        // Eight startup destinations fit in two balanced rows, even with translated labels.
+        // Larger sets (such as Java vendors) retain their five-column layout.
+        int columns = values.Length switch { 8 => 4, > 8 => 5, _ => 0 };
+        bool grid = columns > 0;
         var root = AppendCatalog(parent, grid ? "SettingsCatalogGrid.d.nxml" : "SettingsCatalogSelector.d.nxml", new()
         { ["key"] = key, ["thumb"] = "SettingsSelectorThumb." + entry.SettingKey, ["label"] = DisplayLabel(entry.Label) });
         var track = CatalogNodes(root)[key];
@@ -39,9 +39,8 @@ internal sealed partial class SettingsPageController
         foreach (string value in values)
         {
             string label = value switch { "true" => CatalogCopy("catalog.copy.8da97ddda990e7c4"), "false" => CatalogCopy("catalog.copy.3fd47edce45b3603"), "fullscreen" => CatalogCopy("catalog.copy.22ea3f47fee80536"), "windowed" => CatalogCopy("catalog.copy.9efe01f647d67d91"), "auto" => CatalogCopy("catalog.copy.217cfe7db1e3d10a"), "zh-Hans" => CatalogCopy("catalog.copy.9937e365aaf3a085"), "zh-Hant" => CatalogCopy("catalog.copy.1c95ab9b144ea2f5"), "en" => CatalogCopy("catalog.english"), _ => value };
-            if (entry.InvertBoolean) label = value == "true" ? CatalogCopy("catalog.copy.3fd47edce45b3603") : CatalogCopy("catalog.copy.8da97ddda990e7c4");
             if (entry.SettingKey == "general.region") label = value switch
-            { "auto" => CatalogCopy("catalog.copy.480e05a21db2241e"), "follow-language" => CatalogCopy("catalog.copy.3d13868593ae4eeb"), "zh-CN" => CatalogCopy("catalog.copy.51536645bb38a422"), "zh-TW" => CatalogCopy("catalog.copy.c20756588291ca63"), "en-US" => CatalogCopy("catalog.copy.58857e5318f3090b"), _ => value };
+            { "auto" => CatalogCopy("catalog.copy.480e05a21db2241e"), "follow-language" => CatalogCopy("catalog.region.follow-language"), "zh-CN" => CatalogCopy("catalog.copy.51536645bb38a422"), "zh-TW" => CatalogCopy("catalog.copy.c20756588291ca63"), "en-US" => CatalogCopy("catalog.copy.58857e5318f3090b"), _ => value };
             if (entry.SettingKey is "network.game-source" or "network.resource-source") label = value switch
             { "official-first" => CatalogCopy("catalog.copy.db913a6827ebd709"), "mirrors-first" => CatalogCopy("catalog.copy.294e0dedc919b615"), "official-only" => CatalogCopy("catalog.copy.07724494618cd221"), "follow-request" => CatalogCopy("catalog.copy.f26386f253b63842"), _ => value };
             if (entry.SettingKey == "general.startup-page") label = value switch
@@ -74,7 +73,9 @@ internal sealed partial class SettingsPageController
             { "" => CatalogCopy("catalog.copy.7eb336e42cb5076b"), "EclipseTemurin" => CatalogCopy("catalog.vendor.temurin"), "IbmSemeru" => CatalogCopy("catalog.vendor.semeru"), "GraalVmCommunity" => CatalogCopy("catalog.vendor.graalvm"), "OpenJdk" => CatalogCopy("catalog.vendor.openjdk"), "TencentKona" => CatalogCopy("catalog.copy.57ec7620cca45f66"), "Dragonwell" => CatalogCopy("catalog.copy.99b1486ff2b222d3"), "Unknown" => CatalogCopy("catalog.copy.d2909f1647e7c891"), _ => value };
             bool nativeName = entry.SettingKey == "general.language" && value != "auto";
             double optionWidth = CatalogCaptionWidth("option", nativeName ? label : _shell.Renderer.LocalizeText(label));
-            if (grid && options.Count % SelectorGridColumns == 0) row = AppendCatalog(track, "SettingsCatalogGridRow.d.nxml", new() { ["key"] = key + ".Row" + (options.Count / SelectorGridColumns).ToString(CultureInfo.InvariantCulture) });
+            if (grid && options.Count % columns == 0)
+                row = AppendCatalog(track, "SettingsCatalogGridRow.d.nxml", new()
+                { ["key"] = key + ".Row" + (options.Count / columns).ToString(CultureInfo.InvariantCulture) });
             var option = CatalogOption(grid ? row : track, "SettingsOption." + entry.SettingKey + "." + value, label, !nativeName, optionWidth);
             options[option] = value;
         }

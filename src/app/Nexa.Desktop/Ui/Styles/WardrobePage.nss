@@ -3,7 +3,6 @@
 .layout-WardrobePage-WardrobeRailSurface { Width: 300; }
 .layout-WardrobePage-WardrobeProfileRail { Orientation: Vertical; Width: 300; Padding: 24,20,24,24; Spacing: 8; }
 .layout-WardrobePage-WardrobeCurrentTitle { Height: 32; }
-.layout-WardrobePage-WardrobeCurrentSubtitle { Height: 24; }
 .layout-WardrobePage-WardrobeCurrentCard { Orientation: Vertical; Weight: 1; MinHeight: 160; Padding: 16,12,16,16; Spacing: 6; }
 .layout-WardrobePage-WardrobeCurrentPreview { Weight: 1; MinHeight: 120; }
 .layout-WardrobePage-WardrobePlayerPreview { Weight: 1; }

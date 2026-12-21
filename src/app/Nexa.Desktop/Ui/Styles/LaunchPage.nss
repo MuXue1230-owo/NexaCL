@@ -13,7 +13,7 @@
 .layout-LaunchPage-AccountAvatar { Width: 72; Height: 72; Weight: 1; HorizontalAlignment: Center; VerticalAlignment: Center; }
 .layout-LaunchPage-AccountName { Height: 30; Margin: 0,16,0,0; }
 .layout-LaunchPage-AccountKind { Height: 20; Margin: 0,4,0,0; }
-.layout-LaunchPage-AccountActions { Orientation: Horizontal; Spacing: 8; HorizontalAlignment: End; Margin: 0,20,0,0; }
+.layout-LaunchPage-AccountActions { Orientation: Horizontal; Spacing: 8; HorizontalAlignment: Center; Margin: 0,20,0,0; }
 .layout-LaunchPage-AccountSwitch { Height: 36; Width: 110; }
 .layout-LaunchPage-AccountWardrobe { Height: 36; Width: 96; }
 .layout-LaunchPage-AccountPicker { Orientation: Vertical; Weight: 1; Spacing: 10; }
@@ -34,20 +34,24 @@
 .layout-LaunchPage-InstanceModify { Width: 72; Height: 36; }
 .layout-LaunchPage-InstanceSettings { Width: 72; Height: 36; }
 .layout-LaunchPage-LaunchButton { Height: 48; }
-.layout-LaunchPage-LaunchButtonText { VerticalAlignment: Center; HorizontalAlignment: Center; }
+.launch-action-content { Orientation: Horizontal; HorizontalAlignment: Center; VerticalAlignment: Center; Spacing: 8; }
+.launch-action-icon { Width: 20; Height: 20; VerticalAlignment: Center; Foreground: #ffffff; }
+.launch-widget-glyph { Width: 44; Height: 44; HorizontalAlignment: Center; Foreground: #0b5bcb; }
+.launch-action-metrics { Width: 9; Height: 15; }
+.layout-LaunchPage-LaunchButtonText { VerticalAlignment: Center; HorizontalAlignment: Center; TextAlignment: Center; }
 .layout-LaunchPage-CardAbout { Orientation: Vertical; Weight: 1; }
 .layout-LaunchPage-AboutContent { Orientation: Horizontal; Spacing: 8; Weight: 1; Margin: 18,14,10,14; }
 .layout-LaunchPage-40 { Orientation: Vertical; Spacing: 8; Weight: 1; }
 .layout-LaunchPage-LaunchWidgetPager { Weight: 1; }
-.layout-LaunchPage-AboutCopy { Orientation: Vertical; Spacing: 8; }
+.layout-LaunchPage-AboutCopy { Orientation: Vertical; Spacing: 6; VerticalAlignment: Center; }
 .layout-LaunchPage-AboutTitle { Height: 24; }
-.layout-LaunchPage-AboutMessage { Height: 56; }
-.layout-LaunchPage-46 { Orientation: Vertical; Spacing: 8; }
+.layout-LaunchPage-AboutMessage { MinHeight: 22; }
+.layout-LaunchPage-46 { Orientation: Vertical; Spacing: 6; VerticalAlignment: Center; }
 .layout-LaunchPage-TriviaTitle { Height: 24; }
-.layout-LaunchPage-TriviaMessage { Height: 56; TransitionOffsetY: 0; }
-.layout-LaunchPage-EchoPage { Orientation: Vertical; Spacing: 8; }
+.layout-LaunchPage-TriviaMessage { MinHeight: 22; TransitionOffsetY: 0; }
+.layout-LaunchPage-EchoPage { Orientation: Vertical; Spacing: 6; VerticalAlignment: Center; }
 .layout-LaunchPage-EchoTitle { Height: 24; }
-.layout-LaunchPage-EchoMessage { Height: 56; }
+.layout-LaunchPage-EchoMessage { MinHeight: 22; }
 .layout-LaunchPage-WidgetIndicators { Orientation: Vertical; Width: 6; Spacing: 8; VerticalAlignment: Center; }
 .layout-LaunchPage-WidgetAboutIndicator { Width: 6; Height: 16; }
 .layout-LaunchPage-WidgetAboutDot { Width: 6; Height: 16; HorizontalAlignment: Center; VerticalAlignment: Center; }

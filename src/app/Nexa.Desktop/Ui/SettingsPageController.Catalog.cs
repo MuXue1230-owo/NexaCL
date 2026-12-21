@@ -63,6 +63,10 @@ internal sealed partial class SettingsPageController
         && entry.Availability == SettingsCapabilityAvailability.Available && entry.Definition is not null
         && !(entry.SettingKey == "diagnostics.telemetry" && TelemetryRequired);
 
+    // A user-facing positive label can represent a negative policy (e.g. animations-disabled).
+    private static bool IsSettingOn(SettingsCatalogEntry entry, string? raw) =>
+        bool.TryParse(raw, out bool value) && (value != entry.InvertBoolean);
+
     private void BuildRow(XsrUiEntityId parent, SettingsCatalogEntry entry)
     {
         if (!IsEditableSetting(entry)) return;
@@ -93,7 +97,18 @@ internal sealed partial class SettingsPageController
         { BuildHookEditor(controls, entry); return; }
         if (key is "game.jvm" or "game.arguments") { BuildArgumentEditor(controls, entry); return; }
         var definition = entry.Definition!;
-        if (definition.Kind is SettingsValueKind.Enum or SettingsValueKind.Boolean || key == "general.region")
+        if (definition.Kind == SettingsValueKind.Boolean)
+        {
+            var toggle = AppendCatalog(controls, "SettingsCatalogSwitch.d.nxml", new()
+            {
+                ["key"] = "SettingsSelector." + key,
+                ["label"] = label,
+                ["checked"] = Flag(IsSettingOn(entry, definition.DefaultValue)),
+            });
+            _editors[toggle] = new(entry, default, toggle, default);
+            return;
+        }
+        if (definition.Kind == SettingsValueKind.Enum || key == "general.region")
         { BuildShiftSelector(controls, entry); return; }
         bool canSetPolicy = _commands.TryResolve(SettingsPolicyContract.SetCommand, out _);
         var inputRoot = AppendCatalog(controls, key == "java.runtime" ? canSetPolicy ? "SettingsJavaPolicyInput.d.nxml" : "SettingsJavaReadOnlyPolicyInput.d.nxml" : "SettingsCatalogInput.d.nxml", new()

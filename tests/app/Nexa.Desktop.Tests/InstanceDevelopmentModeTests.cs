@@ -39,13 +39,13 @@ internal static partial class Program
         PumpUntil(() => Find("SettingsNav.game").IsAssigned);
         AssertFalse(Find("InstanceDevelopmentMode").IsAssigned);
         Emit(fixture.Intents, "ui.settings.section", Find("SettingsNav.game"));
-        PumpUntil(() => Find("SettingsOption.instance.development-mode.true").IsAssigned);
+        PumpUntil(() => Find("SettingsSelector.instance.development-mode").IsAssigned);
         AssertAdvanced(false);
         AssertFalse(Find("LaunchProfiles").IsAssigned);
         foreach (string page in new[] { "game", "mods", "resourcepacks", "saves", "screenshots", "servers", "trash" })
             AssertTrue(Find("SettingsNav." + page).IsAssigned);
         AssertFalse(Find("SettingsInherit.instance.development-mode").IsAssigned);
-        Emit(fixture.Intents, "ui.settings.choice", Find("SettingsOption.instance.development-mode.true"));
+        Emit(fixture.Intents, "ui.settings.edit", Find("SettingsSelector.instance.development-mode"));
         PumpUntil(() => Find("SettingsNav.modpack").IsAssigned && Find("LaunchProfiles").IsAssigned); AssertAdvanced(true);
         Emit(fixture.Intents, "ui.settings.section", Find("SettingsNav.recovery"));
         PumpUntil(() => settings.SelectedSection == "recovery");

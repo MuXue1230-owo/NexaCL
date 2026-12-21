@@ -404,6 +404,8 @@ internal sealed partial class LaunchPageController : IDisposable, IAsyncDisposab
         _launchButtonBusy = busy;
         if (busy) { label = BusyActionLabel(); enabled = false; }
         Publish(LaunchPageState.ActionBusyKey, busy);
+        Publish(LaunchPageState.ActionDownloadKey, enabled && !hasInstance);
+        Publish(LaunchPageState.ActionPlayKey, enabled && hasInstance);
         Publish(LaunchPageState.ActionLabelKey, label);
         Publish(LaunchPageState.ActionEnabledKey, enabled);
         Publish(LaunchPageState.InstanceAvailableKey, hasInstance);

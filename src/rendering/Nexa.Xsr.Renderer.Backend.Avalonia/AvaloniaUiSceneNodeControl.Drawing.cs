@@ -119,24 +119,23 @@ internal sealed partial class AvaloniaUiSceneNodeControl
         }
         else if (AvaloniaUiOutcomeAnimation.IsOutcome(_node.ImageSource))
         {
-            double size = _node.Role == XsrUiSemanticRole.Image ? Math.Min(Bounds.Width, Bounds.Height) : NavigationIconSize;
-            double x = railRow ? RailRowIconOffset : textVisible ? 0 : Math.Max(0, (Bounds.Width - size) / 2);
+            var (x, size, caption) = IconPlacement(style, textVisible, railRow);
             var outcomeBounds = new Rect(x, Math.Max(0, (Bounds.Height - size) / 2), size, size);
-            AvaloniaUiOutcomeAnimation.Draw(context, outcomeBounds, ForegroundBrush(style),
-                _node.ImageSource == "lucide/circle-check", _outcomeAnimation?.Progress ?? 1);
-            if (textVisible) DrawText(context, style, NavigationIconSize + NavigationIconTextGap);
+            if (size > 0)
+                AvaloniaUiOutcomeAnimation.Draw(context, outcomeBounds, ForegroundBrush(style),
+                    _node.ImageSource == "lucide/circle-check", _outcomeAnimation?.Progress ?? 1);
+            if (textVisible) DrawText(context, style, size > 0 ? x + size + NavigationIconTextGap : 0, caption);
         }
         else if (_node.ImageSource is { Length: > 0 } iconSource
             && AvaloniaUiIcons.TryGetGeometry(iconSource, out IReadOnlyList<Geometry> iconPaths))
         {
-            double iconSize = _node.Role == XsrUiSemanticRole.Image
-                ? Math.Min(Bounds.Width, Bounds.Height) : NavigationIconSize;
+            var (iconX, iconSize, caption) = IconPlacement(style, textVisible, railRow);
+            if (iconSize == 0)
+            {
+                if (textVisible) DrawText(context, style, 0);
+                return;
+            }
             double scale = iconSize / AvaloniaUiIcons.ViewBoxSize;
-            double iconX = railRow
-                ? RailRowIconOffset
-                : textVisible
-                    ? 0
-                    : Math.Max(0, (Bounds.Width - iconSize) / 2);
             double iconY = Math.Max(0, (Bounds.Height - iconSize) / 2);
             IBrush iconBrush = ForegroundBrush(style);
             Pen iconPen = new(iconBrush, AvaloniaUiIcons.StrokeWidth)
@@ -155,7 +154,7 @@ internal sealed partial class AvaloniaUiSceneNodeControl
 
             if (textVisible)
             {
-                DrawText(context, style, iconX + NavigationIconSize + NavigationIconTextGap);
+                DrawText(context, style, iconX + iconSize + NavigationIconTextGap, caption);
             }
         }
         else if (textVisible)
@@ -219,13 +218,26 @@ internal sealed partial class AvaloniaUiSceneNodeControl
             new RoundedRect(new Rect(0, y, PillWidth, height), new CornerRadius(PillWidth / 2)));
     }
 
-    private void DrawText(DrawingContext context, XsrUiVisualStyleSnapshot style, double x)
+    private (double Left, double Size, FormattedText? Caption) IconPlacement(
+        XsrUiVisualStyleSnapshot style, bool textVisible, bool railRow)
     {
-        if (_node.Text is not { Length: > 0 } text)
-        {
-            return;
-        }
+        if (railRow) return (RailRowIconOffset, NavigationIconSize, null);
 
+        double size = _node.Role == XsrUiSemanticRole.Image ? Math.Min(Bounds.Width, Bounds.Height) : NavigationIconSize;
+        if (!textVisible) return (Math.Max(0, (Bounds.Width - size) / 2), size, null);
+        if (_node.Role is not (XsrUiSemanticRole.Button or XsrUiSemanticRole.RadioButton) || style.WrapText || style.TextAlignment == XsrUiTextAlignment.End)
+            return (0, size, null);
+
+        // Measure once against the full button. Only add a decorative glyph if the caption still fits.
+        var caption = FormatSceneText(_node.Text!, style, 0);
+        const double glyph = 16;
+        double inset = (Bounds.Width - caption.Width - glyph - NavigationIconTextGap) / 2;
+        if (inset < 5) return (0, 0, caption);
+        return (style.TextAlignment == XsrUiTextAlignment.Center ? inset : Math.Min(8, inset), glyph, caption);
+    }
+
+    private FormattedText FormatSceneText(string text, XsrUiVisualStyleSnapshot style, double x)
+    {
         IBrush foreground = ForegroundBrush(style);
         // Explicit visual-style typography wins; otherwise the semantic role decides, mirroring
         // the legacy sizes (17 px title, 12 px rail items, 14 px body text).
@@ -259,7 +271,14 @@ internal sealed partial class AvaloniaUiSceneNodeControl
             if (_node.TextTrimsOverflow)
                 fresh.Trimming = TextTrimming.WordEllipsis;
         }
-        FormattedText formatted = _formattedText;
+        return _formattedText;
+    }
+
+
+    private void DrawText(DrawingContext context, XsrUiVisualStyleSnapshot style, double x, FormattedText? caption = null)
+    {
+        if (_node.Text is not { Length: > 0 } text) return;
+        FormattedText formatted = caption ?? FormatSceneText(text, style, x);
         double alignedX = style.TextAlignment switch
         {
             XsrUiTextAlignment.Center => Math.Max(x, (Bounds.Width - formatted.Width) / 2),
@@ -273,7 +292,7 @@ internal sealed partial class AvaloniaUiSceneNodeControl
         {
             formatted.SetForegroundBrush(new SolidColorBrush(Color.FromArgb(140, 0, 0, 0)));
             context.DrawText(formatted, new Point(alignedX + .7, y + .7));
-            formatted.SetForegroundBrush(foreground);
+            formatted.SetForegroundBrush(ForegroundBrush(style));
             foreach (var run in _node.TextRuns)
                 if (run.Start >= 0 && run.Length > 0 && run.Start <= text.Length - run.Length)
                     formatted.SetForegroundBrush(Brush(run.Foreground), run.Start, run.Length);

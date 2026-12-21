@@ -8,7 +8,7 @@
     </SettingsChoiceTrack>
     <StackPanel Class="settings-catalog-input-row">
       <TextInput Key="{data input}" Label="{data label}" Placeholder="{data placeholder}" MaximumLength="{data maximum}" Class="settings-catalog-input" />
-      <Button Key="{data apply}" Label="应用" Content="应用" Command="ui.settings.edit" Class="settings-catalog-action settings-catalog-apply" />
+      <Button Key="{data apply}" Label="应用" Icon="lucide/check" Command="ui.settings.edit" Class="settings-catalog-action settings-catalog-apply" />
     </StackPanel>
     <StackPanel Class="settings-catalog-input-row">
       <TextInput Key="JavaPolicy.Relative" Label="相对 Java 路径" Placeholder="runtime/jdk/bin/java" Class="settings-catalog-input" />

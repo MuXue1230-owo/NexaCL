@@ -9,3 +9,24 @@ The compiler checks component declarations, catalogs, and generated tables. Runt
 Layout, virtualization, and hit testing share generation-matched metrics and geometry. Scroll anchors, clipping, keyboard order, accessibility, and visible bounds must agree. Resources, input, animation, and native windows have explicit scopes. Closing a window promptly cancels work and retires resources asynchronously without waiting on the UI thread.
 
 Distribute UI resources with the runtime. Verify light/dark themes, narrow windows, keyboard/controller navigation, failures, and actual native windows. See [themes](themes.md) and [Sidecar](sidecar.md).
+
+## Launcher interaction review
+
+The Host owns page titles, back navigation and the active page stack, including Market and online subpages. Keep one primary action per section. An icon-only button needs a localized accessible name and a pointer or keyboard hint. Pair progress, selection and errors with shape or text so that color alone never carries the state. Keep confirmation, consent, device-code and destructive-action warnings visible.
+
+The desktop and built-in theme use the same settings values and intents. Boolean rows expose switches, including inverted settings and instance overrides. Keep enum choices explicit. Measure translated labels before placing fixed-width actions. When changing the resource filter layout, keep the hit region and the scrolling viewport aligned. Launch progress belongs to the selected attempt, including when another instance runs in the background. These projections do not change the Sidecar protocol or the saved settings format.
+
+After building `tests/app/Nexa.Desktop.Tests` in Release, run these probes from the repository root in a desktop session. Use an empty output directory for each pass.
+
+```powershell
+$desktopTests = 'tests/app/Nexa.Desktop.Tests/bin/Release/net10.0/Nexa.Desktop.Tests.dll'
+dotnet $desktopTests --native-launch-preview .artifacts/review/launch
+dotnet $desktopTests --native-wardrobe-setup-preview .artifacts/review/wardrobe
+foreach ($mode in 'light', 'dark') {
+    dotnet $desktopTests --native-theme-pages-preview $mode ".artifacts/review/pages-$mode"
+    dotnet $desktopTests --native-resource-preview $mode ".artifacts/review/resources-$mode"
+    dotnet $desktopTests --native-screenshot-render-preview $mode ".artifacts/review/screenshots-$mode"
+}
+```
+
+Compare the same window size and theme across revisions. The probes render the actual controls with fixture data. The screenshot render probe exercises the gallery without starting a recorder. For hosted pages, pass a matching exported Sidecar UI fixture and a separate output directory to `--sidecar-ui-preview`. These checks do not sign in, validate transfers against a live service, or publish screenshots.

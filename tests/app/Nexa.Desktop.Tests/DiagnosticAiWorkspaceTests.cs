@@ -35,21 +35,21 @@ internal static partial class Program
         {
             XsrUiEntityId entity = default; fixture.Shell.Tree.Walk(controller.Page, current => { if (fixture.Shell.Tree.Name(current) == key) entity = current; return true; }); return entity;
         }
-        AssertTrue(SpinWait.SpinUntil(() => { fixture.Shell.Render(new(1000, 650)); return Get("SettingsOption.diagnostics.ai.enabled.true").IsAssigned; }, TimeSpan.FromSeconds(10)));
+        AssertTrue(SpinWait.SpinUntil(() => { fixture.Shell.Render(new(1000, 650)); return Get("SettingsSelector.diagnostics.ai.enabled").IsAssigned; }, TimeSpan.FromSeconds(10)));
         AssertFalse(Get("DiagnosticAi.endpoint").IsAssigned);
-        var enabledSource = Get("SettingsOption.diagnostics.ai.enabled.true");
-        Emit(fixture.Intents, "ui.settings.choice", enabledSource);
+        var enabledSource = Get("SettingsSelector.diagnostics.ai.enabled");
+        Emit(fixture.Intents, "ui.settings.edit", enabledSource);
         bool opened = SpinWait.SpinUntil(() => { fixture.Shell.Render(new(1000, 650)); return Get("DiagnosticAi.endpoint").IsAssigned; }, TimeSpan.FromSeconds(10));
         if (!opened)
         {
             var committed = fixture.Foundation.Host.SettingsPolicy.Read(new()).Value!;
             string admission = committed.Values.Single(x => x.Key == "diagnostics.ai.enabled").Value.Value!;
-            var currentTrue = Get("SettingsOption.diagnostics.ai.enabled.true");
+            var currentTrue = Get("SettingsSelector.diagnostics.ai.enabled");
             throw new InvalidOperationException("AI admission did not rebuild the provider fields after the typed choice: committed=" + admission
                 + "; revision=" + committed.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 + "; storeRevision=" + fixture.Store.Read<long>(fixture.Store.Resolve(SettingsPolicyContract.RevisionKey)).Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 + "; clickedSourceAlive=" + fixture.Shell.Tree.IsAlive(enabledSource)
-                + "; currentTrueSelected=" + (currentTrue.IsAssigned && fixture.Shell.Tree.GetComponent<XsrUiSelection>(currentTrue)?.IsSelected == true)
+                + "; currentTrueSelected=" + (currentTrue.IsAssigned && fixture.Shell.Tree.GetComponent<XsrUiToggle>(currentTrue)?.IsChecked == true)
                 + "; feedback=" + string.Join(" | ", fixture.Feedback.Snapshot().Notifications.Select(x => x.Message)));
         }
         AssertTrue(opened);
@@ -94,13 +94,13 @@ internal static partial class Program
         AssertTrue(preview.Message.Contains("Medium", StringComparison.Ordinal)); AssertFalse(preview.Message.Contains("ui-ephemeral-key", StringComparison.Ordinal));
         fixture.Feedback.ResolveDialog(preview.Id, true);
         AssertTrue(SpinWait.SpinUntil(() => { fixture.Shell.Render(new(1000, 650)); return handler.Calls == 1; }, TimeSpan.FromSeconds(10)));
-        Emit(fixture.Intents, "ui.settings.choice", Get("SettingsOption.diagnostics.ai.enabled.false"));
+        Emit(fixture.Intents, "ui.settings.edit", Get("SettingsSelector.diagnostics.ai.enabled"));
         AssertTrue(SpinWait.SpinUntil(() =>
         {
             fixture.Shell.Render(new(1000, 650));
             return handler.Cancellations == 1 && !Get("DiagnosticAi.endpoint").IsAssigned;
         }, TimeSpan.FromSeconds(10)));
-        Emit(fixture.Intents, "ui.settings.choice", Get("SettingsOption.diagnostics.ai.enabled.true"));
+        Emit(fixture.Intents, "ui.settings.edit", Get("SettingsSelector.diagnostics.ai.enabled"));
         AssertTrue(SpinWait.SpinUntil(() => { fixture.Shell.Render(new(1000, 650)); return Get("DiagnosticAi.key").IsAssigned; }, TimeSpan.FromSeconds(10)));
         AssertEqual("", fixture.Shell.Tree.GetComponent<XsrUiTextInput>(Get("DiagnosticAi.key"))!.ReadDraft()); AssertEqual(1, handler.Calls);
     }

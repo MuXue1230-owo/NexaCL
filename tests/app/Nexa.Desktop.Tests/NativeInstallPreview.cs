@@ -43,6 +43,15 @@ internal static partial class Program
                         var start = FindByKey(fixture.Shell, scene, "JavaInstallStart");
                         AssertTrue(start.Rect.X >= 0 && start.Rect.X + start.Rect.Width <= size.Width);
                         AssertTrue(start.Rect.Y >= 0 && start.Rect.Y + start.Rect.Height <= size.Height);
+                        const string row = "CatalogRow:game:1.20.1", glyph = "CatalogCheck:game:1.20.1";
+                        AssertEqual("nexa/version/Grass", FindByKey(fixture.Shell, scene, glyph).ImageSource);
+                        AssertTrue(fixture.Shell.Renderer.Activate(FindByKey(fixture.Shell, scene, row).Entity));
+                        var selected = CaptureNativeReviewScene(window, fixture.Shell, size,
+                            Path.Combine(output, $"java-selected-{(dark ? "dark" : "light")}-{size.Width}.png"));
+                        AssertTrue(FindByKey(fixture.Shell, selected, row).IsSelected);
+                        AssertEqual("lucide/circle-check", FindByKey(fixture.Shell, selected, glyph).ImageSource);
+                        AssertTrue(fixture.Shell.Renderer.Activate(FindByKey(fixture.Shell, selected, row).Entity));
+                        fixture.Shell.Render(size);
                     }
                 }
             }

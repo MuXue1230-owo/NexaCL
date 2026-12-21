@@ -118,7 +118,7 @@ internal static partial class Program
         var scene = fixture.Shell.Render(new(1000, 650));
         Emit(fixture.Intents, "ui.settings.section", FindByKey(fixture.Shell, scene, "SettingsNav.appearance").Entity);
         scene = fixture.Shell.Render(new(1000, 650));
-        const string animationsKey = "SettingsOption.appearance.animations-disabled.true";
+        const string animationsKey = "SettingsSelector.appearance.animations-disabled";
         XsrUiEntityId animationOption = default;
         fixture.Shell.Tree.Walk(settings.Page, entity =>
         { if (fixture.Shell.Tree.Name(entity) == animationsKey) animationOption = entity; return true; });
@@ -138,9 +138,10 @@ internal static partial class Program
         var animations = FindByKey(fixture.Shell, scene, animationsKey);
         AssertEqual(animationOption, animations.Entity);
         AssertTrue(animations.Rect.Y >= sections.Rect.Y && animations.Rect.Y + animations.Rect.Height <= sections.Rect.Y + sections.Rect.Height);
-        AssertEqual(XsrUiSemanticRole.RadioButton, animations.Role);
-        AssertEqual("关闭", animations.Text);
-        Emit(fixture.Intents, "ui.settings.choice", animations.Entity);
+        AssertEqual(XsrUiSemanticRole.Switch, animations.Role);
+        AssertTrue(animations.IsChecked == true);
+        AssertEqual("启用动画", animations.Label);
+        Emit(fixture.Intents, "ui.settings.edit", animations.Entity);
         AssertTrue(SpinWait.SpinUntil(() => { fixture.Shell.Render(new(1000, 650)); return fixture.Shell.Renderer.ReducedMotion; }, TimeSpan.FromSeconds(5)));
         presentation.Dispose();
         Set("appearance.lock-window", true);

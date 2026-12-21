@@ -18,6 +18,7 @@ public sealed partial class AvaloniaUiSceneSurface
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+        UpdateIconHint(null);
         if (_disposed || e.Handled) return;
         if (_fileDragActive || _pointerOwner is not null && !ReferenceEquals(_pointerOwner, e.Pointer))
         {
@@ -154,6 +155,7 @@ public sealed partial class AvaloniaUiSceneSurface
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
+        UpdateIconHint(null);
         if (_disposed || _pointerOwner is not null && !ReferenceEquals(_pointerOwner, e.Pointer)) return;
         Point position = e.GetPosition(this);
         if (_shell.Renderer.PointerScroll(
@@ -169,6 +171,7 @@ public sealed partial class AvaloniaUiSceneSurface
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (e.Key == Key.Escape) UpdateIconHint(null);
         if (e.Handled) return;
         if (e.Key == Key.Apps || e.Key == Key.F10 && e.KeyModifiers.HasFlag(KeyModifiers.Shift))
         { e.Handled = ShowContextMenu(default, keyboard: true); return; }

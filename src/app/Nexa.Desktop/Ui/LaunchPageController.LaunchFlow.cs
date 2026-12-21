@@ -216,7 +216,9 @@ internal sealed partial class LaunchPageController
         var snapshot = LaunchSnapshot;
         string stage = snapshot.Stage.Length == 0 ? "" : HomeFind("launch.stage." + snapshot.Stage) ?? "";
         if (stage.Length == 0) return HomeCopy("launch.busy-action");
-        double progress = Math.Clamp(snapshot.Progress, 0d, 1d);
+        // Keep both rings and their captions on the viewed attempt when launches overlap.
+        double progress = double.IsFinite(snapshot.Progress) ? Math.Clamp(snapshot.Progress, 0d, 1d) : 0d;
+        Publish(LaunchPageState.LaunchingFractionKey, progress);
         if (progress <= 0d) return stage + "…";
         return stage + " · " + HomeFormat("Percent", new() { ["value"] = Math.Round(progress * 100).ToString(CultureInfo.InvariantCulture) });
     }

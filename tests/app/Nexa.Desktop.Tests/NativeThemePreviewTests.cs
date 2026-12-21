@@ -28,10 +28,10 @@ internal static partial class Program
 
     // Native theme IO, services, session, controllers and decoders are real. Only
     // game/account/instance data and explicit picker selections are isolated fixtures.
-    private static int RunNativeThemePreview(string mode, string outputDirectory, bool optionsOnly = false, string? packagePath = null) =>
-        AvaloniaUiStartupSession.RunApplicationOnMainThread(() => RunNativeThemePreviewAsync(mode, Path.GetFullPath(outputDirectory), optionsOnly, packagePath));
+    private static int RunNativeThemePreview(string mode, string outputDirectory, bool optionsOnly = false, string? packagePath = null, bool pagesOnly = false) =>
+        AvaloniaUiStartupSession.RunApplicationOnMainThread(() => RunNativeThemePreviewAsync(mode, Path.GetFullPath(outputDirectory), optionsOnly, packagePath, pagesOnly));
 
-    private static async Task<int> RunNativeThemePreviewAsync(string mode, string outputDirectory, bool optionsOnly, string? packagePath)
+    private static async Task<int> RunNativeThemePreviewAsync(string mode, string outputDirectory, bool optionsOnly, string? packagePath, bool pagesOnly)
     {
         if (mode is not ("light" or "dark")) throw new ArgumentException("Expected light or dark.", nameof(mode));
         Directory.CreateDirectory(outputDirectory);
@@ -96,6 +96,14 @@ internal static partial class Program
             {
                 harness = new();
                 var fixture = harness.Fixture;
+                if (pagesOnly)
+                {
+                    AssertTrue(fixture.Foundation.Host.SettingsPolicy.Set(new("developer.enabled", SettingsLayer.Global,
+                        new(SettingsOverrideMode.Custom, "true"))).IsSuccess);
+                    EnableInstanceDevelopmentMode(fixture, harness.InstanceDirectory);
+                    harness.Global.OpenAboutLink = _ => throw new InvalidOperationException("Preview cannot open URLs.");
+                    harness.Global.ExportDiagnostics = _ => throw new InvalidOperationException("Preview cannot export data.");
+                }
                 AssertTrue(fixture.Foundation.Host.SettingsPolicy.Set(new("general.language", SettingsLayer.Global,
                     new(SettingsOverrideMode.Custom, "zh-Hans"))).IsSuccess);
                 AssertTrue(fixture.Foundation.Host.SettingsPolicy.Set(new("appearance.theme-mode", SettingsLayer.Global,
@@ -185,6 +193,21 @@ internal static partial class Program
             }, timeout.Token);
             await CapturePair("builtin-launch");
 
+            if (pagesOnly)
+            {
+                foreach (var page in SettingsCatalog.GlobalPages)
+                {
+                    await NavigateSettings(h.Global, page.Id);
+                    await CapturePair("global-" + page.Id);
+                }
+                foreach (string section in new[] { "overview", "game", "mods", "screenshots", "saves", "servers", "recovery", "modpack" })
+                {
+                    await NavigateSettings(h.Instance, section);
+                    await CapturePair("instance-" + section);
+                }
+                await NavigateLaunch();
+                return 0;
+            }
             await NavigateSettings(h.Global, "appearance");
             await CapturePair("builtin-settings");
             if (optionsOnly)

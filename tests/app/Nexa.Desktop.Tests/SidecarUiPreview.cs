@@ -84,6 +84,16 @@ internal static partial class Program
                     for (int i = 0; i < 7; i++)
                     { Set($"nsc.account.level.badge.{i}.visible", "true"); Set($"nsc.account.level.badge.{i}.text", $"社区铭牌 {i + 1} · 未获得\n参与社区活动以解锁"); }
                     await Capture("account-overview");
+                    Set("nsc.account.view.overview", "false"); Set("nsc.account.view.profile", "true");
+                    Set("nsc.account.section.title", "个人资料"); Set("nsc.account.handle", "nexa_player"); Set("nsc.account.id", "123456");
+                    await Capture("account-profile");
+                    Set("nsc.account.view.profile", "false"); Set("nsc.account.view.local", "true");
+                    Set("nsc.account.section.title", "此启动器"); Set("nsc.account.storage", "登录信息仅保存在此设备上。");
+                    await Capture("account-local");
+                    Set("nsc.account.signout.confirm", "true");
+                    await Capture("account-signout");
+                    Set("nsc.account.signout.confirm", "false"); Set("nsc.account.view.local", "false");
+                    Set("nsc.account.view.overview", "true"); Set("nsc.account.section.title", "账户概览");
                     Activate("ui.sidecar.page.open", "#NexaMcOnlinePage");
                     Set("nsc.online.available", "true"); Set("nsc.online.status.visible", "false");
                     await Capture("online-signed-in");
@@ -311,7 +321,16 @@ internal static partial class Program
                         Market("feature.2.meta", "主题 · Nexa · 免费 · 暂无评分"); Market("feature.2.target", "#NscMarketDetailPage?argument=theme-1");
                     }
                     await Capture("market-home");
-                    if (storePages) Activate("ui.sidecar.page.open", "#NscMarketCatalogPage?argument=theme");
+                    if (storePages)
+                    {
+                        await TapStoreTitle("主题", "#NscMarketCatalogPage?argument=theme");
+                        AssertEqual("NscMarketCatalogPage", shell.Tree.Name(shell.Stage.Navigation.Current));
+                        Market("ready", "false"); Market("busy");
+                        await Capture("market-loading");
+                        Market("busy", "false"); Market("ready"); Market("empty"); Market("page.label", "已加载 0 / 0");
+                        await Capture("market-empty");
+                        Market("empty", "false");
+                    }
                     Market("home", "false"); Market("list"); Market("title", "主题"); Market("page.label", "已加载 10 / 10");
                     Market("home.selected", "false"); Market("theme.selected");
                     for (int i = 0; i < 10; i++)
@@ -324,7 +343,7 @@ internal static partial class Program
                     await Capture("market-list");
                     if (storePages)
                     {
-                        Activate("ui.sidecar.page.open", "#NscMarketDetailPage?argument=theme-1");
+                        await TapStoreTitle("社区主题 1", "#NscMarketDetailPage?argument=theme-1");
                         AssertEqual("NscMarketDetailPage", shell.Tree.Name(shell.Stage.Navigation.Current));
                         Market("detail.ready"); Market("detail.theme"); Market("install.allowed"); Market("install.label", "获取并下载");
                         Market("install.hint", "下载并校验主题包后，可以在这里应用主题。");
@@ -356,7 +375,7 @@ internal static partial class Program
                         AssertEqual("NexaMcMarketPage", shell.Tree.Name(shell.Stage.Navigation.Current));
                     }
                     if (warnings.Count > 0) throw new InvalidOperationException(string.Join("\n", warnings));
-                    Console.WriteLine("PASS: offscreen Sidecar UI; raw touch copies device codes, explicitly opens the unfilled device page, and drags account/market lists at both widths and themes.");
+                    Console.WriteLine("PASS: offscreen Sidecar UI; raw touch opens store tiles, copies device codes, explicitly opens the unfilled device page and drags lists at both widths and themes.");
                 }
                 finally { window.Close(); }
                 void Set(string name, string value)
@@ -367,6 +386,23 @@ internal static partial class Program
                     var node = scene.Nodes.First(n => shell.Tree.GetComponent<XsrUiCommandBinding>(n.Entity)?.Command.Value == command
                         && (argument is null || shell.Renderer.ReadIntentArgument(n.Entity) == argument));
                     AssertTrue(shell.Renderer.Activate(node.Entity));
+                }
+                async Task TapStoreTitle(string title, string argument)
+                {
+                    // Hit the text inside the tile, away from the chevron. A list drag must still scroll.
+                    using var surface = new AvaloniaUiSceneSurface(shell) { Width = 800, Height = 700 };
+                    window.Content = surface;
+                    surface.Measure(new Size(800, 700)); surface.Arrange(new Rect(0, 0, 800, 700));
+                    surface.CommitScene(); window.UpdateLayout(); surface.UpdateLayout();
+                    await Task.Delay(100);
+                    var scene = surface.Scene!;
+                    var tile = scene.Nodes.Single(n => n.IsClickable && n.IsEnabled
+                        && shell.Tree.GetComponent<XsrUiCommandBinding>(n.Entity)?.Command.Value == "ui.sidecar.page.open"
+                        && shell.Renderer.ReadIntentArgument(n.Entity) == argument);
+                    var caption = scene.Nodes.Single(n => n.Text == title && tile.Rect.Contains(new(n.Rect.X + 8, n.Rect.Y + 8)));
+                    using var touch = new SidecarPreviewTouch(window, surface);
+                    touch.Tap(new(caption.Rect.X + 8, caption.Rect.Y + caption.Rect.Height / 2));
+                    window.Content = null;
                 }
                 async Task Capture(string name)
                 {

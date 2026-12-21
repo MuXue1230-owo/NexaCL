@@ -175,7 +175,9 @@ internal static partial class Program
         AssertTrue(shell.Renderer.Focus(entry));
         AssertTrue(shell.Renderer.HandleKey(XsrUiKey.Enter));
         XsrUiScene scene = shell.Render(size);
-        AssertEqual("当前目录：", FindByKey(shell, scene, "LibraryDirectoryCaption").Text);
+        var folder = FindByKey(shell, scene, "LibraryDirectoryCaption");
+        AssertEqual("nexa/folder-open", folder.ImageSource);
+        AssertEqual("当前目录：", folder.Label);
         XsrUiEntityId chosen = FindByKey(shell, scene, "LibraryRow:version:chosen").Entity;
         AssertTrue(shell.Renderer.Focus(chosen));
         AssertTrue(shell.Renderer.HandleKey(XsrUiKey.Enter));

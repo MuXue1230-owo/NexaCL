@@ -7,6 +7,7 @@
 .settings-catalog-action { Height: 34; Background: #f2f5f9; Foreground: #0b5bcb; CornerRadius: 8; FontSize: 12; FontWeight: 500; TextAlignment: Center; Surface: Solid; Hover: #cfe1fe; VerticalAlignment: Center; }
 .settings-catalog-inherit { Width: 64; }
 .settings-catalog-apply { Width: 44; }
+.settings-catalog-switch { Width: 52; Height: 36; HorizontalAlignment: End; VerticalAlignment: Center; }
 .settings-catalog-divider { Height: 1; Background: #e8ecf2; Surface: Solid; }
 .settings-catalog-input-row { Orientation: Horizontal; Spacing: 16; Weight: 1; VerticalAlignment: Center; }
 .settings-catalog-input { Height: 34; Weight: 1; Padding: 10,0,10,0; Background: #f5f6f8; Foreground: #2b3340; CornerRadius: 8; FontSize: 13; Surface: Solid; Hover: #cfe1fe; VerticalAlignment: Center; }

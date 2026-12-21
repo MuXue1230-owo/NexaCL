@@ -16,7 +16,7 @@ internal static partial class Program
         fixture.OpenRecovery();
         var shell = fixture.Host.Shell;
         var workspace = fixture.Find("RecoveryWorkspace");
-        var policy = fixture.Find("SettingsOption.recovery.keep-history.true");
+        var policy = fixture.Find("SettingsSelector.recovery.keep-history");
         var historyNext = fixture.Find("RecoveryHistory.Next");
         var changeNext = fixture.Find("RecoveryChanges.Next");
         var sections = shell.Tree.Parent(workspace);
@@ -26,7 +26,7 @@ internal static partial class Program
         fixture.CompleteRecovery();
         fixture.Wait(() => fixture.Rows("RecoverySnapshot.").Length == 8);
         AssertEqual(workspace, fixture.Find("RecoveryWorkspace"));
-        AssertEqual(policy, fixture.Find("SettingsOption.recovery.keep-history.true"));
+        AssertEqual(policy, fixture.Find("SettingsSelector.recovery.keep-history"));
         AssertEqual(policy, shell.Renderer.Focused);
         AssertTrue(ReferenceEquals(scroll, shell.Tree.GetComponent<XsrUiScroll>(sections)));
         scroll.OffsetY = 17; fixture.Render();

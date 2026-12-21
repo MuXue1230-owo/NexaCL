@@ -193,13 +193,20 @@ internal sealed class FirstRunController : IDisposable
         string title = Copy(step == 2 && status.TelemetryRequired ? "setup.title.required" : "setup.title." + stepKey);
         string description = Copy(step == 1 && status.LocationLocked ? "setup.description.locked"
             : step == 2 && status.TelemetryRequired ? "setup.description.required" : "setup.description." + stepKey);
-        string ConsentText(bool selected, string label) => Format("Consent", new() { ["marker"] = selected ? "✓" : "  ", ["label"] = Copy(label) });
+        string StageClasses(int index) => "setup-stage " + (index == step ? "setup-stage-current"
+            : index < step ? "setup-stage-complete" : "setup-stage-pending");
+        static string ConsentIcon(bool selected) => selected ? "lucide/circle-check" : "nexa/radio";
         return new()
         {
             ["frameWidth"] = width.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["bodyStyle"] = "setup-base setup-body-" + (welcome ? "welcome" : "flow"),
             ["heroStyle"] = "setup-base setup-hero-" + (welcome ? "welcome" : "flow"),
             ["formStyle"] = "setup-base setup-form-" + (welcome ? "welcome" : "flow"),
+            ["stage0"] = StageClasses(0),
+            ["stage1"] = StageClasses(1),
+            ["stage2"] = StageClasses(2),
+            ["stage3"] = StageClasses(3),
+            ["stepLabel"] = Copy("setup.label." + stepKey),
             ["progress"] = Format("Step", new() { ["step"] = (step + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), ["label"] = Copy("setup.label." + stepKey) }),
             ["title"] = title,
             ["description"] = description,
@@ -213,8 +220,13 @@ internal sealed class FirstRunController : IDisposable
             ["summaryVisible"] = Flag(step == 3),
             ["browseVisible"] = Flag(!status.LocationLocked),
             ["privateVisible"] = Flag(!status.TelemetryRequired),
-            ["privateText"] = ConsentText(!consent, "setup.consent.private"),
-            ["shareText"] = ConsentText(consent, status.TelemetryRequired ? "setup.consent.required" : "setup.consent.share"),
+            ["privateSelected"] = Flag(!consent),
+            ["shareSelected"] = Flag(consent),
+            ["privateIcon"] = ConsentIcon(!consent),
+            ["shareIcon"] = ConsentIcon(consent),
+            ["nextIcon"] = saving ? "lucide/loader-circle" : step == 3 ? "lucide/check" : "lucide/arrow-right",
+            ["privateText"] = Copy("setup.consent.private"),
+            ["shareText"] = Copy(status.TelemetryRequired ? "setup.consent.required" : "setup.consent.share"),
             ["privateStyle"] = "layout-FirstRunPage-SetupPrivate setup-base setup-button setup-consent-" + (!consent ? "on" : "off"),
             ["shareStyle"] = "layout-FirstRunPage-SetupShare setup-base setup-button setup-consent-" + (consent ? "on" : "off"),
             ["nextText"] = Copy(saving ? "setup.action.saving" : step == 3 ? "setup.action.finish" : welcome ? "setup.action.start" : "setup.action.continue"),

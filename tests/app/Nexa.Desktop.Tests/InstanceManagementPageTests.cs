@@ -77,7 +77,7 @@ internal static partial class Program
             }, TimeSpan.FromSeconds(10)));
             string? HistorySetting(string? scope) => fixture.Foundation.Host.SettingsPolicy.Read(new(scope)).Value!.Values.Single(item => item.Key == "recovery.keep-history").Value.Value;
             AssertEqual("false", HistorySetting(instance));
-            Emit(fixture.Intents, "ui.settings.choice", FindByKey(fixture.Shell, scene, "SettingsOption.recovery.keep-history.true").Entity);
+            Emit(fixture.Intents, "ui.settings.edit", FindByKey(fixture.Shell, scene, "SettingsSelector.recovery.keep-history").Entity);
             scene = fixture.Shell.Render(new(1000, 650));
             AssertTrue(SpinWait.SpinUntil(() => HistorySetting(instance) == "true", TimeSpan.FromSeconds(5)));
             AssertEqual("false", HistorySetting(null));
@@ -197,7 +197,9 @@ internal static partial class Program
             AssertTrue(scene.Nodes.Any(node => node.RasterImage?.FitToBounds == true));
             Emit(fixture.Intents, "ui.settings.management.action", card.Entity);
             scene = fixture.Shell.Render(new(1000, 650));
-            AssertTrue(scene.Nodes.Any(node => node.Text == "图像尺寸"));
+            var imageStatus = FindByKey(fixture.Shell, scene, "ScreenshotPreviewStatus");
+            AssertFalse(string.IsNullOrWhiteSpace(imageStatus.Text));
+            AssertEqual("lucide/x", FindByKey(fixture.Shell, scene, "ScreenshotPreview.Close").ImageSource);
             Emit(fixture.Intents, "ui.settings.screenshot-preview.action", FindByKey(fixture.Shell, scene, "ScreenshotPreview.Close").Entity);
             scene = fixture.Shell.Render(new(1000, 650));
             AssertTrue(scene.Nodes.Any(node => fixture.Shell.Tree.Name(node.Entity) == "ManagementScreenshot.screen.png"));

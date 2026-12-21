@@ -54,6 +54,7 @@ public sealed partial class AvaloniaUiSceneSurface
             AvaloniaUiMotion.Cancel(this, ("slide-y", entity));
         }
 
+        AvaloniaUiSceneNodeControl? hint = null;
         _childIndexes.Clear();
         for (int index = 0; index < Children.Count; index++) _childIndexes[Children[index]] = index;
         for (int index = 0; index < nodes.Length; index++)
@@ -80,6 +81,8 @@ public sealed partial class AvaloniaUiSceneSurface
             control.SetThemeResources(ResourcesFor(node.ThemeActivationGeneration));
             control.SetRasterPresentationEnabled(_rasterPresentationEnabled);
             control.Apply(in node, new XsrUiSize(Bounds.Width, Bounds.Height));
+            if ((node.IsHovered || node.IsFocusVisible) && (hint is null || node.IsHovered) && control.HasIconHint)
+                hint = control;
             DriveSegmentReveal(in node);
             DriveSegmentScroll(in node);
             DriveScrollInertia(in node);
@@ -96,6 +99,7 @@ public sealed partial class AvaloniaUiSceneSurface
             }
         }
 
+        UpdateIconHint(hint);
         ConfigureSelectionRelationships(scene);
         RunPageEnterAnimationsIfNavigated(scene);
         ApplyOutgoingLayers(scene);

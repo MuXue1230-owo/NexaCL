@@ -53,7 +53,7 @@ internal static partial class Program
         AssertTrue(shell.Renderer.Activate(FindByKey(shell, scene, "WidgetEchoIndicator").Entity));
         scene = shell.Render(size);
         AssertEqual("回声洞", FindByKey(shell, scene, "EchoTitle").Text);
-        AssertEqual("玩家投稿的趣闻会在这里展示。投稿功能即将在官网开放。", FindByKey(shell, scene, "EchoMessage").Text);
+        AssertEqual("玩家趣闻投稿即将开放", FindByKey(shell, scene, "EchoMessage").Text);
         AssertTrue(FindByKey(shell, scene, "WidgetEchoIndicator").Label!.Contains("当前卡片", StringComparison.Ordinal));
         AssertClose(16, FindByKey(shell, scene, "WidgetEchoDot").Rect.Height);
         AssertClose(58, FindByKey(shell, scene, "WidgetIndicators").Rect.Height);
@@ -184,6 +184,8 @@ internal static partial class Program
         AssertTrue(fixture.Service.AddProfile(new LaunchProfile { Username = "Now ready" }).IsSuccess);
         scene = fixture.Shell.Render(new XsrUiSize(850, 500));
         AssertEqual("启动游戏", FindByKey(fixture.Shell, scene, "LaunchButtonText").Text);
+        AssertEqual("lucide/play", FindByKey(fixture.Shell, scene, "LaunchPlayIcon").ImageSource);
+        AssertFalse(HasKey(fixture.Shell, scene, "LaunchDownloadIcon"));
         AssertTrue(FindByKey(fixture.Shell, scene, "LaunchButton").IsEnabled);
     }
 

@@ -1,9 +1,9 @@
 /* Existing product visual rules. Layout/behavior remain state driven. */
 .capsule { Background: #e0eafd; Foreground: #0b5bcb; Hover: #cfe1fe; }
 #CardAccount, #CardVersion, #CardAbout { Background: #fffffff1; Foreground: #343d4a; Border: #e4e9f0; BorderWidth: 1; CornerRadius: 12; Surface: Solid; }
-#AccountHeader { Foreground: #343d4a; FontSize: 18; FontWeight: 600; }
-#VersionHeader, #AboutTitle, #TriviaTitle, #EchoTitle { Foreground: #606c7c; FontSize: 12; FontWeight: 600; }
-#AboutMessage, #TriviaMessage, #EchoMessage { Foreground: #343d4a; FontSize: 14; FontWeight: 600; WrapText: true; }
+#AccountHeader, #VersionHeader { Foreground: #343d4a; FontSize: 18; FontWeight: 600; }
+#AboutTitle, #TriviaTitle, #EchoTitle { Foreground: #343d4a; FontSize: 17; FontWeight: 600; TextAlignment: Center; }
+#AboutMessage, #TriviaMessage, #EchoMessage { Foreground: #606c7c; FontSize: 14; WrapText: true; TextAlignment: Center; }
 #WidgetAboutIndicator, #WidgetTriviaIndicator, #WidgetEchoIndicator { Background: transparent; Foreground: #343d4a; CornerRadius: 3; Hover: #e0eafd; Surface: Solid; }
 #WidgetAboutDot, #WidgetTriviaDot, #WidgetEchoDot { Background: #0b5bcb; Foreground: #343d4a; CornerRadius: 3; Surface: Solid; }
 #AccountKind { Foreground: #606c7c; FontSize: 13; TextAlignment: Center; }

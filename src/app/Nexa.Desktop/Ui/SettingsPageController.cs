@@ -401,6 +401,11 @@ internal sealed partial class SettingsPageController : IDisposable
             var value = _values?.Values.FirstOrDefault(item => item.Key == editor.Entry.SettingKey);
             if (value is null) continue;
             string raw = value.Value.Value ?? "";
+            if (editor.Entry.Definition!.Kind == SettingsValueKind.Boolean)
+            {
+                ReloadCatalog(editor.Button, ("checked", Flag(IsSettingOn(editor.Entry, raw))));
+                continue;
+            }
             if (editor.Input.IsAssigned && value.Value.Mode != SettingsOverrideMode.Auto
                 && !(editor.Entry.SettingKey == "java.runtime" && (raw == SettingsPolicySchema.InstanceJavaRuntime || SettingsPolicySchema.TryJavaMajor(raw, out _) || SettingsPolicySchema.TryRelativeJava(raw, out _)))
                 && !_shell.Renderer.Focused.Equals(editor.Input))
@@ -442,7 +447,7 @@ internal sealed partial class SettingsPageController : IDisposable
             }
         }
         string raw = selectedValue ?? (editor.Input.IsAssigned ? _shell.Tree.GetComponent<XsrUiTextInput>(editor.Input)!.ReadDraft()
-            : editor.Entry.Definition!.Kind == SettingsValueKind.Boolean ? (current == "true" ? "false" : "true") : (current == "fullscreen" ? "windowed" : "fullscreen"));
+            : editor.Entry.Definition!.Kind == SettingsValueKind.Boolean ? (bool.TryParse(current, out bool on) && on ? "false" : "true") : (current == "fullscreen" ? "windowed" : "fullscreen"));
         var value = editor.Entry.Definition!.SupportsAuto && selectedValue == "auto"
             || editor.Entry.SettingKey == "java.runtime" && string.IsNullOrWhiteSpace(raw)
             ? new SettingsOverride(SettingsOverrideMode.Auto) : new(SettingsOverrideMode.Custom, raw);

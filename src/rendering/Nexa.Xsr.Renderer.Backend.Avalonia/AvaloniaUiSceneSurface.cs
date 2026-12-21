@@ -207,6 +207,7 @@ public sealed partial class AvaloniaUiSceneSurface : Panel, IDisposable
             _disposed = true;
         }
 
+        UpdateIconHint(null);
         ReleasePointerOwnership();
         _themeAnimationTimer?.Stop();
         RetireThemeResize();
