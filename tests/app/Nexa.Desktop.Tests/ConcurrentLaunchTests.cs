@@ -37,6 +37,10 @@ internal static partial class Program
         fixture.Store.Publish(fixture.Store.Resolve(MinecraftLaunchProgressState.SnapshotKey), attempts[0].ToSnapshot() with { Attempts = attempts });
         scene = fixture.Shell.Render(size);
         AssertEqual("50%", FindByKey(fixture.Shell, scene, "LaunchingPercentValue").Text);
+        var ring = FindByKey(fixture.Shell, scene, "LaunchProgressFill");
+        AssertTrue(ring.ProgressRing is { Indeterminate: false });
+        // The native backend animates the presented value toward this attempt's target.
+        AssertClose(0.5, fixture.Shell.Tree.GetComponent<XsrUiProgress>(ring.Entity)!.Target);
         Emit(fixture.Intents, "ui.launch.cancel");
         AssertTrue(SpinWait.SpinUntil(() => recording.LastCancelledAttempt == b, TimeSpan.FromSeconds(3)));
         AssertFalse(recording.LastCancelledAttempt == a);

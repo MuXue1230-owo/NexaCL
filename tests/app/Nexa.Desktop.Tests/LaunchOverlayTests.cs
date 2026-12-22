@@ -44,6 +44,7 @@ internal static partial class Program
         AssertEqual("初始化", FindByKey(fixture.Shell, scene, "LaunchingStageValue").Text);
         AssertEqual("等待账户档案", FindByKey(fixture.Shell, scene, "LaunchingMethodValue").Text);
         AssertEqual("0%", FindByKey(fixture.Shell, scene, "LaunchingPercentValue").Text);
+        AssertTrue(FindByKey(fixture.Shell, scene, "LaunchProgressFill").ProgressRing is { Indeterminate: true });
         AssertFalse(HasKey(fixture.Shell, scene, "LaunchingSpeedRow"));
         AssertTrue(HasKey(fixture.Shell, scene, "LaunchingCancelButton"));
         var card = FindByKey(fixture.Shell, scene, "LaunchingCard").Rect;
@@ -101,7 +102,7 @@ internal static partial class Program
         fixture.Shell.Renderer.SetProgressPresentation(fill.Entity, 0.25d);
         scene = fixture.Shell.Render(new XsrUiSize(850, 500));
         fill = FindByKey(fixture.Shell, scene, "LaunchProgressFill");
-        AssertTrue(fill.ProgressRing is { Indeterminate: true });
+        AssertTrue(fill.ProgressRing is { Indeterminate: false, Value: 0.25 });
         AssertClose(40, fill.Rect.Width); AssertClose(40, fill.Rect.Height);
 
         // The launched report switches the title to the legacy launched wording.
@@ -169,6 +170,8 @@ internal static partial class Program
         AssertClose(select.Y, accept.Y);
         AssertTrue(accept.X >= select.X + select.Width);
         AssertTrue(HasKey(fixture.Shell, scene, "LaunchingHintBox"));
+        XsrUiSceneNode hint = FindByKey(fixture.Shell, scene, "LaunchingHintValue");
+        AssertTrue(hint.VisualStyle.WrapText && hint.Rect.Height >= 2 * hint.VisualStyle.FontSize * 1.4);
         AssertEqual(XsrUiSemanticRole.Dialog, FindByKey(fixture.Shell, scene, "DialogCard").Role);
         AssertRectClose(new XsrUiRect(0, 0, 850, 500), FindByKey(fixture.Shell, scene, "DialogLayer").Rect);
         AssertFalse(FindByKey(fixture.Shell, scene, "LaunchingCancelButton").IsAccessible);

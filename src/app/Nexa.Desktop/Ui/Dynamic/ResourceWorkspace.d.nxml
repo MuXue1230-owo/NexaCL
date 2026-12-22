@@ -1,7 +1,7 @@
 <nxml-dynamic>
   <ContentHost Key="ResourceWorkspace" Class="resource-workspace">
     <StackPanel Key="ResourcesLayout" Class="layout-ResourcesPage-ResourcesLayout">
-      <StackPanel Key="ResourceCategories" Class="layout-ResourcesPage-ResourceCategories">
+      <StackPanel Key="ResourceCategories" Orientation="{data headerDirection}" Height="{data headerHeight}" Class="layout-ResourcesPage-ResourceCategories">
         <StackPanel Key="ResourceCategory" SegmentThumb="ResourceCategoryThumb" Scroll="true" ScrollGesture="true" Class="resource-base resource-track resource-track-fill">
           <ContentHost Key="ResourceCategoryThumb" IsVisible="false" TransitionKey="ResourceCategoryThumb" Class="resource-thumb" />
           <Button Key="ResourceCategory.0" Content="收藏" Command="ui.resources.action" Selected="{data ResourceCategory.0_selected}" Enabled="{data ResourceCategory.0_enabled}" Width="{data ResourceCategory.0_width}" Class="resource-base resource-option" Label="收藏" />
@@ -23,10 +23,10 @@
         <StackPanel Class="resource-search-surface">
           <TextInput Key="ResourceSearch" Label="搜索资源" Placeholder="搜索资源" Class="resource-base resource-search" />
         </StackPanel>
-        <Button Key="ResourceSearchButton" Content="{data searchCaption}" Localize="{data searchLocalize}" Command="ui.resources.action" Class="resource-base resource-button resource-search-button" Label="{data searchCaption}" />
+        <Button Key="ResourceSearchButton" Icon="nexa/search" Content="{data searchCaption}" Localize="{data searchLocalize}" Command="ui.resources.action" Class="resource-base resource-button resource-search-button" Label="{data searchCaption}" />
         <Button Key="ResourceCurrentInstance" Content="当前版本" Enabled="{data currentEnabled}" Command="ui.resources.action" Class="resource-base resource-button resource-current" Label="当前版本" />
-        <Button Key="ResourceReset" Content="重置" Command="ui.resources.action" Class="resource-base resource-button resource-reset" Label="重置" />
-        <Button Key="ResourceImportModpack" Content="导入整合包" IsVisible="{data importModpackVisible}" Command="ui.resources.action" Class="resource-base resource-button resource-import" Label="导入整合包" />
+        <Button Key="ResourceReset" Icon="nexa/reset" Command="ui.resources.action" Class="resource-base resource-button resource-reset" Label="重置" />
+        <Button Key="ResourceImportModpack" Icon="nexa/folder-open" Content="导入整合包" IsVisible="{data importModpackVisible}" Command="ui.resources.action" Class="resource-base resource-button resource-import" Label="导入整合包" />
       </StackPanel>
       <Dynamic Key="ResourceFilterSlot" />
       <Dynamic Key="ResourceExtensionCard" IsVisible="{data extensionVisible}" Scroll="true" ScrollGesture="true" Class="layout-ResourcesPage-ResourceExtensionCard resource-base resource-extension" />
@@ -49,7 +49,7 @@
           <Button Key="ResourceNetwork.0" Content="镜像优先" Command="ui.resources.action" Selected="{data ResourceNetwork.0_selected}" Enabled="{data ResourceNetwork.0_enabled}" Width="{data ResourceNetwork.0_width}" Class="resource-base resource-option resource-option-small" Label="镜像优先" />
           <Button Key="ResourceNetwork.1" Content="官方优先" Command="ui.resources.action" Selected="{data ResourceNetwork.1_selected}" Enabled="{data ResourceNetwork.1_enabled}" Width="{data ResourceNetwork.1_width}" Class="resource-base resource-option resource-option-small" Label="官方优先" />
         </StackPanel>
-        <Button Key="ResourcePrevious" Content="返回顶部" Command="ui.resources.action" Enabled="{data previousEnabled}" Class="resource-base resource-button resource-page-button" Label="返回顶部" />
+        <Button Key="ResourcePrevious" Icon="nexa/arrow-up" Command="ui.resources.action" Enabled="{data previousEnabled}" Class="resource-base resource-button resource-top-button" Label="返回顶部" />
         <Button Key="ResourceNext" Content="{data nextCaption}" Localize="false" Command="ui.resources.action" Enabled="{data nextEnabled}" Class="resource-base resource-button resource-page-button" Label="{data nextCaption}" />
       </StackPanel>
     </StackPanel>

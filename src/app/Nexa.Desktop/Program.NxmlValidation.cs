@@ -82,7 +82,11 @@ internal static partial class Program
         Console.WriteLine("Dynamic storage validation passed: backup and AI slots, migration, cleanup and transfer controls; no filesystem changes.");
         intents.Emit(XsrSemanticId.Parse("ui.settings.section"), Find("SettingsNav.general"), XsrCorrelationId.Create());
         shell.Render(new(1280, 800));
-        if (shell.Tree.GetComponent<XsrUiSegmentedTrack>(Find("SettingsSelector.general.single-instance")) is null)
+        var singleInstance = Find("SettingsSelector.general.single-instance");
+        if (shell.Tree.GetComponent<XsrUiToggle>(singleInstance) is null
+            || shell.Tree.GetComponent<XsrUiSemantic>(singleInstance)?.Role != XsrUiSemanticRole.Switch
+            || shell.Tree.GetComponent<XsrUiCommandBinding>(singleInstance)?.Command.Value != "ui.settings.edit"
+            || shell.Tree.GetComponent<XsrUiSegmentedTrack>(Find("SettingsSelector.general.region")) is null)
             throw new InvalidOperationException("Editable general settings did not load.");
         Console.WriteLine("Dynamic general validation passed: editable general settings.");
         shell.Stage.Navigation.Replace(previous);
@@ -544,6 +548,8 @@ internal static partial class Program
                 new Dictionary<string, string>
                 {
                     ["avatar"] = LaunchProfilePresentation.Avatar(""),
+                    ["indeterminate"] = "true",
+                    ["action_min"] = "0",
                     ["memory_automatic"] = "false",
                     ["memory_deep"] = "false",
                     ["memory_before_launch"] = "false",

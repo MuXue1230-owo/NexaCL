@@ -1,7 +1,7 @@
 <nxml-dynamic>
   <ContentHost Key="LaunchingHost" Class="launch-install-launching-host">
     <StackPanel Key="LaunchingCard" Class="layout-LaunchingPage-LaunchingCard">
-      <ProgressRing Key="LaunchProgressFill" Value="{state minecraft.launch.progress}" Label="启动进度" Indeterminate="true" Width="40" Height="40" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,24,0,0" />
+      <ProgressRing Key="LaunchProgressFill" Value="{state launch.launching.fraction}" Label="启动进度" Indeterminate="{data indeterminate}" Width="40" Height="40" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,24,0,0" />
       <Text Key="LaunchingTitle" Localize="false" Content="{state launch.launching.title}" Class="layout-LaunchingPage-LaunchingTitle" />
       <Text Key="LaunchingName" Localize="false" Content="{state launch.launching.name}" Class="layout-LaunchingPage-LaunchingName" />
       <StackPanel Key="LaunchingBody" Class="layout-LaunchingPage-LaunchingBody">
@@ -31,8 +31,8 @@
         </ContentHost>
       </StackPanel>
       <StackPanel Class="launch-start-actions">
-      <Button Weight="1" Margin="0,0,0,0" Key="LaunchingBackgroundButton" Content="在后台继续启动" Command="ui.launch.background" Class="layout-LaunchingPage-LaunchingCancelButton" />
-      <Button Weight="1" Margin="0,0,0,0" Key="LaunchingCancelButton" Localize="false" Label="{state launch.launching.cancel-label}" Content="{state launch.launching.cancel-label}" Command="ui.launch.cancel" Class="layout-LaunchingPage-LaunchingCancelButton" />
+        <Button Weight="1" Margin="0,0,0,0" Key="LaunchingBackgroundButton" Icon="lucide/arrow-right" Label="在后台继续启动" Content="在后台继续启动" Command="ui.launch.background" Class="layout-LaunchingPage-LaunchingCancelButton" />
+        <Button Weight="1" Margin="0,0,0,0" Key="LaunchingCancelButton" Localize="false" Label="{state launch.launching.cancel-label}" Content="{state launch.launching.cancel-label}" Command="ui.launch.cancel" Class="layout-LaunchingPage-LaunchingCancelButton" />
       </StackPanel>
       <ContentHost Key="LaunchingBottomInset" Class="layout-LaunchingPage-LaunchingBottomInset" />
     </StackPanel>

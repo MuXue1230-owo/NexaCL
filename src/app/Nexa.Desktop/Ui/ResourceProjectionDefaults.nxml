@@ -1,5 +1,7 @@
 <nxml-page>
   <Page>
+    <Node Recipe="Text" Kind="ResourceProjection" Key="headerDirection" Content="Horizontal" />
+    <Node Recipe="Text" Kind="ResourceProjection" Key="headerHeight" Content="34" />
     <Node Recipe="Text" Kind="ResourceProjection" Key="ResourceCategory.0_selected" Content="false" />
     <Node Recipe="Text" Kind="ResourceProjection" Key="ResourceCategory.0_enabled" Content="true" />
     <Node Recipe="Text" Kind="ResourceProjection" Key="ResourceCategory.0_width" Content="62" />

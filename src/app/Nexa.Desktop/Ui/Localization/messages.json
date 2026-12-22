@@ -1,4 +1,5 @@
 [
+  {"source": "跟随语言", "en": "Match UI", "zh-Hant": "跟隨語言"},
   {"source": "另有 {data count} 项未显示，选择仍然安装会一并跳过。", "en": "{data count} more items are hidden. Install anyway also skips those items.", "zh-Hant": "另有 {data count} 項未顯示，選擇仍然安裝會一併略過。"},
   {"source": "整合包缺少 {data count} 个文件", "en": "Missing files in this modpack ({data count})", "zh-Hant": "整合包缺少 {data count} 個檔案"},
   {"source": "仍然安装可能导致游戏无法启动、功能异常或存档内容缺失。缺项清单会保存在实例的 Nexa/ModpackMissingFiles.txt。", "en": "Installing with missing files may prevent the game from starting, break features, or remove content from your worlds. See Nexa/ModpackMissingFiles.txt in the instance folder for the missing files.", "zh-Hant": "繼續安裝可能導致遊戲無法啟動、功能異常或存檔內容缺失。缺項清單會儲存在實例的 Nexa/ModpackMissingFiles.txt。"},
@@ -135,7 +136,6 @@
   {"source":"更新源尚未发布独立 Sidecar 更新。","en":"The update source has not published standalone Sidecar updates yet.","zh-Hant":"更新來源尚未發布獨立 Sidecar 更新。"},
   {"source":"更新通道 · {data channel}","en":"Update channel · {data channel}","zh-Hant":"更新通道 · {data channel}"},
   {"source":"更新通道 · {0}","en":"Update channel · {0}","zh-Hant":"更新通道 · {0}","template":true},
-  {"source":"本轮引导已完成，现在可以继续使用 NexaCL。","en":"Setup is complete. You can continue using NexaCL.","zh-Hant":"本輪引導已完成，現在可以繼續使用 NexaCL。"},
   {"source":"检查启动器与 Sidecar 的可用更新。","en":"Check for launcher and Sidecar updates.","zh-Hant":"檢查啟動器與 Sidecar 的可用更新。"},
   {"source":"检查更新以获取 Sidecar 新版本。","en":"Check for updates to get new Sidecar versions.","zh-Hant":"檢查更新以取得 Sidecar 新版本。"},
   {"source":"欢迎回来","en":"Welcome back","zh-Hant":"歡迎回來"},
@@ -146,9 +146,9 @@
   {"source":"正在检查 Sidecar 更新…","en":"Checking for Sidecar updates…","zh-Hant":"正在檢查 Sidecar 更新…"},
   {"source":"正在验证更新签名…","en":"Verifying update signatures…","zh-Hant":"正在驗證更新簽章…"},
   {"source":"正在验证签名…","en":"Verifying signatures…","zh-Hant":"正在驗證簽章…"},
-  {"source":"让我们完成新的设置","en":"Let's finish your new setup","zh-Hant":"讓我們完成新的設定"},
+  {"source":"完成新设置","en":"Finish setup","zh-Hant":"完成新設定"},
   {"source":"请先更新启动器，再安装此 Sidecar。","en":"Update the launcher before installing this Sidecar.","zh-Hant":"請先更新啟動器，再安裝此 Sidecar。"},
-  {"source":"这次只会显示你尚未完成的新引导。之前的设置会保留。","en":"Only unfinished setup pages will appear. Your existing settings are kept.","zh-Hant":"這次只會顯示你尚未完成的新引導。之前的設定會保留。"},
+  {"source":"只显示未完成的步骤，原有设置会保留。","en":"Only the remaining steps are shown. Your settings are saved.","zh-Hant":"只顯示未完成的步驟，原有設定會保留。"},
   {"source":"重新启动以应用 Sidecar 更新","en":"Restart to apply Sidecar updates","zh-Hant":"重新啟動以套用 Sidecar 更新"},
 
   {"source":"已复制到剪贴板。","en":"Copied to clipboard.","zh-Hant":"已複製到剪貼簿。"},
@@ -1668,16 +1668,6 @@
     "zh-Hant": "□ 選擇"
   },
   {
-    "source": "□ 隐藏前置",
-    "en": "□ Hide libraries",
-    "zh-Hant": "□ 隱藏前置"
-  },
-  {
-    "source": "□ 隐藏已有",
-    "en": "□ Hide installed",
-    "zh-Hant": "□ 隱藏已有"
-  },
-  {
     "source": "✓  测试版本必须启用",
     "en": "✓ Required for test builds",
     "zh-Hant": "✓  測試版本必須啟用"
@@ -1696,16 +1686,6 @@
     "source": "✓ 已选择",
     "en": "✓ Selected",
     "zh-Hant": "✓ 已選擇"
-  },
-  {
-    "source": "✓ 隐藏前置",
-    "en": "✓ Hide libraries",
-    "zh-Hant": "✓ 隱藏前置"
-  },
-  {
-    "source": "✓ 隐藏已有",
-    "en": "✓ Hide installed",
-    "zh-Hant": "✓ 隱藏已有"
   },
   {
     "source": "1 / 4 · 欢迎",
@@ -3239,9 +3219,9 @@
     "zh-Hant": "光影需要 Iris / OptiFine 等支援，否則版本頁不會顯示光影入口。"
   },
   {
-    "source": "还没有账户档案。\n添加正版或离线账户后即可启动游戏。",
-    "en": "No account profiles yet.\nAdd a Microsoft or offline account to start playing.",
-    "zh-Hant": "還沒有帳戶檔案。\n添加正版或離線帳戶後即可啟動遊戲。"
+    "source": "还没有账户档案",
+    "en": "No accounts yet",
+    "zh-Hant": "還沒有帳戶檔案"
   },
   {
     "source": "还原",
@@ -4835,9 +4815,9 @@
     "zh-Hant": "清理"
   },
   {
-    "source": "玩家投稿的趣闻会在这里展示。投稿功能即将在官网开放。",
-    "en": "Stories shared by players will appear here. Submissions open on the website soon.",
-    "zh-Hant": "玩家投稿的趣聞會在這裡展示。投稿功能即將在官網開放。"
+    "source": "玩家趣闻投稿即将开放",
+    "en": "Player submissions are coming soon",
+    "zh-Hant": "玩家趣聞投稿即將開放"
   },
   {
     "source": "请每次拖入一个文件或文件夹。",
@@ -4980,9 +4960,9 @@
     "zh-Hant": "確認以下選擇。開始使用后，NexaCL 會自動重新打開。"
   },
   {
-    "source": "让每一次出发都更简单。Nexa 是由社区独立维护的跨平台 Minecraft 启动器。",
-    "en": "A simpler way to start. Nexa is an independently maintained, cross-platform Minecraft launcher.",
-    "zh-Hant": "讓每一次出發都更簡單。Nexa 是由社區獨立維護的跨平臺 Minecraft 啟動器。"
+    "source": "由社区独立维护的跨平台 Minecraft 启动器",
+    "en": "An independent, community-maintained Minecraft launcher for desktop",
+    "zh-Hant": "由社群獨立維護的跨平台 Minecraft 啟動器"
   },
   {
     "source": "热门",
@@ -5690,11 +5670,6 @@
     "zh-Hant": "圖標"
   },
   {
-    "source": "图像尺寸",
-    "en": "Image dimensions",
-    "zh-Hant": "圖像尺寸"
-  },
-  {
     "source": "图形初始化失败。请检查显卡驱动。",
     "en": "Graphics initialization failed. Check the graphics driver.",
     "zh-Hant": "圖形初始化失敗。請檢查顯示卡驅動。"
@@ -5830,9 +5805,9 @@
     "zh-Hant": "未選擇帳戶"
   },
   {
-    "source": "未找到可启动的游戏版本",
-    "en": "No launchable game version found",
-    "zh-Hant": "未找到可啟動的游戲版本"
+    "source": "暂无可启动版本",
+    "en": "No playable versions",
+    "zh-Hant": "暫無可啟動版本"
   },
   {
     "source": "未知",
@@ -6080,9 +6055,9 @@
     "zh-Hant": "系統"
   },
   {
-    "source": "系统 / 浅色 / 深色",
-    "en": "System / Light / Dark",
-    "zh-Hant": "系統 / 淺色 / 深色"
+    "source": "颜色模式",
+    "en": "Color mode",
+    "zh-Hant": "顏色模式"
   },
   {
     "source": "系统版本",
@@ -7721,8 +7696,8 @@
   },
   {
     "source": "账户安全存储不可用，原档案已保留。\n请解锁系统密钥库并重启后重试。",
-    "en": "Secure account storage is unavailable. Original profiles were kept.\nUnlock the system key store and restart to retry.",
-    "zh-Hant": "帳戶安全存儲不可用，原檔案已保留。\n請解鎖系統密鑰庫并重啟后重試。"
+    "en": "Secure storage unavailable. Profiles kept.\nUnlock the system key store and restart NexaCL.",
+    "zh-Hant": "無法存取帳戶安全儲存區，原有檔案已保留。\n請解鎖系統金鑰庫並重新啟動 NexaCL。"
   },
   {
     "source": "账户操作未注册。",
@@ -10226,13 +10201,13 @@
   },
   {
     "source": "系统区域",
-    "zh-Hant": "系統區域",
-    "en": "System region"
+    "en": "System",
+    "zh-Hant": "系統區域"
   },
   {
     "source": "中国大陆",
-    "zh-Hant": "中國大陸",
-    "en": "China mainland"
+    "en": "Mainland China",
+    "zh-Hant": "中國大陸"
   },
   {
     "source": "中国台湾",
@@ -10241,8 +10216,8 @@
   },
   {
     "source": "美国",
-    "zh-Hant": "美國",
-    "en": "United States"
+    "en": "US",
+    "zh-Hant": "美國"
   },
   {
     "source": "用于日期和数字；更改后重启生效。",

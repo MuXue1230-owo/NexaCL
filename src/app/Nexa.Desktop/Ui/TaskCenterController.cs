@@ -415,6 +415,7 @@ internal sealed class TaskCenterController : IDisposable
             },
             ["progress"] = Math.Clamp(entry.Progress, 0d, 1d).ToString(CultureInfo.InvariantCulture),
             ["active"] = Flag(!entry.IsTerminal),
+            ["indeterminate"] = Flag(!entry.IsTerminal && entry.Progress <= 0),
             ["show-meta"] = Flag(entry.TotalFiles > 0 || entry.SpeedBytesPerSecond > 0 && !entry.IsTerminal),
             ["files"] = entry.TotalFiles > 0 ? TaskFormat("TaskFiles", new() { ["completed"] = Number(entry.CompletedFiles), ["total"] = Number(entry.TotalFiles) }) : "",
             ["speed"] = entry.SpeedBytesPerSecond > 0 && !entry.IsTerminal ? FormatSpeed(entry.SpeedBytesPerSecond) : "",
@@ -426,6 +427,7 @@ internal sealed class TaskCenterController : IDisposable
             ["can-retry"] = Flag(entry.CanRetry),
             ["has-steps"] = Flag(hasSteps),
             ["expanded"] = Flag(hasSteps && expanded),
+            ["details-icon"] = expanded ? "lucide/chevron-up" : "lucide/chevron-down",
             ["details"] = TaskTerm(expanded ? "task.collapse" : "task.expand"),
             ["details-label"] = TaskTerm(expanded ? "task.collapse-label" : "task.expand-label"),
         });

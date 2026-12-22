@@ -17,7 +17,7 @@ internal static partial class Program
         var timeline = fixture.Find("RecoveryTimeline");
         var offline = fixture.Find("InstanceOfflineReadiness");
         var check = fixture.Find("InstanceOfflineReadiness.Check");
-        var policy = fixture.Find("SettingsOption.recovery.keep-history.true");
+        var policy = fixture.Find("SettingsSelector.recovery.keep-history");
         fixture.Click("InstanceOfflineReadiness.Check");
         AssertEqual(1, fixture.OfflineReads.Count);
         AssertTrue(shell.Renderer.Focus(policy, showIndicator: false));
@@ -64,9 +64,10 @@ internal static partial class Program
 
         // Change one committed policy to request a new management snapshot. Existing
         // timeline points and the offline action remain owned by their current page.
-        bool selected = shell.Tree.GetComponent<XsrUiSelection>(policy)!.IsSelected;
-        fixture.Click("SettingsOption.recovery.keep-history." + (selected ? "false" : "true"), "ui.settings.choice");
+        bool selected = shell.Tree.GetComponent<XsrUiToggle>(policy)!.IsChecked;
+        fixture.Click("SettingsSelector.recovery.keep-history", "ui.settings.edit");
         fixture.Wait(() => fixture.ManagementReads.Count == 2);
+        fixture.Wait(() => shell.Tree.GetComponent<XsrUiToggle>(fixture.Find("SettingsSelector.recovery.keep-history"))!.IsChecked != selected);
         fixture.CompleteManagement(1, 3);
         fixture.Wait(() => fixture.TimelineRows().Length == 3);
         AssertEqual(timeline, fixture.Find("RecoveryTimeline"));

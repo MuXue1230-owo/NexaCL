@@ -107,9 +107,9 @@ internal static partial class Program
                     return mirror.IsAssigned && fixture.Shell.Tree.GetComponent<XsrUiSelection>(mirror)?.IsSelected == true;
                 }, TimeSpan.FromSeconds(5)));
                 AssertTrue(RegionalFind(fixture.Shell, mainland.Page, "SettingsSelector.network.game-source").IsAssigned);
-                var mirrorProvider = RegionalFind(fixture.Shell, mainland.Page, "SettingsOption.network.provider-mirror.false");
+                var mirrorProvider = RegionalFind(fixture.Shell, mainland.Page, "SettingsSelector.network.provider-mirror");
                 AssertTrue(mirrorProvider.IsAssigned);
-                AssertTrue(fixture.Shell.Tree.GetComponent<XsrUiSelection>(mirrorProvider)!.IsSelected);
+                AssertFalse(fixture.Shell.Tree.GetComponent<XsrUiToggle>(mirrorProvider)!.IsChecked);
                 AssertFalse(RegionalFind(fixture.Shell, mainland.Page, "NetworkMirrorResolution").IsAssigned);
                 Emit(fixture.Intents, "ui.settings.section", RegionalFind(fixture.Shell, mainland.Page, "SettingsNav.about"));
                 fixture.Shell.Render(new(1000, 800));

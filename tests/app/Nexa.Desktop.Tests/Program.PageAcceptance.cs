@@ -31,11 +31,16 @@ internal static partial class Program
         AssertEqual("版本", FindByKey(fixture.Shell, scene, "VersionHeader").Text);
         AssertEqual("关于 Nexa", FindByKey(fixture.Shell, scene, "AboutTitle").Text);
 
-        AssertTrue(FindByKey(fixture.Shell, scene, "AccountHint").Text!.Contains("还没有账户档案", StringComparison.Ordinal));
+        AssertEqual("还没有账户档案", FindByKey(fixture.Shell, scene, "AccountHint").Text);
+        AssertEqual("lucide/user", FindByKey(fixture.Shell, scene, "AccountStatusIcon").ImageSource);
+        AssertFalse(HasKey(fixture.Shell, scene, "AccountStorageWarning"));
         AssertFalse(HasKey(fixture.Shell, scene, "AccountName"));
         // Empty states offer one obvious next step and hide actions that cannot apply yet.
         XsrUiSceneNode emptyAdd = FindByKey(fixture.Shell, scene, "AccountEmptyAdd");
         AssertTrue(emptyAdd.IsClickable && emptyAdd.Rect.Height >= 40);
+        XsrUiRect launch = FindByKey(fixture.Shell, scene, "LaunchButton").Rect;
+        AssertClose(launch.Y, emptyAdd.Rect.Y);
+        AssertClose(launch.Height, emptyAdd.Rect.Height);
         AssertFalse(HasKey(fixture.Shell, scene, "InstanceModify"));
         AssertFalse(HasKey(fixture.Shell, scene, "InstanceSettings"));
         AssertEqual(
@@ -52,7 +57,9 @@ internal static partial class Program
             XsrUiTextAlignment.Center,
             FindByKey(fixture.Shell, scene, "LaunchButton").VisualStyle.TextAlignment);
 
-        AssertEqual("未找到可启动的游戏版本", ReadCell(fixture.Store, LaunchPageState.InstanceSummaryKey));
+        AssertEqual("暂无可启动版本", ReadCell(fixture.Store, LaunchPageState.InstanceSummaryKey));
+        AssertEqual("lucide/download", FindByKey(fixture.Shell, scene, "LaunchDownloadIcon").ImageSource);
+        AssertFalse(HasKey(fixture.Shell, scene, "LaunchPlayIcon"));
         // Downloading a game does not require an account. Only launch requires selection.
         AssertEqual("下载游戏", ReadCell(fixture.Store, LaunchPageState.ActionLabelKey));
         AssertTrue(FindByKey(fixture.Shell, scene, "LaunchButton").IsClickable);

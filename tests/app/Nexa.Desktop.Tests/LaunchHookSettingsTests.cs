@@ -29,7 +29,7 @@ internal static partial class Program
         fixture.Shell.Renderer.SetTextInputValue(command, commandDraft);
         Emit(fixture.Intents, "ui.settings.edit", Find("SettingsEdit.game.pre-launch"));
         AssertTrue(SpinWait.SpinUntil(() => { fixture.Shell.Render(new(1000, 650)); return !settings.SettingsWritePending && Read("game.pre-launch") == commandDraft; }, TimeSpan.FromSeconds(5)));
-        Emit(fixture.Intents, "ui.settings.choice", Find("SettingsOption.game.pre-launch-wait.false"));
+        Emit(fixture.Intents, "ui.settings.edit", Find("SettingsSelector.game.pre-launch-wait"));
         AssertTrue(SpinWait.SpinUntil(() => { fixture.Shell.Render(new(1000, 650)); return !settings.SettingsWritePending && Read("game.pre-launch-wait") == "false"; }, TimeSpan.FromSeconds(5)));
         AssertEqual(commandDraft, fixture.Shell.Tree.GetComponent<XsrUiTextInput>(command)!.ReadDraft());
         AssertEqual(wrapperDraft, fixture.Shell.Tree.GetComponent<XsrUiTextInput>(wrapper)!.ReadDraft());

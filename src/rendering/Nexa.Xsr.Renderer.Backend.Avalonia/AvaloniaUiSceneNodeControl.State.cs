@@ -120,6 +120,13 @@ internal sealed partial class AvaloniaUiSceneNodeControl : Control
 
     internal ref readonly XsrUiSceneNode Node => ref _node;
 
+    internal bool HasIconHint => _node.IsEnabled && !_node.IsPressed && _node.IsClickable
+        && _node.ImageSource is { Length: > 0 } && !string.IsNullOrWhiteSpace(_node.Label)
+        && !_node.VisualStyle.HoverExpand
+        && (_node.VisualStyle.NavigationLayout
+            ? _node.Rect.Width <= CollapsedRailCenteringWidth
+            : _node.Role == XsrUiSemanticRole.Button && string.IsNullOrWhiteSpace(_node.Text));
+
     internal AvaloniaUiSceneNodeControl? SelectionContainer => _selectionContainer;
 
     internal IReadOnlyList<AvaloniaUiSceneNodeControl> SelectionItems => _selectionItems;

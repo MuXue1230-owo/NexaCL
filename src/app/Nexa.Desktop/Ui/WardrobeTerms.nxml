@@ -3,7 +3,6 @@
   <Node Recipe="Text" Key="card-source-start" Content="wardrobe-base wardrobe-card-source wardrobe-card-text-start" Localize="false" />
   <Node Recipe="Text" Key="card-title-center" Content="wardrobe-base wardrobe-card-title wardrobe-card-text-center" Localize="false" />
   <Node Recipe="Text" Key="card-title-start" Content="wardrobe-base wardrobe-card-title wardrobe-card-text-start" Localize="false" />
-  <Node Recipe="Text" Key="choice-marker" Content="✓  " Localize="false" />
   <Node Recipe="Text" Key="classic-model" Content="Classic" Localize="false" />
   <Node Recipe="Text" Key="copy.00e98e4bc87c" Content="皮肤已验证，可以上传。" Localize="false" />
   <Node Recipe="Text" Key="copy.09301ef42513" Content="应用外观需要皮肤站的独立授权。" Localize="false" />

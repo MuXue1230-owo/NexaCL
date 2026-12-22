@@ -85,6 +85,7 @@ internal sealed partial class ResourcesPageController : IDisposable
     private bool _started, _disposed, _visible;
     private long _wake;
     private string? _resourcePresentationLanguage;
+    private string? _resourceCaptionStamp;
     internal XsrUiEntityId Page { get; }
     internal XsrUiEntityId DetailPage { get; }
 
@@ -115,8 +116,9 @@ internal sealed partial class ResourcesPageController : IDisposable
             ["provider"] = nameof(ResourceProvider.Modrinth),
             ["tag"] = L(DesktopResourcesText.Raw("copy.a1054434857f")),
             ["loaderVisible"] = "true",
-            ["hideInstalled"] = L(DesktopResourcesText.Raw("copy.b55ae05faf55")),
-            ["hideLibraries"] = L(DesktopResourcesText.Raw("copy.cedf91a64972"))
+            ["checkWidth"] = ResourceCheckWidth(),
+            ["hideInstalled"] = Flag(_hideInstalled),
+            ["hideLibraries"] = Flag(_hideLibraries)
         });
         _search = _entities["ResourceSearch"]; _game = _entities["ResourceGame"]; _loader = _entities["ResourceLoader"];
         InitializeResourceTrack("ResourceCategory", index =>
@@ -169,13 +171,18 @@ internal sealed partial class ResourcesPageController : IDisposable
         if (!visible) { CloseFilter(false); return; }
         UpdateFilter();
         string language = DesktopResourceText.Language(_store);
-        if (_resourcePresentationLanguage is { } previous && previous != language)
+        // A language session can apply the translated captions after this frame's state change.
+        // Refresh retained controls on the next frame too, without issuing another catalog query.
+        string captionStamp = L(DesktopResourcesText.Raw("filter.installed"));
+        bool languageChanged = _resourcePresentationLanguage is { } previous && previous != language;
+        if (languageChanged || _resourceCaptionStamp != captionStamp)
         {
+            _resourceCaptionStamp = captionStamp;
             UpdateFilterCaptions(); UpdateResourceChecks(); _captionRevision = -1;
             if (_sidecarUi is null) WorkspaceResource(("searchCaption", L(DesktopResourcesText.Raw("copy.44ce7ae909bb"))));
-            CancelTranslations();
+            if (languageChanged) CancelTranslations();
             if (_shell.Stage.Navigation.Current == Page && _result is not null)
-            { if (_favoriteMode) ShowFavorites(); else ShowResults(); }
+            { if (_favoriteMode) ShowFavorites(); else { ShowResults(); UpdateContinuousStatus(); } }
             else if (_shell.Stage.Navigation.Current == DetailPage && _detail is not null && !_optionalVisible) ShowDetail();
         }
         _resourcePresentationLanguage = language;

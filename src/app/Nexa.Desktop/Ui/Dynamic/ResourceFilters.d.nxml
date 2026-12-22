@@ -3,8 +3,8 @@
     <Button Key="ResourceGame" Content="{data game}" Label="{data game}" Localize="false" MaxLines="1" TrimOverflow="true" Icon="lucide/chevron-down" Command="ui.resources.action" Class="resource-filter-choice" />
     <Button Key="ResourceLoader" Content="{data loader}" Label="{data loader}" Localize="false" MaxLines="1" TrimOverflow="true" IsVisible="{data loaderVisible}" Icon="lucide/chevron-down" Command="ui.resources.action" Class="resource-filter-choice" />
     <Button Key="ResourceProvider" Content="{data provider}" Label="{data provider}" Localize="false" MaxLines="1" TrimOverflow="true" Icon="lucide/chevron-down" Command="ui.resources.action" Class="resource-filter-choice" />
-    <Button Key="ResourceTag" Content="{data tag}" Label="{data tag}" Localize="false" MaxLines="1" TrimOverflow="true" Icon="lucide/chevron-down" Command="ui.resources.action" Class="resource-filter-choice" />
-    <Button Key="ResourceHideInstalled" Content="{data hideInstalled}" Localize="false" Command="ui.resources.action" Class="resource-base resource-check" Label="{data hideInstalled}" />
-    <Button Key="ResourceHideLibraries" Content="{data hideLibraries}" Localize="false" Command="ui.resources.action" Class="resource-base resource-check" Label="{data hideLibraries}" />
+    <Button Key="ResourceTag" Content="{data tag}" Label="{data tag}" Localize="false" MaxLines="1" TrimOverflow="true" Icon="nexa/filter" Command="ui.resources.action" Class="resource-filter-choice" />
+    <CheckBox Key="ResourceHideInstalled" Width="{data checkWidth}" Checked="{data hideInstalled}" Content="隐藏已有" Label="隐藏已有" Command="ui.resources.action" Class="resource-base resource-check" />
+    <CheckBox Key="ResourceHideLibraries" Width="{data checkWidth}" Checked="{data hideLibraries}" Content="隐藏前置" Label="隐藏前置" Command="ui.resources.action" Class="resource-base resource-check" />
   </StackPanel>
 </nxml-dynamic>

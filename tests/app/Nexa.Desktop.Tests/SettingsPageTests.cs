@@ -324,7 +324,7 @@ internal static partial class Program
         Emit(fixture.Intents, "ui.settings.edit", ShowFormControl("SettingsEdit.game.server").Entity);
         WaitCommitted(() => Read("game.server").Value.Value == "test.invalid:25565");
         scene = fixture.Shell.Render(new(1000, 650));
-        Emit(fixture.Intents, "ui.settings.choice", ShowFormControl("SettingsOption.game.auto-repair.false").Entity);
+        Emit(fixture.Intents, "ui.settings.edit", ShowFormControl("SettingsSelector.game.auto-repair").Entity);
         WaitCommitted(() => Read("game.auto-repair").Value.Value == "false");
         ShowFormControl("SettingsInput.game.memory");
         fixture.Shell.Renderer.SetTextInputValue(input, "6145");
@@ -347,7 +347,7 @@ internal static partial class Program
         Emit(fixture.Intents, "ui.settings.management.action", ShowFormControl("JavaPolicy.Relative.Apply").Entity);
         WaitCommitted(() => Read("java.runtime").Value.Value == "@relative:runtime/jdk/bin/java");
         AssertEqual("false", Read("java.auto-install").Value.Value);
-        Emit(fixture.Intents, "ui.settings.choice", ShowFormControl("SettingsOption.java.auto-install.true").Entity);
+        Emit(fixture.Intents, "ui.settings.edit", ShowFormControl("SettingsSelector.java.auto-install").Entity);
         WaitCommitted(() => Read("java.auto-install").Value.Value == "true");
         scene = fixture.Shell.Render(new(1000, 650));
         Emit(fixture.Intents, "ui.settings.section", FindByKey(fixture.Shell, scene, "SettingsNav.network").Entity);
@@ -359,7 +359,7 @@ internal static partial class Program
         Emit(fixture.Intents, "ui.settings.edit", ShowFormControl("SettingsEdit.network.file-concurrency").Entity);
         WaitCommitted(() => Read("network.file-concurrency").Value.Value == "3");
         scene = fixture.Shell.Render(new(1000, 650));
-        Emit(fixture.Intents, "ui.settings.choice", ShowFormControl("SettingsOption.network.file-retry.false").Entity);
+        Emit(fixture.Intents, "ui.settings.edit", ShowFormControl("SettingsSelector.network.file-retry").Entity);
         WaitCommitted(() => Read("network.file-retry").Value.Value == "false");
         SettingsEffectiveValue Read(string key) => fixture.Foundation.Host.SettingsPolicy.Read(new()).Value!.Values.Single(value => value.Key == key);
         XsrUiSceneNode ShowFormControl(string key) => ShowSettingsFixtureControl(fixture, settings, ref scene, key);
@@ -377,7 +377,7 @@ internal static partial class Program
         var scene = fixture.Shell.Render(new(1000, 650));
         Emit(fixture.Intents, "ui.settings.section", FindByKey(fixture.Shell, scene, "SettingsNav.advanced").Entity);
         scene = fixture.Shell.Render(new(1000, 650));
-        var toggle = ShowSettingsFixtureControl(fixture, settings, ref scene, "SettingsOption.developer.enabled.true").Entity;
+        var toggle = ShowSettingsFixtureControl(fixture, settings, ref scene, "SettingsSelector.developer.enabled").Entity;
         var listNode = FindByKey(fixture.Shell, scene, "SettingsSections");
         var list = listNode.Entity;
         AssertTrue(fixture.Shell.Renderer.TryGetScrollSnapshot(list, out var snapshot));
@@ -390,7 +390,7 @@ internal static partial class Program
         double offset = fixture.Shell.Tree.GetComponent<XsrUiScroll>(list)!.OffsetY;
         AssertEqual(overflows, Math.Abs(offset - previousOffset) > .01);
         AssertTrue(fixture.Shell.Renderer.Focus(toggle));
-        Emit(fixture.Intents, "ui.settings.choice", toggle);
+        Emit(fixture.Intents, "ui.settings.edit", toggle);
         fixture.Shell.Render(new(1000, 650));
         AssertTrue(SpinWait.SpinUntil(() =>
         {
@@ -399,7 +399,7 @@ internal static partial class Program
                 && !fixture.Shell.Tree.IsAlive(toggle);
         }, TimeSpan.FromSeconds(5)));
         scene = fixture.Shell.Render(new(1000, 650));
-        AssertEqual("SettingsOption.developer.enabled.true", fixture.Shell.Tree.Name(fixture.Shell.Renderer.Focused));
+        AssertEqual("SettingsSelector.developer.enabled", fixture.Shell.Tree.Name(fixture.Shell.Renderer.Focused));
         AssertTrue(fixture.Shell.Tree.GetComponent<XsrUiScroll>(list)!.OffsetY >= offset);
         bool hasInspector = false;
         fixture.Shell.Tree.Walk(settings.Page, entity => { hasInspector |= fixture.Shell.Tree.GetComponent<XsrUiText>(entity)?.Content == "XSR State Inspector"; return true; });

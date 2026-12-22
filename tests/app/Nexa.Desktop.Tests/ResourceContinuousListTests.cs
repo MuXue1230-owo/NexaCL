@@ -29,8 +29,16 @@ internal static partial class Program
         ], hasMore: false);
         f.Pump(() => f.Rows.Length == 5);
         AssertEqual(0, inventory.Visits);
+        foreach (string key in new[] { "ResourceHideInstalled", "ResourceHideLibraries" })
+        {
+            var filter = FindByKey(f.Fixture.Shell, f.Scene, key);
+            AssertEqual(XsrUiSemanticRole.CheckBox, filter.Role);
+            AssertTrue(filter.IsFocusable && filter.IsChecked == false);
+        }
         f.Click("ResourceHideInstalled");
         f.Pump(() => f.Rows.Length == 3);
+        AssertTrue(FindByKey(f.Fixture.Shell, f.Scene, "ResourceHideInstalled").IsChecked == true);
+        AssertTrue(FindByKey(f.Fixture.Shell, f.Scene, "ResourceHideLibraries").IsChecked == false);
         AssertTrue(f.Scene.Nodes.Any(node => node.Text == "Other provider"));
         AssertTrue(f.Scene.Nodes.Any(node => node.Text == "Resource pack"));
         AssertTrue(f.Scene.Nodes.Any(node => node.Text == "Not installed"));
@@ -38,6 +46,7 @@ internal static partial class Program
         AssertTrue(inventory.Visits <= files.Count * 2);
         f.Click("ResourceHideInstalled");
         f.Pump(() => f.Rows.Length == 5);
+        AssertTrue(FindByKey(f.Fixture.Shell, f.Scene, "ResourceHideInstalled").IsChecked == false);
     }
 
     private sealed class CountingInstalledInventory(IReadOnlyList<ResourceInstalledFile> files) : IReadOnlyList<ResourceInstalledFile>
@@ -63,6 +72,7 @@ internal static partial class Program
         var region = FindByKey(f.Fixture.Shell, f.Scene, "ResourceResults").Rect;
         var filters = FindByKey(f.Fixture.Shell, f.Scene, "ResourceFilters").Rect;
         AssertTrue(region.Y >= filters.Y + filters.Height);
+        AssertEqual("", FindByKey(f.Fixture.Shell, f.Scene, "ResourceStatus").Text ?? "");
         var loading = FindByKey(f.Fixture.Shell, f.Scene, "ResourceInitialLoading").Rect;
         var initialRing = f.Scene.Nodes.Single(node => node.ProgressRing is not null).Rect;
         AssertClose(region.X + region.Width / 2, loading.X + loading.Width / 2);

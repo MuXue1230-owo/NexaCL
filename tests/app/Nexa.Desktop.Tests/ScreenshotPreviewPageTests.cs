@@ -94,6 +94,15 @@ internal static partial class Program
         AssertClose(16, page.Find("ScreenshotPreviewImage").Rect.X - page.Find("ScreenshotPreview").Rect.X);
         AssertClose(16, page.Find("ScreenshotPreview.Copy").Rect.X - page.Find("ScreenshotPreview").Rect.X);
         AssertEqual(b.Key, page.Find("ScreenshotPreviewImage").RasterImage!.Image.Key);
+        var copy = page.Find("ScreenshotPreview.Copy");
+        AssertEqual("nexa/copy", copy.ImageSource); AssertEqual("复制图片", copy.Label);
+        AssertTrue(string.IsNullOrEmpty(copy.Text));
+        AssertEqual("nexa/folder-open", page.Find("ScreenshotPreview.Folder").ImageSource);
+        AssertEqual("nexa/share", page.Find("ScreenshotPreview.Share").ImageSource);
+        AssertFalse(string.IsNullOrEmpty(page.Find("ScreenshotPreview.Remove").Text));
+        AssertFalse(page.Find("ScreenshotPreview.Crop").IsSelected);
+        AssertTrue(page.Find("ScreenshotPreviewStatus").Text!.Contains("400", StringComparison.Ordinal));
+        AssertTrue(page.Find("ScreenshotPreviewStatus").Text!.Contains("900", StringComparison.Ordinal));
         page.Emit("ui.settings.screenshot-preview.action", "ScreenshotPreview.Copy"); page.Pump(() => copies == 1);
         page.Emit("ui.settings.screenshot-preview.action", "ScreenshotPreview.Share"); page.Pump(() => shared is not null);
         AssertEqual(("b-path.png", 33L, 20L), shared!.Value);
@@ -102,6 +111,7 @@ internal static partial class Program
         page.Emit("ui.settings.screenshot-preview.action", "ScreenshotPreview.Folder"); AssertEqual("instance-A/screenshots", folder);
         AssertFalse(page.Scene.Nodes.Any(node => page.Fixture.Shell.Tree.Name(node.Entity) == "ScreenshotCropWidth"));
         page.Emit("ui.settings.screenshot-preview.action", "ScreenshotPreview.Crop");
+        AssertTrue(page.Find("ScreenshotPreview.Crop").IsSelected);
         var width = page.Find("ScreenshotCropWidth").Entity;
         AssertClose(16, page.Find("ScreenshotCropFields").Rect.X - page.Find("ScreenshotPreview").Rect.X);
         page.Fixture.Shell.Renderer.SetTextInputValue(width, "120"); page.Fixture.Shell.Renderer.Focus(width, true);

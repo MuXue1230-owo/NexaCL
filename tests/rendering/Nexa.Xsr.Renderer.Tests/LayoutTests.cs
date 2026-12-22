@@ -161,6 +161,43 @@ internal static partial class Program
         AssertEqual(new XsrUiRect(0, 112, 800, 488), scene[2].Rect);
     }
 
+    private static void WeightedTextMeasuresItsActualColumn()
+    {
+        XsrUiTree tree = new();
+        var root = tree.Create("root");
+        tree.SetComponent(root, new XsrUiStackPanel(XsrUiOrientation.Vertical));
+        var row = tree.Create("row");
+        tree.SetComponent(row, new XsrUiStackPanel(XsrUiOrientation.Horizontal) { Spacing = 10 });
+        var value = tree.Create("path");
+        tree.SetComponent(value, new XsrUiElement { Weight = 1, Margin = XsrUiThickness.Uniform(5) });
+        tree.SetComponent(value, new XsrUiText(new string('x', 31)));
+        tree.SetComponent(value, new XsrUiVisualStyle { FontSize = 14, WrapText = true });
+        var picker = tree.Create("picker");
+        tree.SetComponent(picker, new XsrUiElement { Width = 150, Height = 20 });
+        var next = tree.Create("next");
+        tree.SetComponent(next, new XsrUiElement { Height = 24 });
+        tree.Attach(value, row);
+        tree.Attach(picker, row);
+        tree.Attach(row, root);
+        tree.Attach(next, root);
+
+        XsrUiRenderer renderer = new(tree, new XsrStateStoreBuilder().Build());
+        renderer.SetRoot(root);
+        foreach (var (width, lines) in new[] { (270, 3), (400, 1), (270, 3) })
+        {
+            renderer.Viewport = new(width, 180);
+            var scene = renderer.Render();
+            AssertEqual(new XsrUiRect(5, 5, width - 170, lines * 20), scene.Nodes.Single(n => n.Entity == value).Rect);
+            AssertEqual(lines * 20d + 10, scene.Nodes.Single(n => n.Entity == next).Rect.Y);
+        }
+
+        // A constrained second column must give its unused share back before wrapping.
+        tree.SetComponent(picker, new XsrUiElement { Weight = 1, MaxWidth = 150, Height = 20 });
+        AssertEqual(new XsrUiRect(5, 5, 120, 40), renderer.Render().Nodes.Single(n => n.Entity == value).Rect);
+        renderer.Viewport = new(400, 180);
+        AssertEqual(new XsrUiRect(5, 5, 230, 20), renderer.Render().Nodes.Single(n => n.Entity == value).Rect);
+    }
+
     private static void MaximumSizeAndEndAlignmentConstrainPaintRect()
     {
         XsrUiTree tree = new();
@@ -234,6 +271,43 @@ internal static partial class Program
 
         AssertEqual(new XsrUiRect(0, 0, 100, 40), scene.Nodes.Single(node => node.Entity == card).Rect);
         AssertEqual(new XsrUiRect(0, 0, 100, 40), scene.Nodes.Single(node => node.Entity == copy).Rect);
+    }
+
+    private static void FallbackWrapKeepsWordsAndPathsVisible()
+    {
+        // Ten Latin columns. Three six-column segments require three lines, even
+        // though splitting every ten characters would fit them into two.
+        AssertEqual(60d, Height("alpha bravo charly"));
+        AssertEqual(60d, Height("alpha-bravo-charly"));
+        AssertEqual(60d, Height("alpha/bravo/charly"));
+        AssertEqual(40d, Height("abcdefghijklmnopqr"));
+        AssertEqual(40d, Height("alpha-bravo-charly", 2));
+        AssertEqual(60d, Height("alpha-\nabcdefghijklmnopqr"));
+        AssertEqual(40d, Height("启动安装资源设置"));
+
+        // A proportional font can move an entire identifier after the last directory
+        // separator. The final warning must remain inside the measured dialog body.
+        const string destination = "/tmp/nexa-desktop-tests/dca763579139485dbce35a23dc86a5d4/Nexa-Migrated-20261221-115808-5f522142";
+        AssertEqual(60d, Height(destination, width: 460));
+        AssertEqual(60d, Height(@"C:\Temp\nexa-desktop-tests\dca763579139485dbce35a23dc86a5d4\Nexa-Migrated-20261221-115808-5f522142", width: 460));
+        AssertEqual(40d, Height("/tmp abcdefghij"));
+        AssertEqual(100d, Height("目标\n" + destination + "\n原目录会保留", width: 460));
+        AssertEqual(40d, Height(destination, maxLines: 2, width: 460));
+
+        static double Height(string text, int maxLines = 0, double width = 70)
+        {
+            XsrUiTree tree = new();
+            var root = tree.Create("root");
+            tree.SetComponent(root, new XsrUiStackPanel(XsrUiOrientation.Vertical));
+            var message = tree.Create("message");
+            tree.SetComponent(message, new XsrUiElement { Width = width });
+            tree.SetComponent(message, new XsrUiText(text) { MaxLines = maxLines });
+            tree.SetComponent(message, new XsrUiVisualStyle { FontSize = 14, WrapText = true });
+            tree.Attach(message, root);
+            XsrUiRenderer renderer = new(tree, new XsrStateStoreBuilder().Build());
+            renderer.SetRoot(root);
+            return renderer.Render().Nodes.Single(node => node.Entity == message).Rect.Height;
+        }
     }
 
     private static void InvisibleEntitiesLeaveSceneAndLayout()

@@ -66,7 +66,7 @@ internal static partial class Program
         AssertTrue(ReferenceEquals(raster, fixture.Shell.Tree.GetComponent<XsrUiImage>(preview)!.Raster)); AssertEqual(input, fixture.Shell.Renderer.Focused);
         AssertEqual(literal, fixture.Shell.Tree.GetComponent<XsrUiTextInput>(input)!.ReadDraft()); AssertEqual(caret, fixture.Shell.Tree.GetComponent<XsrUiTextInput>(input)!.SelectionEnd);
         AssertFalse(oldParent == fixture.Shell.Tree.Parent(FindEntity(fixture.Shell, "WardrobeLibraryCard.3"))); AssertEqual(1, reads);
-        AssertEqual("Front · Change view", LibraryText(fixture, "WardrobeLibraryCard.1.View"));
+        AssertEqual("Front · Change view", LibraryViewLabel(fixture, "WardrobeLibraryCard.1.View"));
         AssertEqual("literal <skin> {data name}", LibraryText(fixture, "WardrobeLibraryCard.1.Name"));
         foreach (var accent in Enum.GetValues<XsrUiAccent>())
         {
@@ -76,7 +76,12 @@ internal static partial class Program
             var choice = FindByKey(fixture.Shell, scene, "WardrobeLibrarySkin");
             AssertTrue(AppearanceContrast(label.VisualStyle.Foreground, surface.VisualStyle.Background) >= 4.5);
             AssertTrue(AppearanceContrast(choice.VisualStyle.Foreground, choice.VisualStyle.Background) >= 4.5);
-            AssertEqual(383d, surface.Rect.Height);
+            AssertEqual(276d, surface.Rect.Height);
+            var turn = FindByKey(fixture.Shell, scene, "WardrobeLibraryCard.1.View");
+            AssertContains(surface.Rect, turn.Rect);
+            AssertContains(surface.Rect, FindByKey(fixture.Shell, scene, "WardrobeLibraryCard.1.Details").Rect);
+            var player = FindByKey(fixture.Shell, scene, "WardrobeLibraryCard.1.Preview");
+            AssertTrue(turn.Rect.X >= player.Rect.X + player.Rect.Width);
             var body = FindByKey(fixture.Shell, scene, "WardrobeLibraryCard.1.Body");
             AssertTrue(body.Rect.X - surface.Rect.X >= 13 && body.Rect.Y - surface.Rect.Y >= 10);
         }

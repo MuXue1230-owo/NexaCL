@@ -56,6 +56,12 @@ internal sealed class WardrobeLibraryPageController : IDisposable
     private int _columns = 1;
     private double _railWidth, _scrollOffset = double.NaN;
     private XsrUiSize _viewport;
+    private bool _navigationExpanded;
+    private long _themeGeneration;
+
+    private bool LayoutCurrent => _viewport == _shell.Renderer.Viewport
+        && _navigationExpanded == _shell.IsNavigationExpanded
+        && _themeGeneration == _shell.Renderer.ThemeActivationGeneration;
     private bool _siteStatusLiteral;
     internal const int MaximumVisibleCards = 64;
     private static double CardHeight => Required(DesktopWardrobeText.Metric("library-grid").Height);
@@ -120,7 +126,7 @@ internal sealed class WardrobeLibraryPageController : IDisposable
         if (!IsCurrent) { if (_visible) Retire(); _visible = false; return; }
         long selections = Volatile.Read(ref _selectionEvents), rosters = Volatile.Read(ref _rosterEvents);
         double offset = _shell.Tree.GetComponent<XsrUiScroll>(_nodes["WardrobeLibraryBody"])!.OffsetY;
-        if (_visible && (_accountLoaded || _accountReading is not null) && !_dirty && _pending.IsEmpty && _viewport == _shell.Renderer.Viewport && _scrollOffset == offset
+        if (_visible && (_accountLoaded || _accountReading is not null) && !_dirty && _pending.IsEmpty && LayoutCurrent && _scrollOffset == offset
             && selections == _seenSelectionEvents && rosters == _seenRosterEvents
             && _sitesReading is not { IsCompleted: true } && _catalogReading is not { IsCompleted: true }
             && _accountReading is not { IsCompleted: true } && _writing is not { IsCompleted: true }
@@ -472,16 +478,22 @@ internal sealed class WardrobeLibraryPageController : IDisposable
     }
     private void UpdateResponsiveLayout()
     {
-        if (_viewport == _shell.Renderer.Viewport) return;
+        if (LayoutCurrent) return;
+        _navigationExpanded = _shell.IsNavigationExpanded;
+        _themeGeneration = _shell.Renderer.ThemeActivationGeneration;
         _viewport = _shell.Renderer.Viewport; var view = DesktopWardrobeText.Metric("library-view"); var content = DesktopWardrobeText.Metric("library-content");
         bool compact = _viewport.Height <= Required(view.Height); var layout = compact ? DesktopWardrobeText.Metric("library-compact") : content;
         _presentation["WardrobeLibraryContent_padding"] = Thickness(layout.Padding); _presentation["WardrobeLibraryContent_spacing"] = Number(layout.Spacing);
         Visible("WardrobeLibraryHelp", !compact);
         var rail = DesktopWardrobeText.Metric("library-rail"); _railWidth = _viewport.Width >= Required(view.MaxWidth) ? Required(rail.MaxWidth) : _viewport.Width <= Required(view.MinWidth) ? Required(rail.MinWidth) : Required(rail.Width);
         _presentation["WardrobeLibraryRail_width"] = Number(_railWidth - rail.Padding.Horizontal);
-        var padding = _shell.Tree.GetComponent<XsrUiElement>(_shell.Content)!.Padding;
-        double available = Math.Min(Required(content.MaxWidth), Math.Max(Required(content.MinWidth), _viewport.Width - view.Margin.Left - padding.Horizontal - _railWidth)) - layout.Padding.Horizontal;
-        var grid = DesktopWardrobeText.Metric("library-grid"); int columns = Math.Clamp((int)((available + grid.Spacing) / Required(grid.Width)), (int)Required(grid.MinWidth), (int)Required(grid.MaxWidth));
+        _shell.Renderer.TryGetLayoutFacts(_shell.Root, out var root);
+        _shell.Renderer.TryGetLayoutFacts(_shell.Content, out var page);
+        double navigation = _navigationExpanded ? XsrUiShell.ExpandedRailWidth : XsrUiShell.CollapsedRailWidth;
+        double contentWidth = _viewport.Width - root.Padding.Horizontal - navigation - page.Padding.Horizontal - _railWidth;
+        double available = Math.Min(Required(content.MaxWidth), contentWidth) - layout.Padding.Horizontal;
+        var grid = DesktopWardrobeText.Metric("library-grid");
+        int columns = Math.Clamp((int)((available + grid.Spacing) / Required(grid.Width)), (int)Required(grid.MinWidth), (int)Required(grid.MaxWidth));
         if (_columns != columns) { _columns = columns; ReflowCards(); }
         _dirty = true;
     }

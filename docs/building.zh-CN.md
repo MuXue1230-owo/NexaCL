@@ -4,6 +4,8 @@
 
 在仓库根目录执行命令。安装 `global.json` 指定的 .NET 10 SDK；Python 3 用于工程脚本。NativeAOT 还需要目标系统的本地编译器、链接器和平台库，实际安装项以 `.github/workflows/launcher-build.yml`、`xsr-ci.yml` 为准。
 
+启动器使用系统字体。精简 Linux 环境可能缺少中文字体。如果中文显示为方框，可在 Debian 或 Ubuntu 上运行 `sudo apt install fonts-noto-cjk`，再重新启动应用或生成预览。
+
 ```sh
 dotnet restore NexaCL.slnx
 dotnet build NexaCL.slnx -c Release -m:1

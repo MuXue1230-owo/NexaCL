@@ -1,7 +1,7 @@
 {
   "repository": "MuXue1230-owo/NexaCL-Market-Sidecar",
-  "commit": "0c94ff0635ffc56a8af35312d64989595bee8474740db7b391debf2549c6ea8e",
+  "commit": "6bf5fb5c851822128eb8dfc9e9eec4b5bc9d757e638a0bee54354961d3c63558",
   "hostReference": "0eb085dd28fe1a7bf43c35e0349d103b2b73915d914f32a8cf0a4cd2b4413fdc",
-  "runtimeVersion": "1.2.0",
-  "minimumHostVersion": "2.0.0.alpha.35"
+  "runtimeVersion": "1.2.1",
+  "minimumHostVersion": "2.0.0.alpha.36"
 }

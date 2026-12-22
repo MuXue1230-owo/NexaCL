@@ -35,13 +35,18 @@ NavigationItem:selected { Background: #ffffffa8; }
   Shadow: #244c6012 0 6 20;
 }
 #CardAccount { BackgroundGradient: linear-gradient(135deg,#ffffff88 0%,#dbf2f240 100%); }
-#AccountName, #AccountHeader, #VersionName, #AboutMessage, #TriviaMessage, #EchoMessage,
+#AccountName, #AccountHeader, #VersionName, #VersionHeader, #AboutTitle, #TriviaTitle, #EchoTitle,
 .settings-catalog-label, .theme-name, .theme-option-label, .world-message,
 .world-server-name, .world-online-name, .settings-category-title { Foreground: var(ink); }
-#AccountKind, #AccountHint, #VersionHeader, #AboutTitle, #TriviaTitle, #EchoTitle,
+#AccountKind, #AccountHint, #AccountStatusIcon, #AboutMessage, #TriviaMessage, #EchoMessage,
 .theme-version, .theme-description, .theme-group, .settings-save-status, .world-counter { Foreground: var(muted); }
 
 Button { CornerRadius: 12; }
+@when option(appearance.accent) = "teal" { .launch-widget-glyph { Foreground: #216f82; } }
+@when option(appearance.accent) = "blue" { .launch-widget-glyph { Foreground: #0b5bcb; } }
+@when option(appearance.accent) = "purple" { .launch-widget-glyph { Foreground: #6331b3; } }
+@when option(appearance.accent) = "green" { .launch-widget-glyph { Foreground: #006b3d; } }
+@when option(appearance.accent) = "orange" { .launch-widget-glyph { Foreground: #9b4000; } }
 .capsule, #AccountAdd, #AccountBack, #AccountImport, #AccountSwitch, #AccountWardrobe, #InstanceListButton, #InstanceSettings, #InstanceModify,
 .theme-action, .theme-action-small, .settings-catalog-action { Border: #ffffff90; BorderWidth: 1; }
 @when option(appearance.accent) = "teal" { .capsule, #AccountAdd, #AccountBack, #AccountImport, #AccountSwitch, #AccountWardrobe, #InstanceListButton, #InstanceSettings, #InstanceModify, .theme-action, .theme-action-small, .settings-catalog-action { Background: #e1eff2c0; Foreground: #216f82; Hover: #c9e7eb; } }
@@ -76,7 +81,7 @@ Button:disabled { Opacity: 0.5; }
 @when option(appearance.accent) = "green" { #LaunchButton, #LaunchButtonProgress, #AccountEmptyAdd, .feedback-dialog-primary, .version-primary { Background: #006b3d; Hover: #005b34; } }
 @when option(appearance.accent) = "orange" { #LaunchButton, #LaunchButtonProgress, #AccountEmptyAdd, .feedback-dialog-primary, .version-primary { Background: #9b4000; Hover: #843600; } }
 #LaunchButtonText { Foreground: #ffffff; }
-#AccountAvatarSurface, #InstanceRow { Background: #e4f1f580; Foreground: var(ink); Border: #ffffff70; BorderWidth: 1; }
+#AccountAvatarSurface, #AccountStatus, #InstanceRow { Background: #e4f1f580; Foreground: var(ink); Border: #ffffff70; BorderWidth: 1; }
 @when option(appearance.accent) = "teal" { #WidgetAboutDot, #WidgetTriviaDot, #WidgetEchoDot { Background: #216f82; } }
 @when option(appearance.accent) = "blue" { #WidgetAboutDot, #WidgetTriviaDot, #WidgetEchoDot { Background: #0b5bcb; } }
 @when option(appearance.accent) = "purple" { #WidgetAboutDot, #WidgetTriviaDot, #WidgetEchoDot { Background: #6331b3; } }
@@ -127,10 +132,10 @@ TextInput, .settings-catalog-input, .settings-editor-input, .theme-input, .world
     Background: #192d3bce; Foreground: #e3f0f2; Border: #a7d9e022; Shadow: #050e1730 0 6 20;
   }
   #CardAccount { BackgroundGradient: linear-gradient(135deg,#29495850 0%,#1d304330 100%); }
-  #AccountName, #AccountHeader, #VersionName, #AboutMessage, #TriviaMessage, #EchoMessage,
+  #AccountName, #AccountHeader, #VersionName, #VersionHeader, #AboutTitle, #TriviaTitle, #EchoTitle,
   .settings-catalog-label, .theme-name, .theme-option-label, .world-message,
   .world-server-name, .world-online-name, .settings-category-title { Foreground: #e3f0f2; }
-  #AccountKind, #AccountHint, #VersionHeader, #AboutTitle, #TriviaTitle, #EchoTitle,
+  #AccountKind, #AccountHint, #AccountStatusIcon, #AboutMessage, #TriviaMessage, #EchoMessage,
   .theme-version, .theme-description, .theme-group, .settings-save-status, .world-counter { Foreground: #a4bdc7; }
   .capsule, #AccountAdd, #AccountBack, #AccountImport, #AccountSwitch, #AccountWardrobe, #InstanceListButton, #InstanceSettings, #InstanceModify,
   .theme-action, .theme-action-small, .settings-catalog-action { Border: #b0dfe32a; }
@@ -139,7 +144,7 @@ TextInput, .settings-catalog-input, .settings-editor-input, .theme-input, .world
   @when option(appearance.accent) = "purple" { .capsule, #AccountAdd, #AccountBack, #AccountImport, #AccountSwitch, #AccountWardrobe, #InstanceListButton, #InstanceSettings, #InstanceModify, .theme-action, .theme-action-small, .settings-catalog-action { Background: #9068d920; Foreground: #ceb7ff; Hover: #9e78e43b; } }
   @when option(appearance.accent) = "green" { .capsule, #AccountAdd, #AccountBack, #AccountImport, #AccountSwitch, #AccountWardrobe, #InstanceListButton, #InstanceSettings, #InstanceModify, .theme-action, .theme-action-small, .settings-catalog-action { Background: #2f9e6e20; Foreground: #86ddb7; Hover: #3dae7d3b; } }
   @when option(appearance.accent) = "orange" { .capsule, #AccountAdd, #AccountBack, #AccountImport, #AccountSwitch, #AccountWardrobe, #InstanceListButton, #InstanceSettings, #InstanceModify, .theme-action, .theme-action-small, .settings-catalog-action { Background: #cd7a3620; Foreground: #ffc790; Hover: #dc8b463b; } }
-  #AccountAvatarSurface, #InstanceRow { Background: #42647730; Foreground: #e3f0f2; Border: #b0dfe318; }
+  #AccountAvatarSurface, #AccountStatus, #InstanceRow { Background: #42647730; Foreground: #e3f0f2; Border: #b0dfe318; }
   TextInput, .settings-catalog-input, .settings-editor-input, .theme-input, .world-input {
     Background: #102431a8; Foreground: #e3f0f2; Border: #8fbacb30;
   }

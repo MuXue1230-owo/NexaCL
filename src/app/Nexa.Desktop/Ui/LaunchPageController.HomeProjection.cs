@@ -15,21 +15,23 @@ internal sealed partial class LaunchPageController
     private string _homeCopyStamp = string.Empty;
     private int _homeRefreshRequested;
     private bool _homeLaunchingHintVisible = true;
+    private bool _launchIndeterminate = true;
     private readonly Dictionary<string, XsrUiEntityId> _homeWidgetDots = [];
     private readonly Dictionary<int, LaunchProfileView> _homeProfiles = [];
     private readonly Dictionary<int, XsrUiEntityId> _homeProfileAvatars = [];
     private readonly Dictionary<XsrUiEntityId, Dictionary<string, string>> _homeProjections = [];
 
-    private sealed record HomeWidgetMetrics(double InactiveHeight, double ActiveHeight,
+    private sealed record HomeWidgetMetrics(double LatinAdvance, double CjkAdvance, double InactiveHeight, double ActiveHeight,
         XsrUiColor InactivePaint, XsrUiColor ActivePaint);
     private static readonly Lazy<HomeWidgetMetrics> HomeMetrics = new(() =>
     {
         var nodes = DesktopMarkup.Load("LaunchInstallHomeMetrics.nxml").Root.Children.ToDictionary(node => node.Key!);
+        var caption = nodes["ActionCaption"];
         var inactive = nodes["WidgetInactive"];
         var active = nodes["WidgetActive"];
-        if (inactive.Height is not > 0 || active.Height is not > 0 || active.Height.GetValueOrDefault() < inactive.Height.GetValueOrDefault() || inactive.Visual is null || active.Visual is null)
+        if (caption.Width is not > 0 || caption.Height is not > 0 || inactive.Height is not > 0 || active.Height is not > 0 || active.Height.GetValueOrDefault() < inactive.Height.GetValueOrDefault() || inactive.Visual is null || active.Visual is null)
             throw new NxmlCompileException("Launch widget metrics are incomplete.");
-        return new(inactive.Height.Value, active.Height!.Value, inactive.Visual.Value.Background, active.Visual.Value.Background);
+        return new(caption.Width.Value, caption.Height.Value, inactive.Height.Value, active.Height!.Value, inactive.Visual.Value.Background, active.Visual.Value.Background);
     });
     private static readonly Lazy<Dictionary<string, string>> HomeTerms = new(() =>
     {
@@ -58,9 +60,20 @@ internal sealed partial class LaunchPageController
         return result;
     }
 
+    private string LaunchActionMinimum()
+    {
+        var metric = HomeMetrics.Value;
+        double width = 0;
+        foreach (char character in ReadCell(LaunchPageState.ActionLabelKey))
+            width += char.IsAscii(character) ? metric.LatinAdvance : metric.CjkAdvance;
+        return Math.Ceiling(width).ToString(CultureInfo.InvariantCulture);
+    }
+
     private Dictionary<string, string> HomeWorkspaceData() => new()
     {
         ["avatar"] = _homeAvatarSource,
+        ["action_min"] = LaunchActionMinimum(),
+        ["indeterminate"] = _launchIndeterminate ? "true" : "false",
         ["memory_automatic"] = _store.Read<bool>(_store.Resolve(Nexa.Xsr.XsrSemanticId.Parse(Nexa.Services.Memory.MemoryOptimizationContract.AutomaticSetting))).Value ? "true" : "false",
         ["memory_before_launch"] = _store.Read<bool>(_store.Resolve(Nexa.Xsr.XsrSemanticId.Parse(Nexa.Services.Memory.MemoryOptimizationContract.BeforeLaunchSetting))).Value ? "true" : "false",
         ["memory_deep"] = _store.Read<bool>(_store.Resolve(Nexa.Xsr.XsrSemanticId.Parse(Nexa.Services.Memory.MemoryOptimizationContract.DeepSetting))).Value ? "true" : "false",
@@ -166,8 +179,7 @@ internal sealed partial class LaunchPageController
         XsrUiEntityId page = NxmlUiLoader.LoadDetached(DesktopMarkup.Load("LaunchingPage.nxml"), _shell.Tree, _store);
         var entities = HomeNodes(page);
         _homeLaunchingWorkspace = HomeDynamic.Append(entities["LaunchingWorkspaceSlot"],
-            DesktopMarkup.Dynamic("LaunchInstallHomeLaunchingWorkspace.d.nxml", new Dictionary<string, string>
-            { ["hint_visible"] = _homeLaunchingHintVisible ? "true" : "false" }));
+            DesktopMarkup.Dynamic("LaunchInstallHomeLaunchingWorkspace.d.nxml", LaunchingWorkspaceData()));
         foreach (var node in HomeNodes(_homeLaunchingWorkspace)) entities[node.Key] = node.Value;
         return (page, entities);
     }
@@ -176,8 +188,26 @@ internal sealed partial class LaunchPageController
     {
         if (_disposed || _homeLaunchingHintVisible == visible) return;
         _homeLaunchingHintVisible = visible;
+        ReloadLaunchingWorkspace();
+    }
+
+    private Dictionary<string, string> LaunchingWorkspaceData() => new()
+    {
+        ["hint_visible"] = _homeLaunchingHintVisible ? "true" : "false",
+        ["indeterminate"] = _launchIndeterminate ? "true" : "false",
+    };
+
+    private void ReloadLaunchingWorkspace()
+    {
         if (_homeLaunchingWorkspace.IsAssigned)
-            ReloadHome(_homeLaunchingWorkspace, "LaunchInstallHomeLaunchingWorkspace.d.nxml", new()
-            { ["hint_visible"] = visible ? "true" : "false" });
+            ReloadHome(_homeLaunchingWorkspace, "LaunchInstallHomeLaunchingWorkspace.d.nxml", LaunchingWorkspaceData());
+    }
+
+    private void RefreshLaunchRingMode()
+    {
+        bool waiting = _store.Read<double>(_store.Resolve(LaunchPageState.LaunchingFractionKey)).Value <= 0;
+        if (waiting == _launchIndeterminate) return;
+        _launchIndeterminate = waiting;
+        ReloadLaunchingWorkspace();
     }
 }

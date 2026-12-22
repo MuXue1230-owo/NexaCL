@@ -17,9 +17,10 @@ internal static partial class Program
         scene = WaitForSettingsGameNavigation(fixture, new(900, 3200));
         Emit(fixture.Intents, "ui.settings.section", FindByKey(fixture.Shell, scene, "SettingsNav.game").Entity);
         scene = fixture.Shell.Render(new(900, 3200));
-        var toggle = FindByKey(fixture.Shell, scene, "SettingsOption.game.auto-repair.false");
-        AssertEqual(XsrUiSemanticRole.RadioButton, toggle.Role); AssertEqual("关闭", toggle.Text);
-        AssertEqual(XsrUiSemanticRole.RadioGroup, FindByKey(fixture.Shell, scene, "SettingsSelector.game.auto-repair").Role);
+        var toggle = FindByKey(fixture.Shell, scene, "SettingsSelector.game.auto-repair");
+        AssertEqual(XsrUiSemanticRole.Switch, toggle.Role);
+        AssertTrue(toggle.IsChecked == true && !string.IsNullOrWhiteSpace(toggle.Label));
+        AssertFalse(scene.Nodes.Any(node => fixture.Shell.Tree.Name(node.Entity).StartsWith("SettingsOption.game.auto-repair.", StringComparison.Ordinal)));
         AssertTrue(toggle.IsFocusable && toggle.IsClickable);
         AssertEqual(XsrUiSemanticRole.RadioGroup, FindByKey(fixture.Shell, scene, "SettingsSelector.game.process-priority").Role);
         AssertEqual(XsrUiSemanticRole.RadioButton, FindByKey(fixture.Shell, scene, "SettingsOption.game.process-priority.high").Role);
@@ -48,25 +49,25 @@ internal static partial class Program
         AssertTrue(SpinWait.SpinUntil(() =>
         {
             scene = fixture.Shell.Render(new(900, 3200));
-            return FindByKey(fixture.Shell, scene, "SettingsOption.game.auto-repair.false").IsSelected == true;
+            return FindByKey(fixture.Shell, scene, "SettingsSelector.game.auto-repair").IsChecked == false;
         }, TimeSpan.FromSeconds(5)));
         AssertEqual("false", fixture.Foundation.Host.SettingsPolicy.Read(new(instance)).Value!.Values.Single(v => v.Key == "game.auto-repair").Value.Value);
         AssertEqual("true", fixture.Foundation.Host.SettingsPolicy.Read(new()).Value!.Values.Single(v => v.Key == "game.auto-repair").Value.Value);
         // Initial instance-management replies can rebuild the section while preserving
         // its semantic focus target. Check the live option after those replies.
-        var selectedToggle = FindByKey(fixture.Shell, scene, "SettingsOption.game.auto-repair.false");
+        var selectedToggle = FindByKey(fixture.Shell, scene, "SettingsSelector.game.auto-repair");
         AssertEqual(selectedToggle.Entity, fixture.Shell.Renderer.Focused);
-        AssertTrue(selectedToggle.IsSelected == true && selectedToggle.IsFocused && selectedToggle.IsFocusVisible);
+        AssertTrue(selectedToggle.IsChecked == false && selectedToggle.IsFocused && selectedToggle.IsFocusVisible);
         Emit(fixture.Intents, "ui.settings.inherit", FindByKey(fixture.Shell, scene, "SettingsInherit.game.auto-repair").Entity);
         AssertTrue(SpinWait.SpinUntil(() =>
         {
             scene = fixture.Shell.Render(new(900, 3200));
-            return FindByKey(fixture.Shell, scene, "SettingsOption.game.auto-repair.true").IsSelected == true;
+            return FindByKey(fixture.Shell, scene, "SettingsSelector.game.auto-repair").IsChecked == true;
         }, TimeSpan.FromSeconds(5)));
         // Keep the width narrow while including the migrated window and hook forms.
         scene = fixture.Shell.Render(new(700, 2400));
         var binary = FindByKey(fixture.Shell, scene, "SettingsSelector.game.auto-repair");
         AssertTrue(binary.Rect.X + binary.Rect.Width <= 700);
-        AssertTrue(fixture.Shell.Tree.GetComponent<XsrUiSegmentedTrack>(binary.Entity) is not null);
+        AssertTrue(binary.Rect.Width >= 44 && binary.Rect.Height >= 32 && binary.IsChecked == true);
     }
 }

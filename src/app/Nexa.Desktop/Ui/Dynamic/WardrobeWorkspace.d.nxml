@@ -6,7 +6,7 @@
     <ContentHost Key="WardrobeRailSurface" Class="layout-WardrobePage-WardrobeRailSurface wardrobe-base" Width="{data WardrobeRailSurface_width}" IsVisible="{data !pageLoading}">
       <StackPanel Key="WardrobeProfileRail" Scroll="true" Class="layout-WardrobePage-WardrobeProfileRail wardrobe-base" Width="{data WardrobeProfileRail_width}" Padding="{data WardrobeProfileRail_padding}" ScrollGesture="true">
         <Text Key="WardrobeCurrentTitle" Content="当前外观" Class="layout-WardrobePage-WardrobeCurrentTitle wardrobe-base" />
-        <Text Key="WardrobeCurrentSubtitle" Content="完整预览当前档案正在使用的皮肤与披风。" Class="layout-WardrobePage-WardrobeCurrentSubtitle wardrobe-base" />
+
         <StackPanel Key="WardrobeCurrentCard" Class="layout-WardrobePage-WardrobeCurrentCard wardrobe-base" Height="{data WardrobeCurrentCard_height}" Weight="{data WardrobeCurrentCard_weight}">
           <ContentHost Key="WardrobeCurrentPreview" Class="layout-WardrobePage-WardrobeCurrentPreview wardrobe-base">
             <Image Key="WardrobePlayerPreview" Label="当前皮肤与披风全身预览" Source="lucide/image" Class="layout-WardrobePage-WardrobePlayerPreview wardrobe-base" />
@@ -15,10 +15,10 @@
           <Text Key="WardrobeIdentity" Content="{data WardrobeIdentity_text}" Class="layout-WardrobePage-WardrobeIdentity wardrobe-base" Localize="false" MaxLines="1" TrimOverflow="true" />
           <Text Key="WardrobeProfileKind" Content="{data WardrobeProfileKind_text}" Class="layout-WardrobePage-WardrobeProfileKind wardrobe-base" Localize="false" MaxLines="1" TrimOverflow="true" />
         </StackPanel>
-        <Button Key="WardrobeBrowse" Label="选择本地皮肤" Content="选择本地皮肤" Command="ui.wardrobe.browse" Class="layout-WardrobePage-WardrobeBrowse wardrobe-base wardrobe-button" Enabled="{data WardrobeBrowse_enabled}" />
-        <Button Key="WardrobeLibrary" Label="打开皮肤库" Content="皮肤库" Command="ui.wardrobe.library" Class="layout-WardrobePage-WardrobeLibrary wardrobe-base wardrobe-button" Enabled="{data WardrobeLibrary_enabled}" />
+        <Button Key="WardrobeBrowse" Icon="nexa/folder-open" Label="选择本地皮肤" Content="选择本地皮肤" Command="ui.wardrobe.browse" Class="layout-WardrobePage-WardrobeBrowse wardrobe-base wardrobe-button" Enabled="{data WardrobeBrowse_enabled}" />
+        <Button Key="WardrobeLibrary" Icon="lucide/shirt" Label="打开皮肤库" Content="皮肤库" Command="ui.wardrobe.library" Class="layout-WardrobePage-WardrobeLibrary wardrobe-base wardrobe-button" Enabled="{data WardrobeLibrary_enabled}" />
         <Button Key="WardrobeManage" Label="打开账户皮肤站" Content="打开账户皮肤站" Command="ui.wardrobe.manage" Icon="lucide/external-link" IsVisible="{data WardrobeManage_visible}" Class="layout-WardrobePage-WardrobeManage wardrobe-base wardrobe-button" Enabled="{data WardrobeManage_enabled}" />
-        <Button Key="WardrobeCancel" Label="取消更衣橱操作" Content="取消操作" Command="ui.wardrobe.cancel" IsVisible="{data WardrobeCancel_visible}" Class="layout-WardrobePage-WardrobeCancel wardrobe-base wardrobe-button" Enabled="{data WardrobeCancel_enabled}" />
+        <Button Key="WardrobeCancel" Icon="lucide/x" Label="取消更衣橱操作" Content="取消操作" Command="ui.wardrobe.cancel" IsVisible="{data WardrobeCancel_visible}" Class="layout-WardrobePage-WardrobeCancel wardrobe-base wardrobe-button" Enabled="{data WardrobeCancel_enabled}" />
       </StackPanel>
     </ContentHost>
     <StackPanel Key="WardrobeContent" Scroll="true" Class="layout-WardrobePage-WardrobeContent wardrobe-base" Padding="{data WardrobeContent_padding}" Spacing="{data WardrobeContent_spacing}" ScrollGesture="true" IsVisible="{data !pageLoading}">
@@ -30,7 +30,7 @@
         <Text Key="WardrobeSkinTitle" Content="皮肤" Class="layout-WardrobePage-WardrobeSkinTitle wardrobe-base" />
         <Text Key="WardrobeSkinCount" Content="{data WardrobeSkinCount_text}" Class="layout-WardrobePage-WardrobeSkinCount wardrobe-base" Localize="false" />
         <StackPanel Key="WardrobeSkinPager" Class="layout-WardrobePage-WardrobeSkinPager wardrobe-base" IsVisible="{data WardrobeSkinPager_visible}">
-          <Button Key="WardrobeSkinPrevious" Content="" Label="向左浏览皮肤" Command="ui.wardrobe.skin.previous" Icon="lucide/arrow-left" Class="layout-WardrobePage-WardrobeSkinPrevious wardrobe-base wardrobe-button" Enabled="{data WardrobeSkinPrevious_enabled}" />
+          <Button Key="WardrobeSkinPrevious" Content="" Label="向左浏览皮肤" Command="ui.wardrobe.skin.previous" Icon="lucide/chevron-left" Class="layout-WardrobePage-WardrobeSkinPrevious wardrobe-base wardrobe-button" Enabled="{data WardrobeSkinPrevious_enabled}" />
           <Button Key="WardrobeSkinNext" Content="" Label="向右浏览皮肤" Command="ui.wardrobe.skin.next" Icon="lucide/chevron-right" Class="layout-WardrobePage-WardrobeSkinNext wardrobe-base wardrobe-button" Enabled="{data WardrobeSkinNext_enabled}" />
         </StackPanel>
         <Button Key="WardrobeRefresh" Content="" Label="刷新更衣橱" Command="ui.wardrobe.refresh" Icon="pcl/refresh" Class="layout-WardrobePage-WardrobeRefresh wardrobe-base wardrobe-button" Enabled="{data WardrobeRefresh_enabled}" />
@@ -44,7 +44,7 @@
         <Text Key="WardrobeCapeTitle" Content="{data WardrobeCapeTitle_text}" Class="layout-WardrobePage-WardrobeCapeTitle wardrobe-base" Localize="false" />
         <Text Key="WardrobeCapeCount" Content="{data WardrobeCapeCount_text}" Class="layout-WardrobePage-WardrobeCapeCount wardrobe-base" Localize="false" />
         <StackPanel Key="WardrobeCapePager" Class="layout-WardrobePage-WardrobeCapePager wardrobe-base">
-          <Button Key="WardrobeCapePrevious" Content="" Label="向左浏览披风" Command="ui.wardrobe.cape.previous" Icon="lucide/arrow-left" Class="layout-WardrobePage-WardrobeCapePrevious wardrobe-base wardrobe-button" Enabled="{data WardrobeCapePrevious_enabled}" />
+          <Button Key="WardrobeCapePrevious" Content="" Label="向左浏览披风" Command="ui.wardrobe.cape.previous" Icon="lucide/chevron-left" Class="layout-WardrobePage-WardrobeCapePrevious wardrobe-base wardrobe-button" Enabled="{data WardrobeCapePrevious_enabled}" />
           <Button Key="WardrobeCapeNext" Content="" Label="向右浏览披风" Command="ui.wardrobe.cape.next" Icon="lucide/chevron-right" Class="layout-WardrobePage-WardrobeCapeNext wardrobe-base wardrobe-button" Enabled="{data WardrobeCapeNext_enabled}" />
           <Button Key="WardrobeCapeClear" Content="" Label="关闭当前披风" Command="ui.wardrobe.cape.clear" Icon="lucide/circle-minus" Class="layout-WardrobePage-WardrobeCapeClear wardrobe-base wardrobe-button" IsVisible="{data WardrobeCapeClear_visible}" Enabled="{data WardrobeCapeClear_enabled}" />
         </StackPanel>
@@ -66,17 +66,17 @@
           </StackPanel>
           <StackPanel Class="layout-WardrobePage-50 wardrobe-base">
             <TextInput Key="WardrobeSkinPath" Label="皮肤 PNG 文件路径" Placeholder="皮肤 PNG 文件路径" Class="layout-WardrobePage-WardrobeSkinPath wardrobe-base" Enabled="{data WardrobeSkinPath_enabled}" />
-            <Button Key="WardrobeChooseFile" Label="选择皮肤文件" Content="选择文件" Command="ui.wardrobe.browse" Class="layout-WardrobePage-WardrobeChooseFile wardrobe-base wardrobe-button" Enabled="{data WardrobeChooseFile_enabled}" />
+            <Button Key="WardrobeChooseFile" Icon="nexa/folder-open" Label="选择皮肤文件" Content="选择文件" Command="ui.wardrobe.browse" Class="layout-WardrobePage-WardrobeChooseFile wardrobe-base wardrobe-button" Enabled="{data WardrobeChooseFile_enabled}" />
           </StackPanel>
-          <StackPanel Class="layout-WardrobePage-53 wardrobe-base">
-            <Button Key="WardrobeClassic" Label="经典皮肤模型" Content="{data WardrobeClassic_text}" Command="ui.wardrobe.classic" Class="layout-WardrobePage-WardrobeClassic wardrobe-base wardrobe-button" Localize="false" Enabled="{data WardrobeClassic_enabled}" />
-            <Button Key="WardrobeSlim" Label="纤细皮肤模型" Content="{data WardrobeSlim_text}" Command="ui.wardrobe.slim" Class="layout-WardrobePage-WardrobeSlim wardrobe-base wardrobe-button" Localize="false" Enabled="{data WardrobeSlim_enabled}" />
-          </StackPanel>
+          <SettingsChoiceTrack Label="自定义皮肤与披风" Class="layout-WardrobePage-53 wardrobe-base">
+            <SettingsChoice Key="WardrobeClassic" Label="经典皮肤模型" Content="经典模型" Selected="{data classic}" Icon="{data classicIcon}" Command="ui.wardrobe.classic" Class="layout-WardrobePage-WardrobeClassic wardrobe-base wardrobe-button" Enabled="{data WardrobeClassic_enabled}" />
+            <SettingsChoice Key="WardrobeSlim" Label="纤细皮肤模型" Content="纤细模型" Selected="{data slim}" Icon="{data slimIcon}" Command="ui.wardrobe.slim" Class="layout-WardrobePage-WardrobeSlim wardrobe-base wardrobe-button" Enabled="{data WardrobeSlim_enabled}" />
+          </SettingsChoiceTrack>
           <Text Key="WardrobeLocalStatus" Content="{data WardrobeLocalStatus_text}" Class="layout-WardrobePage-WardrobeLocalStatus wardrobe-base" Localize="false" />
           <StackPanel Class="layout-WardrobePage-57 wardrobe-base">
             <Button Key="WardrobeLocalClose" Label="关闭本地皮肤选择" Content="取消" Command="ui.wardrobe.local.close" Class="layout-WardrobePage-WardrobeLocalClose wardrobe-base wardrobe-button" Enabled="{data WardrobeLocalClose_enabled}" />
-            <Button Key="WardrobePreview" Label="校验并预览皮肤" Content="校验并预览" Command="ui.wardrobe.preview" Class="layout-WardrobePage-WardrobePreview wardrobe-base wardrobe-button" Enabled="{data WardrobePreview_enabled}" />
-            <Button Key="WardrobeUpload" Label="上传预览的皮肤" Content="上传皮肤" Command="ui.wardrobe.upload" Class="layout-WardrobePage-WardrobeUpload wardrobe-base wardrobe-button" Enabled="{data WardrobeUpload_enabled}" />
+            <Button Key="WardrobePreview" Icon="lucide/image" Label="校验并预览皮肤" Content="校验并预览" Command="ui.wardrobe.preview" Class="layout-WardrobePage-WardrobePreview wardrobe-base wardrobe-button" Enabled="{data WardrobePreview_enabled}" />
+            <Button Key="WardrobeUpload" Icon="nexa/upload" Label="上传预览的皮肤" Content="上传皮肤" Command="ui.wardrobe.upload" Class="layout-WardrobePage-WardrobeUpload wardrobe-base wardrobe-button" Enabled="{data WardrobeUpload_enabled}" />
           </StackPanel>
         </StackPanel>
       </Dialog>

@@ -18,10 +18,11 @@ The current launcher commit identifies the application under test.
 Check both Sidecar reference files and the launcher package manifest before
 changing either lock. Updating the ABI requires reviewing both Sidecars together.
 
-Market 1.2.0 uses Host title-bar navigation, the instance inbox and Host-managed
-catalog pages. The Plugin Worker needs the reviewed store delivery public key
-and permission dialog support. The locks require at least 2.0.0.alpha.35 for
-independent updates. Alpha 34 keeps its original Market 1.1.2.
+Market 1.2.1 uses the Host's new action icons and keyboard hints. Its
+independent update requires at least 2.0.0.alpha.36. Alpha 35 keeps Market
+1.2.0 until the launcher is upgraded. The Plugin Worker still requires
+2.0.0.alpha.35 for the store delivery public key and permission dialogs.
+Alpha 34 keeps its original Market 1.1.2.
 
 ## Verify the three repositories without publishing
 

@@ -20,6 +20,7 @@
 .settings-content-pills { Orientation: Horizontal; Spacing: 6; }
 .settings-content-pill { Height: 32; CornerRadius: 8; Background: #e0eafd; Foreground: #0b5bcb; HoverExpand: true; }
 .settings-content-selection-mark { Width: 3; Height: 28; Margin: 5,0,0,0; HorizontalAlignment: Start; Background: #0b5bcb; Foreground: #0b5bcb; CornerRadius: 1.5; Surface: Solid; }
+.settings-content-inbox { Width: 36; Height: 36; HorizontalAlignment: Center; Foreground: #5e6e82; }
 .settings-content-empty { Height: 48; FontSize: 13; Foreground: #5e6e82; }
 .settings-content-overview-open { Margin: 0,8,0,0; }
 .settings-content-overview-modpack { Margin: 0,20,0,4; }
@@ -76,7 +77,6 @@
 .settings-content-screenshot-header { Orientation: Horizontal; Spacing: 12; }
 .settings-content-screenshot-title { Weight: 1; Height: 34; FontSize: 18; FontWeight: 600; Foreground: #2b3340; }
 .settings-content-screenshot-image { Background: #f2f5f9; Foreground: #5e6e82; CornerRadius: 8; Surface: Solid; }
-.settings-content-screenshot-dimensions { Height: 20; FontSize: 11; Foreground: #5e6e82; }
 .settings-content-screenshot-status { Height: 24; FontSize: 12; Foreground: #5e6e82; }
 .settings-content-screenshot-actions { Spacing: 8; }
 .settings-content-screenshot-crop { Orientation: Vertical; Spacing: 10; }

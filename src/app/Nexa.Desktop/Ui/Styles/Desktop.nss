@@ -1,24 +1,25 @@
 /* Existing product visual rules. Layout/behavior remain state driven. */
 .capsule { Background: #e0eafd; Foreground: #0b5bcb; Hover: #cfe1fe; }
 #CardAccount, #CardVersion, #CardAbout { Background: #fffffff1; Foreground: #343d4a; Border: #e4e9f0; BorderWidth: 1; CornerRadius: 12; Surface: Solid; }
-#AccountHeader { Foreground: #343d4a; FontSize: 18; FontWeight: 600; }
-#VersionHeader, #AboutTitle, #TriviaTitle, #EchoTitle { Foreground: #606c7c; FontSize: 12; FontWeight: 600; }
-#AboutMessage, #TriviaMessage, #EchoMessage { Foreground: #343d4a; FontSize: 14; FontWeight: 600; WrapText: true; }
+#AccountHeader, #VersionHeader { Foreground: #343d4a; FontSize: 18; FontWeight: 600; }
+#AboutTitle, #TriviaTitle, #EchoTitle { Foreground: #343d4a; FontSize: 17; FontWeight: 600; TextAlignment: Center; }
+#AboutMessage, #TriviaMessage, #EchoMessage { Foreground: #606c7c; FontSize: 14; WrapText: true; TextAlignment: Center; }
 #WidgetAboutIndicator, #WidgetTriviaIndicator, #WidgetEchoIndicator { Background: transparent; Foreground: #343d4a; CornerRadius: 3; Hover: #e0eafd; Surface: Solid; }
 #WidgetAboutDot, #WidgetTriviaDot, #WidgetEchoDot { Background: #0b5bcb; Foreground: #343d4a; CornerRadius: 3; Surface: Solid; }
 #AccountKind { Foreground: #606c7c; FontSize: 13; TextAlignment: Center; }
-#AccountHint { Foreground: #606c7c; FontSize: 12; WrapText: true; }
+#AccountStatusIcon { Foreground: #606c7c; }
+#AccountHint { Foreground: #343d4a; FontSize: 15; WrapText: true; }
 #AccountAvatarSurface { Background: #f4f6fa; Foreground: #0b5bcb; CornerRadius: 8; Surface: Solid; }
 #AccountBack { Background: #f4f6fa; Foreground: #606c7c; CornerRadius: 8; Hover: #e0eafd; Surface: Solid; }
 #AccountAdd { Background: #f4f6fa; Foreground: #0b5bcb; CornerRadius: 8; Hover: #e0eafd; HoverExpand: true; FontSize: 13; FontWeight: 600; TextAlignment: Center; Surface: Solid; }
-#AccountEmptyAdd { Background: #0b5bcb; Foreground: #ffffff; CornerRadius: 8; Hover: #1370f3; FontSize: 14; FontWeight: 600; TextAlignment: Center; Surface: Solid; }
+#AccountEmptyAdd { Background: #0b5bcb; Foreground: #ffffff; CornerRadius: 8; Hover: #1370f3; FontSize: 15; FontWeight: 600; TextAlignment: Center; Surface: Solid; }
 #AccountImport { Background: #f4f6fa; Foreground: #0b5bcb; CornerRadius: 8; Hover: #e0eafd; FontSize: 13; FontWeight: 600; TextAlignment: Center; Surface: Solid; }
 #AccountAvatar { Foreground: #0b5bcb; FontSize: 14; }
 #AccountSwitch, #AccountWardrobe { Background: #e0eafd; Foreground: #0b5bcb; CornerRadius: 8; Hover: #cfe1fe; HoverExpand: true; FontSize: 13; FontWeight: 600; Surface: Solid; }
 #VersionAction { Foreground: #606c7c; FontSize: 11; }
 #AccountName { Foreground: #343d4a; FontSize: 22; FontWeight: 600; TextAlignment: Center; }
 #VersionName { Foreground: #343d4a; FontSize: 18; FontWeight: 600; WrapText: true; }
-#InstanceRow { Background: #eef2f7; Foreground: #343d4a; CornerRadius: 8; Surface: Solid; }
+#AccountStatus, #InstanceRow { Background: #eef2f7; Foreground: #343d4a; CornerRadius: 8; Surface: Solid; }
 #InstanceListButton, #InstanceSettings, #InstanceModify { Background: #eef2f7; Foreground: #343d4a; CornerRadius: 8; Border: #e0eafd; BorderWidth: 1; HoverExpand: true; FontSize: 13; FontWeight: 600; TextAlignment: Center; Surface: Solid; }
 #LaunchButton { Background: #0b5bcb; Foreground: #ffffff; CornerRadius: 8; Hover: #1370f3; FontSize: 15; FontWeight: 600; TextAlignment: Center; Surface: Solid; }
 

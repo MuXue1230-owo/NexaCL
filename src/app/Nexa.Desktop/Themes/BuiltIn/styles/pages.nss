@@ -77,7 +77,7 @@
 .settings-content-screenshot-card-name, .settings-content-screenshot-heading,
 .wardrobe-card-title, .wardrobe-library-name, 
 .launch-install-catalog-name, .launch-install-catalog-title,
-.layout-TaskCenterPage-TaskCenterTitle, .layout-TaskCenterPage-TaskCenterEmptyTitle,
+.layout-TaskCenterPage-TaskCenterSummary, .layout-TaskCenterPage-TaskCenterEmptyTitle,
 .layout-TaskCard-TaskCardTitle, .layout-TaskCard-TaskCardPercent { Foreground: var(ink); }
 
 .resource-project-description, .resource-project-metadata, .resource-message, .resource-status,
@@ -88,7 +88,7 @@
 .settings-content-fact-label, .settings-content-empty, .settings-content-message,
 .settings-content-screenshot-card-time, .wardrobe-card-source, .wardrobe-library-metadata,
 .launch-install-catalog-detail, .launch-install-catalog-status,
-.layout-TaskCenterPage-TaskCenterSummary, .layout-TaskCenterPage-TaskCenterEmptyHint,
+.layout-TaskCenterPage-TaskCenterHeaderIcon,
 .layout-TaskCard-TaskCardStage, .layout-TaskCard-TaskCardFiles, .layout-TaskCard-TaskCardSpeed,
 .layout-TaskCard-TaskCardDetails, .layout-TaskCard-TaskCardAction,
 .layout-WardrobePage-WardrobeCurrentSubtitle, .layout-WardrobePage-WardrobeProfileKind,
@@ -179,7 +179,7 @@
   .settings-content-screenshot-card-name, .settings-content-screenshot-heading,
   .wardrobe-card-title, .wardrobe-library-name, 
   .launch-install-catalog-name, .launch-install-catalog-title,
-  .layout-TaskCenterPage-TaskCenterTitle, .layout-TaskCenterPage-TaskCenterEmptyTitle,
+  .layout-TaskCenterPage-TaskCenterSummary, .layout-TaskCenterPage-TaskCenterEmptyTitle,
   .layout-TaskCard-TaskCardTitle, .layout-TaskCard-TaskCardPercent { Foreground: #e3f0f2; }
   .resource-project-description, .resource-project-metadata, .resource-message, .resource-status,
   .resource-detail-author, .resource-detail-description, .resource-detail-notice, .resource-detail-info,
@@ -189,7 +189,7 @@
   .settings-content-fact-label, .settings-content-empty, .settings-content-message,
   .settings-content-screenshot-card-time, .wardrobe-card-source, .wardrobe-library-metadata,
   .launch-install-catalog-detail, .launch-install-catalog-status,
-  .layout-TaskCenterPage-TaskCenterSummary, .layout-TaskCenterPage-TaskCenterEmptyHint,
+  .layout-TaskCenterPage-TaskCenterHeaderIcon,
   .layout-TaskCard-TaskCardStage, .layout-TaskCard-TaskCardFiles, .layout-TaskCard-TaskCardSpeed,
   .layout-TaskCard-TaskCardDetails, .layout-TaskCard-TaskCardAction,
   .layout-WardrobePage-WardrobeCurrentSubtitle, .layout-WardrobePage-WardrobeProfileKind,

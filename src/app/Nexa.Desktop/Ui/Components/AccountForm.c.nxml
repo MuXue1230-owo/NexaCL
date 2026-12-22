@@ -4,17 +4,17 @@
       <Text Content="{state account.form.status}" Class="loading-hint" LiveSetting="Polite" />
     </LoadingView>
     <StackPanel Key="ProviderChoices" IsVisible="{state account.form.providers}" Class="layout-AccountForm-ProviderChoices account-base">
-      <Button Key="ProviderMicrosoft" Label="Microsoft 账户" Content="Microsoft 账户" Command="ui.account.microsoft" Class="layout-AccountForm-ProviderMicrosoft account-base account-button" MaxLines="1" TrimOverflow="true" />
-      <Button Key="ProviderLittleSkin" Label="LittleSkin 账户" Content="LittleSkin 账户" Command="ui.account.littleskin" Class="layout-AccountForm-ProviderLittleSkin account-base account-button" MaxLines="1" TrimOverflow="true" />
-      <Button Key="ProviderThirdParty" Label="第三方账户" Content="第三方账户" Command="ui.account.third-party" Class="layout-AccountForm-ProviderThirdParty account-base account-button" MaxLines="1" TrimOverflow="true" />
-      <Button Key="ProviderNide8" Label="统一通行证 Nide8" Content="统一通行证 Nide8" Command="ui.account.nide8" Class="account-base account-button" />
-      <Button Key="ProviderOffline" Label="离线档案" Content="离线档案" Command="ui.account.offline" Class="layout-AccountForm-ProviderOffline account-base account-button" MaxLines="1" TrimOverflow="true" />
+      <Button Key="ProviderMicrosoft" Icon="nexa/shield" Label="Microsoft 账户" Content="Microsoft 账户" Command="ui.account.microsoft" Class="account-provider account-base account-button" MaxLines="1" TrimOverflow="true" />
+      <Button Key="ProviderLittleSkin" Icon="lucide/shirt" Label="LittleSkin 账户" Content="LittleSkin 账户" Command="ui.account.littleskin" Class="account-provider account-base account-button" MaxLines="1" TrimOverflow="true" />
+      <Button Key="ProviderThirdParty" Icon="nexa/network" Label="第三方账户" Content="第三方账户" Command="ui.account.third-party" Class="account-provider account-base account-button" MaxLines="1" TrimOverflow="true" />
+      <Button Key="ProviderNide8" Icon="nexa/players" Label="统一通行证 Nide8" Content="统一通行证 Nide8" Command="ui.account.nide8" Class="account-provider account-base account-button" MaxLines="1" TrimOverflow="true" />
+      <Button Key="ProviderOffline" Icon="lucide/user" Label="离线档案" Content="离线档案" Command="ui.account.offline" Class="account-provider account-base account-button" MaxLines="1" TrimOverflow="true" />
     </StackPanel>
     <StackPanel Key="OfflineForm" IsVisible="{state account.form.offline}" Class="layout-AccountForm-OfflineForm account-base">
       <Text Content="游戏名称" Class="layout-AccountForm-8 account-base" MaxLines="0" TrimOverflow="true" />
       <TextInput Key="OfflineName" Label="离线游戏名称" Placeholder="Player" Enabled="{state account.form.submit}" Class="account-base account-input" />
       <TextInput Key="OfflineUuid" Label="自定义 UUID（可选）" Placeholder="留空使用名称生成 UUID" Enabled="{state account.form.submit}" Class="account-base account-input" />
-      <Button Key="OfflineAppearance" Label="自定义皮肤与披风" Content="自定义皮肤与披风" Command="ui.account.offline.appearance" Class="account-base account-button" />
+      <Button Key="OfflineAppearance" Icon="lucide/shirt" Label="自定义皮肤与披风" Content="自定义皮肤与披风" Command="ui.account.offline.appearance" Class="account-provider account-base account-button" />
       <StackPanel IsVisible="{state account.form.appearance}" Spacing="8">
       <TextInput Key="OfflineSkin" Label="本地皮肤 PNG（可选）" Placeholder="皮肤 PNG 的完整路径" Enabled="{state account.form.submit}" Class="account-base account-input" />
       <TextInput Key="OfflineCape" Label="本地披风 PNG（可选）" Placeholder="披风 PNG 的完整路径" Enabled="{state account.form.submit}" Class="account-base account-input" />
@@ -31,13 +31,13 @@
     <StackPanel Key="ImportForm" IsVisible="{state account.form.import}" Class="layout-AccountForm-ImportForm account-base">
       <Text Key="ImportHelp" Content="导入旧 Nexa 档案，不修改旧文件。" Class="layout-AccountForm-ImportHelp account-base account-help" MaxLines="0" TrimOverflow="true" />
       <TextInput Key="ImportPath" Label="档案文件路径" Placeholder="launch-profiles.json" Enabled="{state account.form.submit}" Class="account-base account-input" />
-      <Button Key="BrowseProfiles" Label="选择档案文件" Content="选择文件…" Command="ui.account.browse" Class="layout-AccountForm-BrowseProfiles account-base account-button" MaxLines="1" TrimOverflow="true" />
+      <Button Key="BrowseProfiles" Icon="nexa/folder-open" Label="选择档案文件" Content="选择文件…" Command="ui.account.browse" Class="layout-AccountForm-BrowseProfiles account-base account-button" MaxLines="1" TrimOverflow="true" />
       <Dynamic Key="ImportCandidates" Class="layout-AccountForm-ImportCandidates account-base account-base" />
     </StackPanel>
     <StackPanel Key="DeviceCode" IsVisible="{state account.form.code}" Class="layout-AccountForm-DeviceCode account-base">
       <Text Key="UserCode" Content="{state account.form.user-code}" Class="layout-AccountForm-UserCode account-base account-code" Localize="false" MaxLines="0" TrimOverflow="true" />
-      <Button Key="OpenAuthorization" Label="在浏览器中授权" Content="在浏览器中授权" Command="ui.account.authorize" Class="layout-AccountForm-OpenAuthorization account-base account-button account-primary" MaxLines="1" TrimOverflow="true" />
-      <Button Key="CopyUserCode" Label="复制授权码" Content="复制授权码" Command="ui.account.copy-code" Class="layout-AccountForm-CopyUserCode account-base account-button" MaxLines="1" TrimOverflow="true" />
+      <Button Key="OpenAuthorization" Icon="lucide/external-link" Label="在浏览器中授权" Content="在浏览器中授权" Command="ui.account.authorize" Class="layout-AccountForm-OpenAuthorization account-base account-button account-primary" MaxLines="1" TrimOverflow="true" />
+      <Button Key="CopyUserCode" Icon="nexa/copy" Label="复制授权码" Content="复制授权码" Command="ui.account.copy-code" Class="layout-AccountForm-CopyUserCode account-base account-button" MaxLines="1" TrimOverflow="true" />
     </StackPanel>
     <Dynamic Key="CharacterChoices" IsVisible="{state account.form.characters}" Class="layout-AccountForm-CharacterChoices account-base account-base" />
     <StackPanel Key="AccountFailure" IsVisible="{state account.form.failed}" Weight="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16" Padding="24">

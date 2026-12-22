@@ -14,6 +14,7 @@ internal static partial class Program
     {
         using var f = new ContinuousResourceHarness();
         var shell = f.Fixture.Shell;
+        using var language = new DesktopLanguageSession(shell, f.Fixture.Store, "zh-CN");
         string literal = "literal <project> {state private}";
         f.Complete(0, [ContinuousProject("literal " + new string('x', 150), literal), .. ContinuousProjects("Kept", 20)], hasMore: false);
         f.Pump(() => f.Rows.Length > 0);
@@ -31,7 +32,15 @@ internal static partial class Program
         AssertTrue(shell.Tree.GetComponent<NxmlDynamicSlot>(shell.Tree.Parent(row)) is not null);
         AssertTrue(f.Fixture.Foundation.Host.SettingsPolicy.Set(new("general.language", SettingsLayer.Global,
             new(SettingsOverrideMode.Custom, "en"))).IsSuccess);
-        scene = shell.Render(new(810, 530));
+        f.Size = new(810, 530);
+        f.RenderFrames(2);
+        scene = f.Scene;
+        AssertEqual("Game version", FindByKey(shell, scene, "ResourceGame").Text);
+        AssertEqual("All categories", FindByKey(shell, scene, "ResourceTag").Text);
+        AssertTrue(FindByKey(shell, scene, "ResourceHideInstalled").Rect.Width >= 120);
+        var categories = FindByKey(shell, scene, "ResourceCategory").Rect;
+        AssertContains(categories, FindByKey(shell, scene, "ResourceCategory.6").Rect);
+        AssertTrue(FindByKey(shell, scene, "ResourceOrder").Rect.Y >= categories.Y + categories.Height);
         AssertEqual(input, shell.Renderer.Focused);
         AssertEqual(literal, draft.ReadDraft()); AssertEqual(caret, draft.SelectionEnd);
         AssertTrue(ReferenceEquals(track, shell.Tree.GetComponent<XsrUiSegmentedTrack>(f.Page.Find("ResourceCategory"))));
@@ -46,7 +55,7 @@ internal static partial class Program
         }
         foreach (var accent in Enum.GetValues<XsrUiAccent>())
         {
-            shell.Renderer.ColorScheme = new(true, accent); scene = shell.Render(new(810, 530));
+            shell.Renderer.ColorScheme = new(true, accent); f.RenderFrames(1); scene = f.Scene;
             var card = scene.Nodes.Single(node => node.Entity == row);
             var title = scene.Nodes.Single(node => node.Text == literal);
             AssertTrue(AppearanceContrast(title.VisualStyle.Foreground, card.VisualStyle.Background) >= 4.5);

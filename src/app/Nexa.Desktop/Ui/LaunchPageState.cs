@@ -19,6 +19,7 @@ internal static class LaunchPageState
     public static readonly XsrSemanticId AccountCanReturnKey = XsrSemanticId.Parse("launch.account.can-return");
     public static readonly XsrSemanticId AccountHintKey = XsrSemanticId.Parse("launch.account.hint");
     public static readonly XsrSemanticId AccountHintVisibleKey = XsrSemanticId.Parse("launch.account.hint-visible");
+    public static readonly XsrSemanticId AccountStorageUnavailableKey = XsrSemanticId.Parse("launch.account.storage-unavailable");
     public static readonly XsrSemanticId AccountEmptyVisibleKey = XsrSemanticId.Parse("launch.account.empty-visible");
     public static readonly XsrSemanticId AccountTitleKey = XsrSemanticId.Parse("launch.account.title");
     public static readonly XsrSemanticId AccountTransitionKey = XsrSemanticId.Parse("launch.account.transition");
@@ -35,6 +36,8 @@ internal static class LaunchPageState
     public static readonly XsrSemanticId InstanceAvailableKey = XsrSemanticId.Parse("launch.instance.available");
     public static readonly XsrSemanticId SelectedInstanceKey = XsrSemanticId.Parse("launch.selected.instance");
     public static readonly XsrSemanticId ActionLabelKey = XsrSemanticId.Parse("launch.action.label");
+    public static readonly XsrSemanticId ActionDownloadKey = XsrSemanticId.Parse("launch.action.download");
+    public static readonly XsrSemanticId ActionPlayKey = XsrSemanticId.Parse("launch.action.play");
     public static readonly XsrSemanticId ActionBusyKey = XsrSemanticId.Parse("launch.action.busy");
     public static readonly XsrSemanticId ActionEnabledKey = XsrSemanticId.Parse("launch.action.enabled");
     public static readonly XsrSemanticId WidgetAboutLabelKey = XsrSemanticId.Parse("launch.widget.about-label");
@@ -60,6 +63,7 @@ internal static class LaunchPageState
     public static readonly XsrSemanticId LaunchingNameKey = XsrSemanticId.Parse("launch.launching.name");
     public static readonly XsrSemanticId LaunchingStageKey = XsrSemanticId.Parse("launch.launching.stage");
     public static readonly XsrSemanticId LaunchingMethodKey = XsrSemanticId.Parse("launch.launching.method");
+    public static readonly XsrSemanticId LaunchingFractionKey = XsrSemanticId.Parse("launch.launching.fraction");
     public static readonly XsrSemanticId LaunchingPercentKey = XsrSemanticId.Parse("launch.launching.percent");
     public static readonly XsrSemanticId LaunchingSpeedKey = XsrSemanticId.Parse("launch.launching.speed");
     public static readonly XsrSemanticId LaunchingSpeedVisibleKey = XsrSemanticId.Parse("launch.launching.speed-visible");
@@ -90,6 +94,7 @@ internal static class LaunchPageState
         builder.Cell<bool>(AccountCanReturnKey, OwnerName);
         builder.Cell<string>(AccountHintKey, OwnerName);
         builder.Cell<bool>(AccountHintVisibleKey, OwnerName);
+        builder.Cell<bool>(AccountStorageUnavailableKey, OwnerName);
         builder.Cell<bool>(AccountEmptyVisibleKey, OwnerName);
         builder.Cell<string>(AccountTitleKey, OwnerName);
         builder.Cell<string>(AccountTransitionKey, OwnerName);
@@ -105,6 +110,8 @@ internal static class LaunchPageState
         builder.Cell<bool>(InstanceAvailableKey, OwnerName);
         builder.Cell<string>(SelectedInstanceKey, OwnerName);
         builder.Cell<string>(ActionLabelKey, OwnerName);
+        builder.Cell<bool>(ActionDownloadKey, OwnerName);
+        builder.Cell<bool>(ActionPlayKey, OwnerName);
         builder.Cell<bool>(ActionEnabledKey, OwnerName);
         builder.Cell<bool>(ActionBusyKey, OwnerName);
         builder.Cell<string>(WidgetAboutLabelKey, OwnerName);
@@ -127,6 +134,7 @@ internal static class LaunchPageState
         builder.Cell<string>(LaunchingNameKey, OwnerName);
         builder.Cell<string>(LaunchingStageKey, OwnerName);
         builder.Cell<string>(LaunchingMethodKey, OwnerName);
+        builder.Cell<double>(LaunchingFractionKey, OwnerName);
         builder.Cell<string>(LaunchingPercentKey, OwnerName);
         builder.Cell<string>(LaunchingSpeedKey, OwnerName);
         builder.Cell<bool>(LaunchingSpeedVisibleKey, OwnerName);

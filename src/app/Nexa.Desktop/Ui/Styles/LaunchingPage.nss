@@ -21,6 +21,6 @@
 .layout-LaunchingPage-LaunchingHintBox { Height: 84; Margin: 0,12,0,0; }
 .layout-LaunchingPage-23 { Orientation: Vertical; Spacing: 4; Margin: 12,12,12,12; }
 .layout-LaunchingPage-LaunchingHintTitle { Height: 16; HorizontalAlignment: Center; }
-.layout-LaunchingPage-LaunchingHintValue { Height: 32; HorizontalAlignment: Center; }
+.layout-LaunchingPage-LaunchingHintValue { Height: 36; WrapText: true; }
 .layout-LaunchingPage-LaunchingCancelButton { Height: 40; Margin: 32,16,32,0; }
 .layout-LaunchingPage-LaunchingBottomInset { Height: 24; }

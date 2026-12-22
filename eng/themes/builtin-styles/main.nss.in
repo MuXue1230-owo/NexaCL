@@ -24,13 +24,14 @@ NavigationItem:selected { Foreground: accent(fill); Background: #ffffffa8; }
   Shadow: #244c6012 0 6 20;
 }
 #CardAccount { BackgroundGradient: linear-gradient(135deg,#ffffff88 0%,#dbf2f240 100%); }
-#AccountName, #AccountHeader, #VersionName, #AboutMessage, #TriviaMessage, #EchoMessage,
+#AccountName, #AccountHeader, #VersionName, #VersionHeader, #AboutTitle, #TriviaTitle, #EchoTitle,
 .settings-catalog-label, .theme-name, .theme-option-label, .world-message,
 .world-server-name, .world-online-name, .settings-category-title { Foreground: var(ink); }
-#AccountKind, #AccountHint, #VersionHeader, #AboutTitle, #TriviaTitle, #EchoTitle,
+#AccountKind, #AccountHint, #AccountStatusIcon, #AboutMessage, #TriviaMessage, #EchoMessage,
 .theme-version, .theme-description, .theme-group, .settings-save-status, .world-counter { Foreground: var(muted); }
 
 Button { CornerRadius: 12; }
+.launch-widget-glyph { Foreground: accent(fill); }
 .capsule, #AccountAdd, #AccountBack, #AccountImport, #AccountSwitch, #AccountWardrobe, #InstanceListButton, #InstanceSettings, #InstanceModify,
 .theme-action, .theme-action-small, .settings-catalog-action {
   Background: accent(soft, c0); Foreground: accent(fill); Border: #ffffff90; BorderWidth: 1; Hover: accent(soft-hover);
@@ -47,7 +48,7 @@ Button:disabled { Opacity: 0.5; }
   Background: accent(fill); Foreground: #ffffff; BorderWidth: 0; CornerRadius: 22; Hover: accent(hover);
 }
 #LaunchButtonText { Foreground: #ffffff; }
-#AccountAvatarSurface, #InstanceRow { Background: #e4f1f580; Foreground: var(ink); Border: #ffffff70; BorderWidth: 1; }
+#AccountAvatarSurface, #AccountStatus, #InstanceRow { Background: #e4f1f580; Foreground: var(ink); Border: #ffffff70; BorderWidth: 1; }
 #WidgetAboutDot, #WidgetTriviaDot, #WidgetEchoDot { Background: accent(fill); }
 
 TextInput, .settings-catalog-input, .settings-editor-input, .theme-input, .world-input {
@@ -78,16 +79,16 @@ TextInput, .settings-catalog-input, .settings-editor-input, .theme-input, .world
     Background: #192d3bce; Foreground: #e3f0f2; Border: #a7d9e022; Shadow: #050e1730 0 6 20;
   }
   #CardAccount { BackgroundGradient: linear-gradient(135deg,#29495850 0%,#1d304330 100%); }
-  #AccountName, #AccountHeader, #VersionName, #AboutMessage, #TriviaMessage, #EchoMessage,
+  #AccountName, #AccountHeader, #VersionName, #VersionHeader, #AboutTitle, #TriviaTitle, #EchoTitle,
   .settings-catalog-label, .theme-name, .theme-option-label, .world-message,
   .world-server-name, .world-online-name, .settings-category-title { Foreground: #e3f0f2; }
-  #AccountKind, #AccountHint, #VersionHeader, #AboutTitle, #TriviaTitle, #EchoTitle,
+  #AccountKind, #AccountHint, #AccountStatusIcon, #AboutMessage, #TriviaMessage, #EchoMessage,
   .theme-version, .theme-description, .theme-group, .settings-save-status, .world-counter { Foreground: #a4bdc7; }
   .capsule, #AccountAdd, #AccountBack, #AccountImport, #AccountSwitch, #AccountWardrobe, #InstanceListButton, #InstanceSettings, #InstanceModify,
   .theme-action, .theme-action-small, .settings-catalog-action {
     Background: accent(dark-soft, 20); Foreground: accent(dark-ink); Border: #b0dfe32a; Hover: accent(dark-soft-hover, 3b);
   }
-  #AccountAvatarSurface, #InstanceRow { Background: #42647730; Foreground: #e3f0f2; Border: #b0dfe318; }
+  #AccountAvatarSurface, #AccountStatus, #InstanceRow { Background: #42647730; Foreground: #e3f0f2; Border: #b0dfe318; }
   TextInput, .settings-catalog-input, .settings-editor-input, .theme-input, .world-input {
     Background: #102431a8; Foreground: #e3f0f2; Border: #8fbacb30;
   }

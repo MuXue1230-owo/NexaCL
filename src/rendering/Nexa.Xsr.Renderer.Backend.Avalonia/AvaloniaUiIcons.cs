@@ -20,6 +20,30 @@ internal static class AvaloniaUiIcons
 
     private static readonly FrozenDictionary<string, string[]> Paths = new Dictionary<string, string[]>(StringComparer.Ordinal)
     {
+        // Small outline glyphs used by page actions. Keep the same 24-unit grid as the rail.
+        ["lucide/arrow-right"] = ["M4 12h16m-7-7 7 7-7 7"],
+        ["lucide/rotate-cw"] = ["M20 10a8.2 8.2 0 1 0-.5 6", "M20 4v6h-6"],
+        ["lucide/external-link"] = ["M14 4h6v6M11 13l9-9", "M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"],
+        ["lucide/image"] = ["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z", "M3 18l5-5 3 3 5-6 5 6M8 8h.2"],
+        ["lucide/box"] = ["M3 7l9-5 9 5v10l-9 5-9-5Z", "M3 7l9 5 9-5M12 12v10"],
+        ["nexa/radio"] = ["M3 12a9 9 0 1 1 18 0 9 9 0 1 1-18 0"],
+        ["nexa/landscape"] = ["M2 19 9 7l5 8 3-5 5 9Z", "m6 12 3 1 2-2M16 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0"],
+        ["nexa/idea"] = ["M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9Z", "M10 21h4M12 17v-6M9 9l3 2 3-2"],
+        ["nexa/search"] = ["M17 10a7 7 0 1 0-14 0 7 7 0 1 0 14 0M15 15l6 6"],
+        ["nexa/arrow-up"] = ["M5 11l7-7 7 7M12 5v15"],
+        ["nexa/reset"] = ["M4 10a8.2 8.2 0 1 1 .5 6", "M4 4v6h6"],
+        ["nexa/share"] = ["M8 11l8-5M8 13l8 5", "M3 12a2.5 2.5 0 1 1 5 0 2.5 2.5 0 1 1-5 0", "M16 5a2.5 2.5 0 1 1 5 0 2.5 2.5 0 1 1-5 0", "M16 19a2.5 2.5 0 1 1 5 0 2.5 2.5 0 1 1-5 0"],
+        ["nexa/crop"] = ["M6 2v14a2 2 0 0 0 2 2h14", "M2 6h14a2 2 0 0 1 2 2v14"],
+        ["nexa/copy"] = ["M8 8h12v13H8zM4 16H3V3h12v1"],
+        ["nexa/send"] = ["M3 4l18 8-18 8 3-8Z", "M6 12h7"],
+        ["nexa/chat"] = ["M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H9l-6 3V7a3 3 0 0 1 3-3ZM8 9h8m-8 4h5"],
+        ["nexa/players"] = ["M12 8a4 4 0 1 0-8 0 4 4 0 1 0 8 0M2 20v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1", "M16 4a4 4 0 0 1 0 8m2 3a5 5 0 0 1 4 5"],
+        ["nexa/shield"] = ["M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z", "M8 11l3 3 5-5"],
+        ["nexa/network"] = ["M3 8a14 14 0 0 1 18 0M6 12a9 9 0 0 1 12 0M9 16a5 5 0 0 1 6 0M12 20h.1"],
+        ["nexa/filter"] = ["M3 6h18L14 13v5l-4 2v-7Z"],
+        ["nexa/upload"] = ["M12 16V3M6 9l6-6 6 6M4 16v5h16v-5"],
+        ["nexa/bookmark"] = ["M6 3h12v18l-6-4-6 4Z"],
+        ["nexa/folder-open"] = ["M3 18V5h6l2 2h8v3", "M3 19l3-8h16l-3 8Z"],
         ["lucide/download"] = ["M12 3v12", "m7 10 5 5 5-5", "M5 16v4h14v-4"],
         ["lucide/star"] = ["m12 3 2.8 5.7 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9Z"],
         // https://github.com/lucide-icons/lucide/blob/main/icons/store.svg (ISC).
@@ -52,6 +76,7 @@ internal static class AvaloniaUiIcons
             "M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z",
             "M5 21v-2a7 7 0 0 1 14 0v2",
         ],
+        ["lucide/chevron-left"] = ["m15 6-6 6 6 6"],
         ["lucide/chevron-right"] = ["m9 6 6 6-6 6"],
         ["lucide/check"] = ["m20 6-11 11-5-5"],
         ["lucide/plus"] = ["M12 5v14", "M5 12h14"],

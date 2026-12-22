@@ -110,6 +110,9 @@ internal sealed partial class SettingsPageController : IDisposable
         bool deferFactUpdates = visible && !_pending.IsEmpty;
         if (!deferFactUpdates) UpdateIndependentFacts();
         if (!visible) return;
+        // Language changes can reach the renderer after the settings revision has already been applied.
+        if (_catalog is not null && !ReferenceEquals(_captionLocalizer, _shell.Renderer.TextLocalizer))
+            UpdateCaptionWidths();
         string? instance = _instanceDirectory?.Invoke();
         if (_instanceDirectory is not null && string.IsNullOrWhiteSpace(instance))
         {
@@ -401,6 +404,11 @@ internal sealed partial class SettingsPageController : IDisposable
             var value = _values?.Values.FirstOrDefault(item => item.Key == editor.Entry.SettingKey);
             if (value is null) continue;
             string raw = value.Value.Value ?? "";
+            if (editor.Entry.Definition!.Kind == SettingsValueKind.Boolean)
+            {
+                ReloadCatalog(editor.Button, ("checked", Flag(IsSettingOn(editor.Entry, raw))));
+                continue;
+            }
             if (editor.Input.IsAssigned && value.Value.Mode != SettingsOverrideMode.Auto
                 && !(editor.Entry.SettingKey == "java.runtime" && (raw == SettingsPolicySchema.InstanceJavaRuntime || SettingsPolicySchema.TryJavaMajor(raw, out _) || SettingsPolicySchema.TryRelativeJava(raw, out _)))
                 && !_shell.Renderer.Focused.Equals(editor.Input))
@@ -412,7 +420,7 @@ internal sealed partial class SettingsPageController : IDisposable
             string label = value?.Source >= SettingsLayer.Instance ? CatalogCopy("catalog.copy.5bd845d9a77abc81") : CatalogCopy("catalog.copy.6d82d484e54cf457");
             ReloadCatalog(_inheritRows[button], ("inheritLabel", label));
         }
-        UpdateNavigationWidths(); UpdateShiftSelectors(); UpdateAutomaticModes(); UpdateArgumentEditors(); UpdateHookEditors();
+        UpdateCaptionWidths(); UpdateAutomaticModes(); UpdateArgumentEditors(); UpdateHookEditors();
     }
 
     private void Save(Editor editor, string? selectedValue = null)
@@ -442,7 +450,7 @@ internal sealed partial class SettingsPageController : IDisposable
             }
         }
         string raw = selectedValue ?? (editor.Input.IsAssigned ? _shell.Tree.GetComponent<XsrUiTextInput>(editor.Input)!.ReadDraft()
-            : editor.Entry.Definition!.Kind == SettingsValueKind.Boolean ? (current == "true" ? "false" : "true") : (current == "fullscreen" ? "windowed" : "fullscreen"));
+            : editor.Entry.Definition!.Kind == SettingsValueKind.Boolean ? (bool.TryParse(current, out bool on) && on ? "false" : "true") : (current == "fullscreen" ? "windowed" : "fullscreen"));
         var value = editor.Entry.Definition!.SupportsAuto && selectedValue == "auto"
             || editor.Entry.SettingKey == "java.runtime" && string.IsNullOrWhiteSpace(raw)
             ? new SettingsOverride(SettingsOverrideMode.Auto) : new(SettingsOverrideMode.Custom, raw);

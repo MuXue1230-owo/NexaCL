@@ -201,6 +201,23 @@ internal static partial class Program
                 bitmap.Render(window);
                 string stem = "launcher-migration-" + theme + "-" + stage + "-" + requestedWidth.ToString("0", CultureInfo.InvariantCulture);
                 bitmap.Save(Path.Combine(outputDirectory, stem + ".png"), PngBitmapEncoderOptions.Default);
+                if (stage is "confirmation" or "completed")
+                {
+                    bool confirmation = stage == "confirmation";
+                    var message = Node(confirmation ? "DialogMessage" : "LauncherMigration.Destination");
+                    using var nativeText = new AvaloniaUiThemeTextLayout(0);
+                    var style = message.VisualStyle;
+                    var measured = nativeText.Measure(new(message.Text!, message.FontFamily, style.FontSize,
+                        style.FontWeight > 0 ? style.FontWeight : 400, message.Rect.Width)).Size;
+                    double available = confirmation ? message.ClipRect?.Height ?? message.Rect.Height : message.Rect.Height;
+                    if (measured.Height > available + .5)
+                        throw new InvalidOperationException($"Migration {stage} needs {measured.Height:F1} DIP but has {available:F1} DIP.");
+                    if (confirmation)
+                    {
+                        var viewport = Node("DialogMessageViewport").Rect;
+                        AssertTrue(viewport.Y + viewport.Height <= Node("DialogActions").Rect.Y);
+                    }
+                }
                 JsonObject? mainCardInsets = null;
                 var firstBodyChild = f.Shell.Tree.Children(body)[0];
                 var paintedCards = surface.Scene!.Nodes.Where(node => node.Entity == card).ToArray();

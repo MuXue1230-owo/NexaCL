@@ -10,7 +10,7 @@
 .layout-FirstRunPage-12 { Orientation: Horizontal; Spacing: 10; }
 .layout-FirstRunPage-SetupPathSurface { Weight: 1; Height: 64; }
 .layout-FirstRunPage-SetupPath { Height: 40; Padding: 12; }
-.layout-FirstRunPage-SetupBrowse { Width: 80; Height: 40; VerticalAlignment: Center; }
+.layout-FirstRunPage-SetupBrowse { Width: 96; Height: 40; VerticalAlignment: Center; }
 .layout-FirstRunPage-SetupConsent { Orientation: Vertical; Spacing: 10; }
 .layout-FirstRunPage-SetupPrivate { Height: 44; }
 .layout-FirstRunPage-SetupShare { Height: 44; }

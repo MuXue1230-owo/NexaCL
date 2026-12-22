@@ -47,6 +47,47 @@ internal static partial class Program
         AssertEqual(originalDefault, CultureInfo.DefaultThreadCurrentCulture);
     }
 
+    private static void StartupPageDestinationsStayInView()
+    {
+        using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
+        var shell = fixture.Shell;
+        var policy = fixture.Foundation.Host.SettingsPolicy;
+        AssertTrue(policy.Set(new("general.language", SettingsLayer.Global, new(SettingsOverrideMode.Custom, "en"))).IsSuccess);
+        using var language = new DesktopLanguageSession(shell, fixture.Store, "zh-CN");
+        using var settings = new SettingsPageController(shell, fixture.Intents, fixture.Foundation.Queries,
+            fixture.Foundation.Commands, fixture.Store, fixture.Feedback);
+        shell.Renderer.ReducedMotion = true;
+        shell.Stage.Navigation.Replace(settings.Page);
+        var size = new XsrUiSize(810, 600);
+        var scene = shell.Render(size);
+        var regions = FindByKey(shell, scene, "SettingsSelector.general.region");
+        var presets = scene.Nodes.Where(node => shell.Tree.Name(node.Entity)
+            .StartsWith("SettingsOption.general.region.", StringComparison.Ordinal)).ToArray();
+        AssertEqual(5, presets.Length);
+        foreach (var preset in presets) AssertContains(regions.Rect, preset.Rect);
+        var group = FindByKey(shell, scene, "SettingsSelector.general.startup-page");
+        var options = scene.Nodes.Where(node => shell.Tree.Name(node.Entity)
+            .StartsWith("SettingsOption.general.startup-page.", StringComparison.Ordinal)).ToArray();
+        AssertEqual(8, options.Length);
+        AssertEqual(2, options.Select(node => node.Rect.Y).Distinct().Count());
+        foreach (var option in options)
+        {
+            AssertContains(group.Rect, option.Rect);
+            if (option.ClipRect is { } clip) AssertContains(clip, option.Rect);
+            AssertEqual(XsrUiSemanticRole.RadioButton, option.Role);
+        }
+        var last = FindByKey(shell, scene, "SettingsOption.general.startup-page.tasks");
+        var center = new XsrUiPoint(last.Rect.X + last.Rect.Width / 2, last.Rect.Y + last.Rect.Height / 2);
+        AssertTrue(shell.Renderer.PointerPressed(center));
+        AssertTrue(shell.Renderer.PointerReleased(center));
+        AssertTrue(SpinWait.SpinUntil(() =>
+        {
+            scene = shell.Render(size);
+            return FindByKey(shell, scene, "SettingsOption.general.startup-page.tasks").IsSelected
+                && policy.Read(new()).Value!.Values.Single(item => item.Key == "general.startup-page").Value.Value == "tasks";
+        }, TimeSpan.FromSeconds(5)));
+    }
+
     private static void RegionSelectorPreservesCustomCulturesAndSavesPresets()
     {
         using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
@@ -135,6 +176,34 @@ internal static partial class Program
         }
     }
 
+    private static void SettingsCaptionsResizeWithoutAnotherSettingsRead()
+    {
+        using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
+        using var settings = new SettingsPageController(fixture.Shell, fixture.Intents, fixture.Foundation.Queries,
+            fixture.Foundation.Commands, fixture.Store, fixture.Feedback);
+        var shell = fixture.Shell;
+        shell.Renderer.ReducedMotion = true;
+        fixture.Controller.SettingsPage = settings.Page;
+        Emit(fixture.Intents, "ui.navigation.settings");
+        var size = new XsrUiSize(1000, 650);
+        shell.Render(size);
+        var original = FindByKey(shell, shell.Render(size), "SettingsNav.network");
+
+        // The resolver can change after the settings query for that revision has already completed.
+        var language = new UiLocalizationCatalog();
+        language.SetLanguage("en");
+        shell.Renderer.TextLocalizer = language.Translate;
+        var translated = FindByKey(shell, shell.Render(size), "SettingsNav.network");
+        AssertEqual(original.Entity, translated.Entity);
+        AssertEqual("Downloads and network", translated.Text);
+        AssertTrue(translated.Rect.Width >= translated.Text!.Length * 7);
+
+        shell.Renderer.TextLocalizer = null;
+        var restored = FindByKey(shell, shell.Render(size), "SettingsNav.network");
+        AssertEqual(original.Entity, restored.Entity);
+        AssertClose(original.Rect.Width, restored.Rect.Width);
+    }
+
     private static void LanguageSettingSwitchesLiveAndPreservesControls()
     {
         using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
@@ -156,7 +225,8 @@ internal static partial class Program
         AssertEqual("简体中文", FindByKey(fixture.Shell, scene, "SettingsOption.general.language.zh-Hans").Text);
         AssertEqual("en", fixture.Store.Read<string>(fixture.Store.Resolve(Nexa.Xsr.XsrSemanticId.Parse("UiLanguage"))).Value);
         var navigation = FindByKey(fixture.Shell, scene, "SettingsNav.network");
-        AssertTrue(navigation.Rect.Width >= "Downloads & Network".Length * 7);
+        AssertEqual("Downloads and network", navigation.Text);
+        AssertTrue(navigation.Rect.Width >= navigation.Text!.Length * 7);
         Emit(fixture.Intents, "ui.settings.choice", traditional);
         fixture.Shell.Render(new(760, 500));
         AssertTrue(SpinWait.SpinUntil(() => fixture.Foundation.Host.Settings.GetValue<string>("UiLanguage").Value == "zh-Hant", TimeSpan.FromSeconds(5)));

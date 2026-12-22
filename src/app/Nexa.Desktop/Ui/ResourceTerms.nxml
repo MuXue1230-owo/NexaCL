@@ -1,5 +1,7 @@
 <nxml-page>
   <Page>
+    <Node Recipe="Text" Kind="ResourceTerm" Key="filter.installed" Content="隐藏已有" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="filter.libraries" Content="隐藏前置" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="list-end" Content="没有啦~" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="pack-missing.warning" Content="仍然安装可能导致游戏无法启动、功能异常或存档内容缺失。缺项清单会保存在实例的 Nexa/ModpackMissingFiles.txt。" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="pack-missing.manual" Content="可从官网获取原文件，保留文件名并放入游戏目录下的 CurseForge 文件夹，再点击「重试缺项」。" />
@@ -11,7 +13,6 @@
     <Node Recipe="Text" Kind="ResourceTerm" Key="beta-style" Content="resource-base resource-version-type resource-version-beta" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="checked-marker" Content="✓" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="copy.0260b97dada7" Content="暂时无法加载资源。请检查网络后重试。" />
-    <Node Recipe="Text" Kind="ResourceTerm" Key="copy.057f07d84234" Content="✓ 隐藏前置" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="copy.088ef6d8a832" Content="无法读取游戏版本，请稍后重试。" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="copy.25efb3d5b616" Content="全部版本" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="copy.288a3a86d3d7" Content="当前选择已改变，请重新选择筛选。" />
@@ -21,7 +22,6 @@
     <Node Recipe="Text" Kind="ResourceTerm" Key="copy.3efa6b72a5b3" Content="循环依赖会一起安装。" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="copy.40f9b4605c33" Content="□ 选择" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="copy.41a78f1cca57" Content="无法解析依赖，请重试。" />
-    <Node Recipe="Text" Kind="ResourceTerm" Key="copy.4210925779f6" Content="✓ 隐藏已有" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="copy.44ce7ae909bb" Content="搜索" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="copy.4673a2306165" Content="下载" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="copy.4953eb4500a9" Content="请先在主页选择要安装模组的版本。" />
@@ -44,10 +44,8 @@
     <Node Recipe="Text" Kind="ResourceTerm" Key="copy.a1054434857f" Content="全部分类" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="copy.acafb089bdb9" Content="正在加载资源…" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="copy.af90a08fec8e" Content="加载更多" />
-    <Node Recipe="Text" Kind="ResourceTerm" Key="copy.b55ae05faf55" Content="□ 隐藏已有" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="copy.c5ba3bfa576f" Content=" · 部分在线信息暂时不可用，可稍后重试。" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="copy.cea8420e2779" Content="资源下载失败。" />
-    <Node Recipe="Text" Kind="ResourceTerm" Key="copy.cedf91a64972" Content="□ 隐藏前置" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="copy.d1d044826a45" Content="加载失败" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="copy.d2f5277505a4" Content="✓ 已选择" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="copy.da0d228992f9" Content="正在搜索双源目录…" />

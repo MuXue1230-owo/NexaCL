@@ -132,6 +132,8 @@ internal sealed partial class SettingsPageController
             string check = index == 0 ? WorldKey("ServerCheck") : key + ".Check", join = index == 0 ? WorldKey("ServerJoin") : key + ".Join",
                 edit = index == 0 ? WorldKey("ServerEdit") : key + ".Edit", up = index == 0 ? WorldKey("ServerUp") : key + ".Up",
                 down = index == 0 ? WorldKey("ServerDown") : key + ".Down", remove = index == 0 ? WorldKey("ServerRemove") : key + ".Remove";
+            bool checking = _serverStatusRead is not null && _serverStatusIndex == index;
+            bool hasStatus = _serverStatuses.TryGetValue(index, out var status);
             var row = WorldRow(nodes["Servers.Rows"], _serverViews, key, "ServerRow", new()
             {
                 ["key"] = key,
@@ -139,7 +141,10 @@ internal sealed partial class SettingsPageController
                 ["addressKey"] = key + ".Address",
                 ["name"] = StripContentFormatting(entry.Name),
                 ["address"] = StripContentFormatting(entry.Address),
-                ["status"] = _serverStatusRead is not null && _serverStatusIndex == index ? WorldTerm("server.connecting") : ServerStatusLabel(index),
+                ["status"] = checking ? WorldTerm("server.connecting") : ServerStatusLabel(index),
+                ["checking"] = Flag(checking),
+                ["checked"] = Flag(hasStatus && !checking),
+                ["statusIcon"] = status is { Reachable: true } ? "lucide/circle-check" : "lucide/triangle-alert",
                 ["check"] = check,
                 ["join"] = join,
                 ["edit"] = edit,

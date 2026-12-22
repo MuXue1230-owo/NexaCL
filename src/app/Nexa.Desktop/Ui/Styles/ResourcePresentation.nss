@@ -4,18 +4,19 @@
 .resource-button { Height: 40; VerticalAlignment: Center; Background: #f1f5fa; Foreground: #0b5bcb; CornerRadius: 8; TextAlignment: Center; }
 .resource-search-surface { Orientation: Vertical; Weight: 1; Background: #f1f5fa; Foreground: #2b3340; CornerRadius: 8; }
 .resource-search { Height: 40; Padding: 12,0,12,0; }
-.resource-search-button { Width: 56; }
-.resource-current { Width: 76; }
-.resource-reset { Width: 48; }
-.resource-import { Width: 92; }
+.resource-search-button { Width: 80; }
+.resource-current { Width: 112; }
+.resource-reset { Width: 40; }
+.resource-import { Width: 112; }
 .resource-track { Orientation: Horizontal; Spacing: 0; MaxWidth: 960; Background: #f1f5fa; Foreground: #2b3340; CornerRadius: 8; }
 .resource-track-fill { Weight: 1; }
 .resource-option { Height: 34; VerticalAlignment: Center; TextAlignment: Center; CornerRadius: 8; }
 .resource-option-small { Height: 28; }
 .resource-thumb { Background: #ffffff; Foreground: #2b3340; CornerRadius: 8; }
 .resource-status { Height: 28; Weight: 1; FontSize: 12; Foreground: #5e6e82; }
-.resource-page-button { Width: 76; Height: 28; }
-.resource-check { Width: 84; Height: 28; FontSize: 12; Foreground: #5e6e82; CornerRadius: 6; TextAlignment: Center; VerticalAlignment: Center; }
+.resource-page-button { Width: 80; Height: 30; }
+.resource-top-button { Width: 32; Height: 30; }
+.resource-check { Height: 36; FontSize: 13; Foreground: #2b3340; CornerRadius: 6; TextAlignment: Start; VerticalAlignment: Center; }
 .resource-extension { Background: #f1f5fa; CornerRadius: 8; }
 .resource-detail-body { Orientation: Vertical; Weight: 1; Padding: 0,0,0,8; Spacing: 2; }
 .resource-column { Orientation: Vertical; Spacing: 2; }
@@ -71,5 +72,5 @@
 .resource-extension-submit { Width: 68; }
 /* Finite viewport metrics and text-width estimates. */
 .resource-metric-virtual { Height: 168; Spacing: 12; Width: 48; MinWidth: 280; Padding: 4; MaxHeight: 600; MaxWidth: 100000; }
-.resource-metric-selector { Width: 13; Height: 7; Padding: 20; }
+.resource-metric-selector { Width: 13; Height: 7; MinHeight: 34; Spacing: 8; Padding: 20; }
 .resource-metric-overlay { MaxHeight: 340; MinHeight: 80; Height: 120; Margin: 220,0,0,0; Padding: 16; Width: 34; Spacing: 40; }

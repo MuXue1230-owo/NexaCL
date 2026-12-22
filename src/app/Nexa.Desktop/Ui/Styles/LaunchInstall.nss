@@ -13,10 +13,10 @@
 .launch-install-addon { CornerRadius: 8; }
 .launch-install-catalog-row { Height: 48; Margin: 0,0,0,2; Background: transparent; Foreground: #343d4a; CornerRadius: 8; Hover: #eef2f7; FontSize: 14; Surface: Solid; }
 .launch-install-catalog-row-selected { Background: #f4f6fa; }
-.launch-install-catalog-check { Foreground: transparent; FontSize: 14; }
+.launch-install-catalog-check { Foreground: #606c7c; FontSize: 14; }
 .launch-install-catalog-check-selected { Foreground: #0b5bcb; }
-.launch-install-catalog-name { Foreground: #343d4a; FontSize: 14; }
-.launch-install-catalog-detail { Foreground: #606c7c; FontSize: 14; }
+.launch-install-catalog-name { Foreground: #343d4a; FontSize: 15; FontWeight: 600; }
+.launch-install-catalog-detail { Foreground: #606c7c; FontSize: 13; }
 .launch-install-catalog-status { Height: 40; Foreground: #606c7c; FontSize: 13; WrapText: true; TextAlignment: Center; }
 .launch-install-catalog-retry { Width: 160; }
 .launch-install-virtual-metrics { Height: 48; Spacing: 2; Width: 10; Padding: 4; MinHeight: 240; MaxHeight: 64; MaxWidth: 100000; }

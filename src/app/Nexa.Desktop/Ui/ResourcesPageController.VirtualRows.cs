@@ -91,6 +91,7 @@ internal sealed partial class ResourcesPageController
         internal XsrUiEntityId Download { get; set; }
         internal XsrUiEntityId Error { get; set; }
         internal string? Language { get; set; }
+        internal string? CaptionStamp { get; set; }
         internal bool Attached { get; set; }
         internal CancellationTokenSource? Media { get; set; }
     }
@@ -270,8 +271,10 @@ internal sealed partial class ResourcesPageController
     private void UpdateCatalogRow(CatalogRowView row, ResourceProject project)
     {
         string language = DesktopResourceText.Language(_store);
-        if (row.Language == language && CatalogFactsEqual(row.Project, project)) return;
-        DeactivateRowMedia(row); row.Project = project; row.Language = language;
+        bool changed = row.Language != language || !CatalogFactsEqual(row.Project, project);
+        if (!changed && row.CaptionStamp == _resourceCaptionStamp) return;
+        if (changed) DeactivateRowMedia(row);
+        row.Project = project; row.Language = language; row.CaptionStamp = _resourceCaptionStamp;
         ProjectModStatus(row);
         string count = FormatDownloads(Math.Max(0, ResourceCaptions.DownloadCount(_functionPatches.Runtime, _functionPatches.DownloadCount, project.Downloads)));
         ReloadResource(row.Row, ("downloadCaption", L(project.Kind == ResourceKind.Modpack ? DesktopResourcesText.Raw("modpack.install") : DesktopResourcesText.Raw("copy.4673a2306165"))), ("title", ProjectTitle(DesktopResourceText.Name(project, _store))), ("description", DesktopResourceText.Description(project, _store)),

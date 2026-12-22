@@ -450,7 +450,10 @@ internal sealed class WardrobePageController : IDisposable
         Text("WardrobeProfileKind", profileCaption.Content, profileCaption.Literal);
         Text("WardrobeStatus", _status); Text("WardrobeLocalStatus", _status);
         Visible("WardrobeStatus", !_localOpen && _status != Raw("ready") && !string.IsNullOrWhiteSpace(_status));
-        Text("WardrobeClassic", Format("Choice", ("marker", !_slim ? Raw("choice-marker") : ""), ("label", _shell.Renderer.LocalizeText(Raw("copy.fc09417885b9")))), literal: true); Text("WardrobeSlim", Format("Choice", ("marker", _slim ? Raw("choice-marker") : ""), ("label", _shell.Renderer.LocalizeText(Raw("copy.252d2d8a440b")))), literal: true);
+        _presentation["classic"] = Flag(!_slim);
+        _presentation["slim"] = Flag(_slim);
+        _presentation["classicIcon"] = _slim ? "nexa/radio" : "lucide/circle-check";
+        _presentation["slimIcon"] = _slim ? "lucide/circle-check" : "nexa/radio";
         _presentation["WardrobeCurrentView_label"] = ViewCaption(_currentView);
         Text("WardrobeSkinCount", Format("Count", ("count", _skinCards.Count)), literal: true); Text("WardrobeCapeCount", Format("Count", ("count", _capeCards.Count)), literal: true);
         Text("WardrobeSkinsEmpty", _snapshot is not null

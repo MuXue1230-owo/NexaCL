@@ -1,3 +1,6 @@
 <nxml-dynamic>
-<Text Key="ContentManagement.Empty" Content="{data message}" Localize="false" Class="settings-content-empty" />
+<StackPanel Spacing="8" Margin="16,22,16,22">
+  <Image Source="lucide/inbox" Class="settings-content-inbox" />
+  <Text Key="ContentManagement.Empty" Content="{data message}" Localize="false" Class="settings-content-empty" />
+</StackPanel>
 </nxml-dynamic>

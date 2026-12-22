@@ -428,9 +428,13 @@ public sealed partial class XsrUiRenderer
         double scale = fontSize > 0 ? fontSize / 14 : 1;
         double lineHeight = Math.Ceiling(20 * Math.Max(1, scale));
         double currentWidth = 0;
+        double lastBreakWidth = 0;
         double measuredWidth = 0;
         int lines = 1;
         bool wraps = double.IsFinite(maximumWidth) && maximumWidth > 0;
+        const double pathAdvance = 9;
+        bool mayWrapPath = wraps && maximumLines != 1 && text.Length * pathAdvance * scale > maximumWidth;
+        bool inPath = false;
         foreach (char character in text)
         {
             if (character == '\r')
@@ -440,11 +444,20 @@ public sealed partial class XsrUiRenderer
             if (character == '\n')
             {
                 measuredWidth = Math.Max(measuredWidth, currentWidth);
-                currentWidth = 0;
+                currentWidth = lastBreakWidth = 0;
+                inPath = false;
                 lines++;
                 continue;
             }
 
+            // Native proportional fonts can move a whole directory name to the next line.
+            // Allow a digit-width advance for path components in wrapping text. Keep
+            // ordinary labels, single-line controls and native-shaped text unchanged.
+            if (mayWrapPath)
+            {
+                if (character is '/' or '\\') inPath = true;
+                else if (inPath && char.IsWhiteSpace(character)) inPath = false;
+            }
             double characterWidth = 0;
             if (character == '\t')
             {
@@ -452,19 +465,26 @@ public sealed partial class XsrUiRenderer
             }
             else if (!char.IsControl(character))
             {
-                characterWidth = (character <= 0x7f ? 7 : 14) * scale;
+                double latinAdvance = inPath && char.IsAsciiLetterOrDigit(character) ? pathAdvance : 7;
+                characterWidth = (character <= 0x7f ? latinAdvance : 14) * scale;
             }
 
             if (wraps && currentWidth > 0 && currentWidth + characterWidth > maximumWidth)
             {
-                measuredWidth = Math.Max(measuredWidth, currentWidth);
-                currentWidth = characterWidth;
+                // Native text moves the last word or path segment to the next line. Splitting
+                // at every character can leave the final line of a warning outside its scroll extent.
+                double lineWidth = lastBreakWidth > 0 && character is not (' ' or '\t')
+                    && currentWidth - lastBreakWidth + characterWidth <= maximumWidth
+                    ? lastBreakWidth : currentWidth;
+                measuredWidth = Math.Max(measuredWidth, lineWidth);
+                currentWidth -= lineWidth;
+                lastBreakWidth = 0;
                 lines++;
             }
-            else
-            {
-                currentWidth += characterWidth;
-            }
+
+            currentWidth += characterWidth;
+            if (wraps && character is ' ' or '\t' or '-' or '/' or >= '\u2E80')
+                lastBreakWidth = currentWidth;
         }
 
         measuredWidth = Math.Max(measuredWidth, currentWidth);

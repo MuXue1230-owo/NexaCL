@@ -26,7 +26,7 @@
 .layout-LaunchingPage-LaunchingTitle { Foreground: #343d4a; FontSize: 22; FontWeight: 600; }
 .layout-LaunchingPage-LaunchingName { Foreground: #606c7c; FontSize: 14; }
 .layout-LaunchingPage-LaunchingStageLabel, .layout-LaunchingPage-LaunchingMethodLabel, .layout-LaunchingPage-LaunchingPercentLabel, .layout-LaunchingPage-LaunchingSpeedLabel { Foreground: #606c7c; FontSize: 12; }
-.layout-LaunchingPage-LaunchingStageValue, .layout-LaunchingPage-LaunchingMethodValue, .layout-LaunchingPage-LaunchingPercentValue, .layout-LaunchingPage-LaunchingSpeedValue { Foreground: #343d4a; FontSize: 12; }
+.layout-LaunchingPage-LaunchingStageValue, .layout-LaunchingPage-LaunchingMethodValue, .layout-LaunchingPage-LaunchingPercentValue, .layout-LaunchingPage-LaunchingSpeedValue { Foreground: #343d4a; FontSize: 12; FontWeight: 600; TextAlignment: End; }
 .layout-LaunchingPage-LaunchingHintTitle { Foreground: #606c7c; FontSize: 11; FontWeight: 600; TextAlignment: Center; }
 .layout-LaunchingPage-LaunchingHintValue { Foreground: #606c7c; FontSize: 12; TextAlignment: Center; }
 .layout-LaunchingPage-LaunchProgressTrack { Background: #e0eafd; Foreground: #343d4a; CornerRadius: 2; Surface: Solid; }

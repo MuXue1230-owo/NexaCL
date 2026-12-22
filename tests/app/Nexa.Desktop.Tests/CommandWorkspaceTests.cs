@@ -57,6 +57,9 @@ internal static partial class Program
         AssertTrue(platform.CommandPaletteOpenRequested!.Invoke());
         var scene = shell.Render(new(1100, 750));
         AssertTrue(scene.Nodes.Any(node => node.Text == "Command palette"));
+        var backdrop = FindByKey(shell, scene, "CommandPalette");
+        AssertTrue(backdrop.IsClickable && backdrop.Role == XsrUiSemanticRole.Dialog);
+        AssertEqual((byte)0, backdrop.VisualStyle.Hover.Alpha);
         AssertEqual(palette.Find("CommandPaletteSearch"), shell.Renderer.Focused);
         var storage = palette.Find("CommandPaletteCommand.storage");
         var about = palette.Find("CommandPaletteCommand.about");

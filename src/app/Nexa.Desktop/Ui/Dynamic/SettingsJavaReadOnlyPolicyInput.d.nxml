@@ -8,7 +8,7 @@
     </SettingsChoiceTrack>
     <StackPanel Class="settings-catalog-input-row">
       <TextInput Key="{data input}" Label="{data label}" Placeholder="{data placeholder}" MaximumLength="{data maximum}" Class="settings-catalog-input" />
-      <Button Key="{data apply}" Label="应用" Content="应用" Command="ui.settings.edit" Class="settings-catalog-action settings-catalog-apply" />
+      <Button Key="{data apply}" Label="应用" Icon="lucide/check" Command="ui.settings.edit" Class="settings-catalog-action settings-catalog-apply" />
     </StackPanel>
     <Text Content="{data javaPolicy}" Localize="false" Class="world-hint" />
     <Text Content="版本内 Java 仅使用当前版本目录中的运行时；缺失或不兼容时停止启动。" Class="world-hint" />

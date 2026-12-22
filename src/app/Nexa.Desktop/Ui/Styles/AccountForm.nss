@@ -1,10 +1,7 @@
 /* AccountForm layout. */
 .layout-AccountForm-AccountForm { Weight: 1; Spacing: 12; }
 .layout-AccountForm-ProviderChoices { Spacing: 8; }
-.layout-AccountForm-ProviderMicrosoft { Height: 44; }
-.layout-AccountForm-ProviderLittleSkin { Height: 44; }
-.layout-AccountForm-ProviderThirdParty { Height: 44; }
-.layout-AccountForm-ProviderOffline { Height: 44; }
+.account-provider { Height: 44; }
 .layout-AccountForm-OfflineForm { Spacing: 8; }
 .layout-AccountForm-8 { Height: 18; }
 .layout-AccountForm-OfflineHelp { Height: 32; }

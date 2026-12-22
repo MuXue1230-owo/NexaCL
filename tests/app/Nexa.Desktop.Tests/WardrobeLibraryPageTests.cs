@@ -35,7 +35,7 @@ internal static partial class Program
         AssertEqual(initialRequests, requests.Count); AssertEqual(1, accountReads);
         AssertEqual(stablePreview, FindEntity(fixture.Shell, "WardrobeLibraryCard.101.Preview"));
         var narrow = fixture.Shell.Render(new(810, 1200));
-        AssertEqual(238d, narrow.Nodes.Single(node => fixture.Shell.Tree.Name(node.Entity) == "WardrobeLibraryRail").Rect.Width + 24);
+        AssertEqual(178d, narrow.Nodes.Single(node => fixture.Shell.Tree.Name(node.Entity) == "WardrobeLibraryRail").Rect.Width + 24);
         var wide = fixture.Shell.Render(new(1600, 1200));
         AssertEqual(294d, wide.Nodes.Single(node => fixture.Shell.Tree.Name(node.Entity) == "WardrobeLibraryRail").Rect.Width + 24);
         var normal = fixture.Shell.Render(new(1200, 1200));
@@ -278,11 +278,13 @@ internal static partial class Program
         var firstImage = fixture.Shell.Tree.GetComponent<XsrUiImage>(firstPreview)!.Raster;
         LibraryEmit(fixture, "ui.wardrobe.library.action", "WardrobeLibraryCard.1.View");
         fixture.Shell.Render(new(810, 600));
-        AssertEqual("正面 · 切换视角", LibraryText(fixture, "WardrobeLibraryCard.1.View"));
+        AssertEqual("正面 · 切换视角", LibraryViewLabel(fixture, "WardrobeLibraryCard.1.View"));
         AssertFalse(ReferenceEquals(firstImage, fixture.Shell.Tree.GetComponent<XsrUiImage>(firstPreview)!.Raster));
         var scene = fixture.Shell.Render(new(810, 600));
         var body = scene.Nodes.Single(node => fixture.Shell.Tree.Name(node.Entity) == "WardrobeLibraryBody");
         AssertTrue(body.Rect.Width > 208 && body.Rect.Height >= 100);
+        AssertContains(body.Rect, FindByKey(fixture.Shell, scene, "WardrobeLibraryCard.1.Details").Rect);
+        AssertContains(body.Rect, FindByKey(fixture.Shell, scene, "WardrobeLibraryCard.2.Details").Rect);
         var preview = scene.Nodes.Single(node => node.Entity == firstPreview);
         AssertTrue(preview.Rect.X >= body.Rect.X && preview.Rect.X + preview.Rect.Width <= body.Rect.X + body.Rect.Width);
         AssertTrue(scene.Nodes.Any(node => fixture.Shell.Tree.Name(node.Entity) == "WardrobeLibraryNext" && node.ClipRect is not { Height: <= 0 }));
@@ -292,7 +294,7 @@ internal static partial class Program
         AssertEqual(reads, imageReads.Count);
         fixture.Shell.Render(new(1600, 1200));
         AssertEqual(firstPreview, FindEntity(fixture.Shell, "WardrobeLibraryCard.1.Preview"));
-        AssertEqual("正面 · 切换视角", LibraryText(fixture, "WardrobeLibraryCard.1.View"));
+        AssertEqual("正面 · 切换视角", LibraryViewLabel(fixture, "WardrobeLibraryCard.1.View"));
         fixture.Shell.Render(new(810, 600));
         var scrollEntity = FindEntity(fixture.Shell, "WardrobeLibraryBody");
         AssertTrue(fixture.Shell.Renderer.TryGetScrollSnapshot(scrollEntity, out var scroll));
@@ -531,6 +533,8 @@ internal static partial class Program
     private static WardrobeCatalogPage LibraryPage(WardrobeCatalogQuery query, IReadOnlyList<WardrobeCatalogItem> items) =>
         new(query.SiteId, "LittleSkin", "6.0.0", query.Page, query.Page > 1, true, items);
     private static void LibraryEmit(LaunchPageFixture fixture, string command, string key) => Emit(fixture.Intents, command, FindEntity(fixture.Shell, key));
+    private static string LibraryViewLabel(LaunchPageFixture fixture, string key) =>
+        fixture.Shell.Tree.GetComponent<XsrUiSemantic>(FindEntity(fixture.Shell, key))!.Label!;
     private static string LibraryText(LaunchPageFixture fixture, string key) => fixture.Shell.Tree.GetComponent<XsrUiText>(FindEntity(fixture.Shell, key))!.Content;
     private static bool LibraryVisible(LaunchPageFixture fixture, string key)
     {

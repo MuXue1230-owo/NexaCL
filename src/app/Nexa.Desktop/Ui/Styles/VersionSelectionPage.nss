@@ -1,7 +1,7 @@
 /* VersionSelectionPage layout. */
 .layout-VersionSelectionPage-LibraryContent { Orientation: Vertical; Weight: 1; Spacing: 10; }
 .layout-VersionSelectionPage-LibraryDirectoryBar { Orientation: Horizontal; Height: 40; Spacing: 8; }
-.layout-VersionSelectionPage-LibraryDirectoryCaption { Width: 76; VerticalAlignment: Center; }
+.layout-VersionSelectionPage-LibraryDirectoryCaption { Width: 22; Height: 22; VerticalAlignment: Center; }
 .layout-VersionSelectionPage-LibraryChooseDirectory { Weight: 1; Height: 40; }
 .layout-VersionSelectionPage-6 { Orientation: Horizontal; Spacing: 12; Margin: 14,0,12,0; }
 .layout-VersionSelectionPage-LibraryDirectoryName { Weight: 1; VerticalAlignment: Center; }
@@ -15,4 +15,6 @@
 .layout-VersionSelectionPage-LibraryCount { Weight: 1; VerticalAlignment: Center; }
 .layout-VersionSelectionPage-LibrarySearch { Width: 208; Height: 36; }
 .layout-VersionSelectionPage-LibraryVersionRows { Orientation: Vertical; Weight: 1; Spacing: 0; }
-.layout-VersionSelectionPage-LibraryEmpty { Height: 56; Margin: 18,16,18,0; }
+.layout-VersionSelectionPage-LibraryEmpty { MinHeight: 26; Margin: 18,6,18,0; TextAlignment: Center; WrapText: true; }
+.library-empty-icon { Width: 40; Height: 40; HorizontalAlignment: Center; Margin: 0,30,0,0; }
+.library-search-symbol { Width: 18; Height: 18; VerticalAlignment: Center; }

@@ -16,7 +16,9 @@
 .process-log-rows { Orientation: Vertical; Weight: 1; Spacing: 2; Padding: 12,8,12,8; }
 .process-log-row { MinHeight: 22; FontSize: 12; WrapText: true; Background: #00000000; Foreground: #2b3340; CornerRadius: 2; Surface: Solid; Hover: #739edc14; }
 .process-log-row-selected { Background: #e7f0ff; }
-.process-log-empty { MaxWidth: 440; HorizontalAlignment: Center; VerticalAlignment: Center; Foreground: #5e6e82; FontSize: 13; TextAlignment: Center; WrapText: true; Margin: 24; }
+.process-log-blank { VerticalAlignment: Center; Spacing: 10; }
+.process-log-inbox { Width: 36; Height: 36; HorizontalAlignment: Center; Foreground: #5e6e82; }
+.process-log-empty { MaxWidth: 440; HorizontalAlignment: Center; VerticalAlignment: Center; Foreground: #5e6e82; FontSize: 13; TextAlignment: Center; WrapText: true; Margin: 24,0,24,0; }
 .process-log-footer { Orientation: Horizontal; Height: 30; Spacing: 6; }
 .process-log-status { Weight: 1; Height: 28; FontSize: 12; Foreground: #5e6e82; VerticalAlignment: Center; }
 .process-log-page-arrow { Width: 26; Height: 26; FontSize: 20; Background: #00000000; }
