@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: github.repository == 'Nexa-MC/NexaCL-Update'
+    if: github.repository == 'MuXue1230-owo/NexaCL-Update'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: MuXue1230-owo/NexaCL
-          # Follow the source default branch across the XSR-to-main rename.
+          # Use the reviewed publisher on the source default branch.
           path: publisher
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5

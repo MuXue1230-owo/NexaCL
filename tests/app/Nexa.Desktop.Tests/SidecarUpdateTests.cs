@@ -21,7 +21,7 @@ internal static partial class Program
             {"schema":1,"rid":"linux-x64","release":"{{version}}","packages":[{"id":"{{id}}","version":"1.1","sha256":"{{hash}}","size":{{image.Length}},"minimumHostVersion":"{{version}}"}]}
             """);
         bool truncate = false, rejectSignature = false;
-        const string launcher = "/MuXue1230-owo/NexaCL", mirror = "/Nexa-MC/NexaCL-Update";
+        const string launcher = "/MuXue1230-owo/NexaCL", mirror = "/MuXue1230-owo/NexaCL-Update";
         bool launcherMissing = false;
         using var http = new HttpClient(new SidecarUpdateHttp(request =>
         {

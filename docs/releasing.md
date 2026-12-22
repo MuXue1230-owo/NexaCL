@@ -4,7 +4,7 @@ English | [简体中文](releasing.zh-CN.md)
 
 Publish new releases from [MuXue1230-owo/NexaCL](https://github.com/MuXue1230-owo/NexaCL).
 Verify the source, builds for six targets, distribution signatures, visitor downloads and the separate update mirror.
-The mirror must run the publisher template for this repository before synchronizing a new version.
+Use [MuXue1230-owo/NexaCL-Update](https://github.com/MuXue1230-owo/NexaCL-Update) from Alpha 36 onward. Install the [publisher template](../eng/release/updates-repository/) and the reviewed `GPG-PUBLIC-KEY.asc` there. Leave the previous mirror unchanged. The update repository needs only the public key and its own workflow token.
 
 For an existing signed release such as Alpha 34, match the historical source tree
 and attach the original assets to a draft at that commit. Verify the signed manifest,
@@ -36,12 +36,12 @@ Alpha 35 changes the release key. The [new fingerprint](security.md) also needs 
 3. Launcher Build verifies six RIDs and builds native modules, JVM Host, helper, installers, and portable packages. If its token cannot read the draft, supply the same notes through `release_notes`.
 4. Distribution requires all 18 full packages. It admits up to five compatible trusted historical versions, builds/reconstructs differentials, verifies embedded Sidecar signatures/provenance, signs the full distribution, and verifies it in an independent public-key environment.
 5. Upload assets to the existing draft while retaining notes. Drafts are not automatically published. Publish only after complete jobs, asset inventories, and signatures pass.
-6. Dispatch Publish verified updates in `Nexa-MC/NexaCL-Update` with the same tag. It verifies source bytes/signatures before publication. Check target metadata/assets against the source.
+6. Dispatch Publish verified updates in `MuXue1230-owo/NexaCL-Update` with the same tag. It verifies source bytes/signatures before publication. Check target metadata/assets against the source.
 
 ```sh
 gh workflow run launcher-build.yml --ref v2.0.0.alpha.N -F release_notes=@/path/to/RELEASE.md
 gh release edit v2.0.0.alpha.N --draft=false --prerelease --latest=false
-gh workflow run publish.yml --repo Nexa-MC/NexaCL-Update -f tag=v2.0.0.alpha.N
+gh workflow run publish.yml --repo MuXue1230-owo/NexaCL-Update -f tag=v2.0.0.alpha.N
 ```
 
 Alpha/Beta remain prereleases. Full packages comprise per-architecture Windows Setup/MSI/ZIP, Linux DEB/RPM/AppImage/TAR, and macOS DMG/TAR. Signed metadata includes `SHA256SUMS`, `Nexa-Release.json`, and `Nexa-Delta.json` when differentials exist.

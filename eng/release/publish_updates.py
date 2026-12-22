@@ -16,6 +16,7 @@ from verify import expected_names
 from refresh_sidecars import refreshable, upload_order
 
 MAXIMUM_ASSET_BYTES = 2 * 1024**3
+MAXIMUM_ASSETS = 128
 
 
 def gh(*arguments):
@@ -46,7 +47,7 @@ def identity(tag):
 
 def assets_for(release, tag, repository=SOURCE):
     assets = release.get("assets")
-    if not isinstance(assets, list) or not 1 <= len(assets) <= 128:
+    if not isinstance(assets, list) or not 1 <= len(assets) <= MAXIMUM_ASSETS:
         raise ValueError("Release asset set is missing or too large")
     sizes = {}
     for asset in assets:
@@ -131,6 +132,33 @@ def refresh_sidecars(repository, tag, directory, version):
     return True
 
 
+def verify_draft_assets(tag, files):
+    draft = json.loads(gh("release", "view", tag, "--repo", DESTINATION, "--json", "databaseId,isDraft,tagName"))
+    if (not isinstance(draft, dict) or draft.get("isDraft") is not True or draft.get("tagName") != tag
+            or type(draft.get("databaseId")) is not int or draft["databaseId"] <= 0):
+        raise ValueError("Unexpected destination draft")
+    release_id = draft["databaseId"]
+    remaining = {p.name: (p.stat().st_size, "sha256:" + digest(p)) for p in files}
+    if not 1 <= len(remaining) <= MAXIMUM_ASSETS:
+        raise ValueError("Invalid verified asset count")
+    # Two historical versions already take the signed distribution past GitHub's 100-item page.
+    page_size = 100
+    for page in range(1, len(remaining) // page_size + 2):
+        rows = api(f"repos/{DESTINATION}/releases/{release_id}/assets?per_page={page_size}&page={page}")
+        if not isinstance(rows, list) or len(rows) > page_size:
+            raise ValueError("Invalid destination asset list")
+        for row in rows:
+            if (not isinstance(row, dict) or row.get("state") != "uploaded"
+                    or not isinstance(row.get("name"), str) or type(row.get("size")) is not int):
+                raise ValueError("Invalid destination asset")
+            if remaining.pop(row["name"], None) != (row["size"], row.get("digest")):
+                raise ValueError("Destination draft contains an unexpected or changed asset")
+        if len(rows) < page_size:
+            break
+    if remaining:
+        raise ValueError("Destination draft is incomplete")
+
+
 def publish(tag, public_key, destination=DESTINATION):
     if destination != DESTINATION:
         raise ValueError("Only the pinned independent update repository may receive releases")
@@ -180,11 +208,7 @@ def publish(tag, public_key, destination=DESTINATION):
         files = sorted(packages.iterdir())
         for offset in range(0, len(files), 20):
             gh("release", "upload", tag, "--repo", destination, "--clobber", *files[offset:offset + 20])
-        uploaded = json.loads(gh("release", "view", tag, "--repo", destination, "--json", "assets"))
-        uploaded_assets = uploaded.get("assets", [])
-        if (len(uploaded_assets) != len(sizes)
-                or {asset.get("name"): asset.get("size") for asset in uploaded_assets} != sizes):
-            raise ValueError("Destination draft is incomplete or contains unexpected assets")
+        verify_draft_assets(tag, files)
         final_draft = get_release(destination, tag)
         if final_draft is None or not final_draft["draft"]:
             raise ValueError("Destination draft changed during publication")

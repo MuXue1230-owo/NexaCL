@@ -5,7 +5,7 @@ public static class LauncherRepository
 {
     public const string Slug = "MuXue1230-owo/NexaCL";
     public const string Url = "https://github.com/" + Slug;
-    public const string UpdatesSlug = "Nexa-MC/NexaCL-Update";
+    public const string UpdatesSlug = "MuXue1230-owo/NexaCL-Update";
     public const string UpdatesUrl = "https://github.com/" + UpdatesSlug;
     public const string ArchivedUrl = "https://github.com/Nexa-MC/NexaCL";
     public const string LegacyUrl = "https://github.com/Nexa-MC/PCL-N";

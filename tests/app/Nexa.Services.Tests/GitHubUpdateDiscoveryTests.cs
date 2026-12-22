@@ -127,10 +127,10 @@ internal static partial class Program
         AssertEqual(0, handler.LegacyCalls);
         AssertEqual(0, handler.MirrorCalls);
         handler.Status = HttpStatusCode.NotFound;
-        handler.MirrorBody = new JsonArray(DistributionRelease("2.0.0.alpha.34", LauncherRepository.UpdatesUrl)).ToJsonString();
-        var mirror = await service.CheckAsync(new("2.0.0.alpha.7", "win-x64", "alpha"));
+        handler.MirrorBody = new JsonArray(DistributionRelease("2.0.0.alpha.36", LauncherRepository.UpdatesUrl)).ToJsonString();
+        var mirror = await service.CheckAsync(new("2.0.0.alpha.35", "win-x64", "alpha"));
         AssertTrue(mirror.IsSuccess);
-        AssertTrue(mirror.Value!.Offer!.InstallerUrl.StartsWith(LauncherRepository.UpdatesUrl + "/releases/download/v2.0.0.alpha.34/", StringComparison.Ordinal));
+        AssertTrue(mirror.Value!.Offer!.InstallerUrl.StartsWith(LauncherRepository.UpdatesUrl + "/releases/download/v2.0.0.alpha.36/", StringComparison.Ordinal));
         AssertEqual(1, handler.MirrorCalls);
         AssertEqual(0, handler.LegacyCalls);
         handler.MirrorBody = null;
@@ -153,7 +153,7 @@ internal static partial class Program
             {
                 AssertEqual("?per_page=30", request.RequestUri.Query);
                 AssertTrue(request.Headers.UserAgent.Count > 0);
-                if (request.RequestUri.AbsolutePath == "/repos/Nexa-MC/NexaCL-Update/releases")
+                if (request.RequestUri.AbsolutePath == "/repos/MuXue1230-owo/NexaCL-Update/releases")
                 {
                     MirrorCalls++;
                     return Task.FromResult(MirrorBody is null ? new HttpResponseMessage(HttpStatusCode.NotFound)

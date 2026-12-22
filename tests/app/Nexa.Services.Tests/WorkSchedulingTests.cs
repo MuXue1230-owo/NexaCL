@@ -186,7 +186,7 @@ internal static partial class Program
         quiet.Dispose(); AssertTrue((await check).IsSuccess);
         AssertEqual(3, handler.Calls);
         AssertEqual("/repos/MuXue1230-owo/NexaCL/releases", handler.Paths[0]);
-        AssertEqual("/repos/Nexa-MC/NexaCL-Update/releases", handler.Paths[1]);
+        AssertEqual("/repos/MuXue1230-owo/NexaCL-Update/releases", handler.Paths[1]);
         AssertEqual("/v2/updates/latest", handler.Paths[2]);
     }
 

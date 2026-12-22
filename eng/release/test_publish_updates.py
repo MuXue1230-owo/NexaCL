@@ -1,3 +1,4 @@
+import hashlib
 import json
 import shutil
 import tempfile
@@ -8,6 +9,54 @@ from unittest.mock import patch
 import publish_updates
 from sign import gpg, keyring, sign_distribution, verify_signatures
 from verify import expected_names
+
+
+class UpdateRepositoryRoutingTests(unittest.TestCase):
+    def test_mismatched_or_published_draft_is_rejected_before_listing_assets(self):
+        tag = "v2.0.0.alpha.36"
+        draft = dict(tagName=tag, isDraft=True, databaseId=42)
+        with patch.object(publish_updates, "api") as read:
+            for result in (dict(draft, isDraft=False), dict(draft, tagName="v2.0.0.alpha.35"),
+                           dict(draft, databaseId=True), None):
+                with patch.object(publish_updates, "gh", return_value=json.dumps(result)):
+                    with self.assertRaisesRegex(ValueError, "Unexpected destination draft"):
+                        publish_updates.verify_draft_assets(tag, [])
+            read.assert_not_called()
+
+    def test_full_and_partial_pages_are_checked_by_name_size_and_digest(self):
+        tag = "v2.0.0.alpha.36"
+        draft = json.dumps({"tagName": tag, "databaseId": 42, "isDraft": True})
+        with tempfile.TemporaryDirectory() as temp, patch.object(publish_updates, "gh", return_value=draft):
+            files = [Path(temp) / f"package-{i}" for i in range(102)]
+            for path in files:
+                path.write_bytes(b"verified")
+            digest = "sha256:" + hashlib.sha256(b"verified").hexdigest()
+            rows = [dict(name=p.name, state="uploaded", size=8, digest=digest) for p in reversed(files)]
+            with patch.object(publish_updates, "api", side_effect=[rows[:100], rows[100:]]) as read:
+                publish_updates.verify_draft_assets(tag, files)
+                self.assertEqual([f"repos/{publish_updates.DESTINATION}/releases/42/assets?per_page=100&page={n}"
+                                  for n in (1, 2)], [c.args[0] for c in read.call_args_list])
+            for tail in ([], rows[100:101], [rows[0], rows[-1]], [rows[-2], dict(rows[-1], digest="sha256:" + "a" * 64)],
+                         [rows[-2], dict(rows[-1], state="starter")], [rows[-2], dict(rows[-1], digest=None)]):
+                with patch.object(publish_updates, "api", side_effect=[rows[:100], tail]), self.assertRaises(ValueError):
+                    publish_updates.verify_draft_assets(tag, files)
+            with patch.object(publish_updates, "api", side_effect=[rows[:100], []]) as read:
+                publish_updates.verify_draft_assets(tag, files[2:])
+                self.assertEqual(2, read.call_count)
+
+    def test_workflow_and_publisher_target_the_same_independent_repository(self):
+        self.assertEqual("MuXue1230-owo/NexaCL", publish_updates.SOURCE)
+        self.assertEqual("MuXue1230-owo/NexaCL-Update", publish_updates.DESTINATION)
+        template = Path(__file__).parent / "updates-repository" / ".github" / "workflows" / "publish.yml"
+        workflow = template.read_text(encoding="utf-8")
+        self.assertIn(f"if: github.repository == '{publish_updates.DESTINATION}'", workflow)
+        self.assertIn(f"repository: {publish_updates.SOURCE}\n", workflow)
+        self.assertIn('--public-key "$GITHUB_WORKSPACE/GPG-PUBLIC-KEY.asc"', workflow)
+        with patch.object(publish_updates, "api") as read:
+            for wrong in ("Nexa-MC/NexaCL-Update", publish_updates.SOURCE):
+                with self.assertRaises(ValueError):
+                    publish_updates.publish("v2.0.0.alpha.36", b"", wrong)
+            read.assert_not_called()
 
 
 @unittest.skipUnless(shutil.which("gpg"), "GnuPG is required for publisher verification")
@@ -38,6 +87,7 @@ class UpdateRepositoryPublicationTests(unittest.TestCase):
         self.draft = None
         self.corrupt = False
         self.extra_asset = False
+        self.wrong_digest = False
         self.release = {
             "tag_name": self.tag, "draft": False, "prerelease": True,
             "html_url": f"https://github.com/{publish_updates.SOURCE}/releases/tag/{self.tag}",
@@ -66,10 +116,7 @@ class UpdateRepositoryPublicationTests(unittest.TestCase):
             for p in arguments[arguments.index("--clobber") + 1:]:
                 self.uploaded[Path(p).name] = Path(p).stat().st_size
         elif action == "view":
-            rows = [{"name": name, "size": size} for name, size in self.uploaded.items()]
-            if self.extra_asset:
-                rows.append({"name": "unexpected.zip", "size": 1})
-            return json.dumps({"assets": rows})
+            return json.dumps({"databaseId": 42, "isDraft": self.draft["draft"], "tagName": self.tag})
         elif action == "edit":
             self.assertIn("--draft=false", arguments)
             self.assertIn("--prerelease=true", arguments)
@@ -79,11 +126,23 @@ class UpdateRepositoryPublicationTests(unittest.TestCase):
             self.fail("Unexpected GitHub operation")
         return ""
 
+    def read_api(self, path):
+        if path == f"repos/{publish_updates.SOURCE}/releases/tags/{self.tag}":
+            return self.release
+        self.assertEqual(f"repos/{publish_updates.DESTINATION}/releases/42/assets?per_page=100&page=1", path)
+        rows = [dict(name=name, size=size, state="uploaded", digest="sha256:" + publish_updates.digest(self.packages / name))
+                for name, size in self.uploaded.items()]
+        if self.extra_asset:
+            rows.append({"name": "unexpected.zip", "state": "uploaded", "size": 1, "digest": "sha256:" + "0" * 64})
+        if self.wrong_digest:
+            rows[0]["digest"] = "sha256:" + "0" * 64
+        return rows
+
     def run_publication(self):
         def verify(directory, version, public):
             self.assertFalse(any(args[1] in ("create", "upload", "edit") for args in self.operations))
             verify_signatures(directory, version, public, self.fingerprint)
-        with patch.object(publish_updates, "api", return_value=self.release), \
+        with patch.object(publish_updates, "api", side_effect=self.read_api), \
              patch.object(publish_updates, "gh", side_effect=self.command), \
              patch.object(publish_updates, "get_release", side_effect=lambda *_: self.draft), \
              patch.object(publish_updates, "verify_signatures", side_effect=verify):
@@ -101,6 +160,13 @@ class UpdateRepositoryPublicationTests(unittest.TestCase):
             self.run_publication()
         self.assertIsNone(self.draft)
         self.assertEqual(["download"], [args[1] for args in self.operations])
+
+    def test_same_size_changed_upload_cannot_be_published(self):
+        self.wrong_digest = True
+        with self.assertRaises(ValueError):
+            self.run_publication()
+        self.assertTrue(self.draft["draft"])
+        self.assertFalse(any(args[1] == "edit" for args in self.operations))
 
     def test_unexpected_uploaded_asset_leaves_a_retryable_draft(self):
         self.extra_asset = True

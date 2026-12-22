@@ -2,7 +2,7 @@
 
 # 发布流程
 
-新版本从 [MuXue1230-owo/NexaCL](https://github.com/MuXue1230-owo/NexaCL) 发布。验证范围包括源码、六平台构建、完整分发签名、访客下载和独立更新源。同步新版本前，更新仓的发布工作流须使用指向此仓库的模板。
+新版本从 [MuXue1230-owo/NexaCL](https://github.com/MuXue1230-owo/NexaCL) 发布。验证范围包括源码、六平台构建、完整分发签名、访客下载和独立更新源。从 Alpha 36 起，使用 [MuXue1230-owo/NexaCL-Update](https://github.com/MuXue1230-owo/NexaCL-Update) 作为独立更新仓。在新仓安装[发布模板](../eng/release/updates-repository/)和核验过的 `GPG-PUBLIC-KEY.asc`，保留原更新仓。更新仓只需要公钥与仓库自带的工作流令牌。
 
 迁移已签名的历史版本（例如 Alpha 34）时，先比对历史源码，在对应提交上建草稿并上传原文件。核对签名清单、每份分离签名和上传后的 SHA-256 摘要，再公开草稿。直接推送版本标签会触发新构建。已带 `SHA256SUMS.asc` 的草稿公开后，发布事件会跳过重新构建。以下步骤适用于新版本。
 
@@ -30,12 +30,12 @@ Alpha 35 更换发布密钥，同步前须先让更新仓固定[新指纹](secur
 3. `Launcher Build` 验证六个 RID，构建原生模块、JVM Host、更新助手、安装器和便携包。若工作流令牌不能读取草稿，用手动 `release_notes` 输入传入同一份说明。
 4. distribution 要求全部 18 个完整包，读取最多五个兼容受信历史版本，生成差分并验证重建，验证嵌入 Sidecar 的签名与来源，然后签名并以独立公钥环境验签完整分发。
 5. 工作流把全部资源附加到既有草稿，保留说明；既有草稿不会自动公开。确认完整任务成功、资源齐全和验签通过后公开草稿。
-6. 触发 `Nexa-MC/NexaCL-Update` 的 `Publish verified updates`，传入相同 tag。目标工作流验证源资源实际字节与签名后公开；核对目标资源及元数据与源一致。
+6. 触发 `MuXue1230-owo/NexaCL-Update` 的 `Publish verified updates`，传入相同 tag。目标工作流验证源资源实际字节与签名后公开；核对目标资源及元数据与源一致。
 
 ```sh
 gh workflow run launcher-build.yml --ref v2.0.0.alpha.N -F release_notes=@/path/to/RELEASE.md
 gh release edit v2.0.0.alpha.N --draft=false --prerelease --latest=false
-gh workflow run publish.yml --repo Nexa-MC/NexaCL-Update -f tag=v2.0.0.alpha.N
+gh workflow run publish.yml --repo MuXue1230-owo/NexaCL-Update -f tag=v2.0.0.alpha.N
 ```
 
 Alpha/Beta 保持 prerelease，稳定版按对应渠道设置。完整包包括 Windows 每架构 Setup/MSI/ZIP、Linux DEB/RPM/AppImage/TAR、macOS DMG/TAR。签名元数据包含 `SHA256SUMS`、`Nexa-Release.json`，存在差分时还有 `Nexa-Delta.json`。

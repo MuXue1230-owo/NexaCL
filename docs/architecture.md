@@ -24,6 +24,15 @@ through Alpha 34 only. A key must match the version it signed. Older clients nee
 a manual installation to enter the new trust chain. Repository migration does
 not change trust in an already installed client.
 
+From Alpha 36, the launcher and Sidecars read the public release catalog at
+`MuXue1230-owo/NexaCL` first. Only HTTP 404 permits a catalog lookup at
+`MuXue1230-owo/NexaCL-Update`. The mirror publishes the original assets after
+verifying their signatures against the same pinned publisher public key.
+Before making a new draft public, the publisher compares every uploaded name,
+size and SHA-256 digest with the verified local files, across all asset pages.
+The mirror holds no signing credentials. The retired mirror is never a publication target.
+Alpha 35 can discover Alpha 36 at the primary repository without a new key.
+
 Private Market sources stay in the private repository or a reviewed build job.
 Only compiled images and provenance tied to the reviewed revision can cross
 into distribution. Verify all six image hashes before packaging and sign the
