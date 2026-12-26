@@ -1,5 +1,8 @@
 using Nexa.Services.Minecraft.Install;
+using Nexa.Xsr;
 using Nexa.Xsr.Renderer;
+using Nexa.Xsr.Runtime;
+
 namespace Nexa.Desktop.Tests;
 
 internal static partial class Program
@@ -20,9 +23,14 @@ internal static partial class Program
         AssertEqual("重新获取版本", retry.Text);
         AssertTrue(fixture.Shell.Renderer.Activate(retry.Entity));
         fixture.Controller.WaitUntilIdle().GetAwaiter().GetResult();
+        scene = fixture.Shell.Render(new(1024, 700));
+        AssertEqual("此游戏版本暂无兼容版本。", FindByKey(fixture.Shell, scene, "JavaMinecraftPageStatus").Text);
+        AssertTrue(fixture.Shell.Renderer.Activate(FindByKey(fixture.Shell, scene, "JavaMinecraftPageRetry").Entity));
+        fixture.Controller.WaitUntilIdle().GetAwaiter().GetResult();
         AssertTrue(SpinWait.SpinUntil(() =>
             HasKey(fixture.Shell, fixture.Shell.Render(new(1024, 700)), "CatalogRow:game:1.21.1"), TimeSpan.FromSeconds(5)));
-        AssertTrue(source.Reads >= 2);
+        AssertFalse(HasKey(fixture.Shell, fixture.Shell.Render(new(1024, 700)), "JavaMinecraftPageRetry"));
+        AssertTrue(source.Reads >= 3);
     }
 
     private sealed class RetryInstallStatusSource : IInstallCatalogSource
@@ -32,9 +40,12 @@ internal static partial class Program
         public Task<IReadOnlyList<InstallCatalogVersion>> GetGamesAsync(CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
-            return Interlocked.Increment(ref _reads) == 1
-                ? Task.FromException<IReadOnlyList<InstallCatalogVersion>>(new IOException("Controlled catalogue failure"))
-                : Task.FromResult<IReadOnlyList<InstallCatalogVersion>>([new("1.21.1", "release")]);
+            return Interlocked.Increment(ref _reads) switch
+            {
+                1 => Task.FromException<IReadOnlyList<InstallCatalogVersion>>(new IOException("Controlled catalogue failure")),
+                2 => Task.FromResult<IReadOnlyList<InstallCatalogVersion>>([]),
+                _ => Task.FromResult<IReadOnlyList<InstallCatalogVersion>>([new("1.21.1", "release")])
+            };
         }
         public Task<IReadOnlyList<InstallCatalogVersion>> GetLoadersAsync(InstallLoader loader, string game, CancellationToken token) =>
             Task.FromResult<IReadOnlyList<InstallCatalogVersion>>([]);
@@ -198,9 +209,72 @@ internal static partial class Program
         AssertTrue(FindByKey(fixture.Shell, scene, "CatalogRow:loader:build-300").IsSelected);
         AssertTrue(fixture.Shell.Tree.GetComponent<XsrUiScroll>(fabric)!.OffsetY > 14000);
     }
+    private static void InstallCatalogCanDeselectBuildMissingFromRefresh()
+    {
+        Check(null, canRetry: false);
+        Check([], canRetry: true);
+        Check([new("fixture.2", "Fabric", Warning: "partial")], canRetry: true);
+
+        static void Check(IReadOnlyList<InstallCatalogVersion>? refreshed, bool canRetry)
+        {
+            var source = new FixtureInstallSource { FabricVersions = [new("removed.1", "Fabric")] };
+            using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]), installSource: source);
+            fixture.Shell.Renderer.ReducedMotion = true;
+            Emit(fixture.Intents, "ui.navigation.download");
+            fixture.Controller.WaitUntilIdle().GetAwaiter().GetResult();
+            var scene = fixture.Shell.Render(new(800, 600));
+            AssertTrue(fixture.Shell.Renderer.Activate(FindByKey(fixture.Shell, scene, "CatalogRow:game:1.20.1").Entity));
+            fixture.Controller.WaitUntilIdle().GetAwaiter().GetResult();
+            fixture.Shell.Render(new(800, 600));
+            Emit(fixture.Intents, "ui.install.page.fabric");
+            fixture.Controller.WaitUntilIdle().GetAwaiter().GetResult();
+            scene = fixture.Shell.Render(new(800, 600));
+            AssertTrue(fixture.Shell.Renderer.Activate(FindByKey(fixture.Shell, scene, "CatalogRow:loader:removed.1").Entity));
+            fixture.Controller.WaitUntilIdle().GetAwaiter().GetResult();
+            scene = fixture.Shell.Render(new(800, 600));
+            AssertTrue(FindByKey(fixture.Shell, scene, "CatalogRow:loader:removed.1").IsSelected);
+            source.FabricVersions = refreshed;
+            var commands = fixture.InstallCatalog.Commands;
+            AssertTrue(commands.TryResolve(InstallCatalogRoutes.Read, out var read));
+            var refresh = new InstallCatalogReadCommand("1.20.1", InstallLoader.Fabric, true);
+            AssertTrue(commands.Dispatch(read, refresh).Completion.GetAwaiter().GetResult().IsSuccess);
+            scene = fixture.Shell.Render(new(800, 600));
+            var selected = FindByKey(fixture.Shell, scene, "CatalogRow:loader:removed.1");
+            AssertTrue(selected.IsSelected && selected.IsEnabled);
+            if (canRetry)
+            {
+                var retry = FindByKey(fixture.Shell, scene, "JavaFabricPageRetry");
+                AssertTrue(retry.IsEnabled && retry.IsClickable);
+                AssertTrue(retry.Rect.Y + retry.Rect.Height <= selected.Rect.Y);
+                source.FabricVersions = null;
+                AssertTrue(fixture.Shell.Renderer.Activate(retry.Entity));
+                fixture.Controller.WaitUntilIdle().GetAwaiter().GetResult();
+                scene = fixture.Shell.Render(new(800, 600));
+                AssertFalse(HasKey(fixture.Shell, scene, "JavaFabricPageRetry"));
+                selected = FindByKey(fixture.Shell, scene, "CatalogRow:loader:removed.1");
+                AssertTrue(selected.IsSelected && selected.IsEnabled);
+            }
+            else AssertFalse(HasKey(fixture.Shell, scene, "JavaFabricPageRetry"));
+            AssertTrue(fixture.Shell.Renderer.Activate(selected.Entity));
+            fixture.Controller.WaitUntilIdle().GetAwaiter().GetResult();
+            scene = fixture.Shell.Render(new(800, 600));
+            AssertFalse(HasKey(fixture.Shell, scene, "CatalogRow:loader:removed.1"));
+            AssertTrue(HasKey(fixture.Shell, scene, "CatalogRow:loader:fixture.2"));
+            AssertFalse(IsVisible(fixture.Shell, "JavaFabricApiTab"));
+        }
+    }
+
     private static void InstallCatalogChecksBridgeSelection()
     {
-        using LaunchPageFixture fixture = new(new ImmediateInstanceSource([]), installSource: new BridgeInstallSource(), regionalPolicy: new("CN"));
+        var requested = new TaskCompletionSource<MinecraftInstallCommand>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var commands = new XsrCommandRouterBuilder();
+        commands.Register<MinecraftInstallCommand>(MinecraftInstallRoutes.Run, (command, _) =>
+        {
+            requested.TrySetResult(command);
+            return ValueTask.FromResult(XsrResult.Success());
+        });
+        using LaunchPageFixture fixture = new(new ImmediateInstanceSource([]), installSource: new BridgeInstallSource(),
+            regionalPolicy: new("CN"), installRunCommands: commands.Build(new NoopDispatchObserver()));
         fixture.Shell.Renderer.ReducedMotion = true;
         // Cover the retained loader editor surface; CN new-install navigation has its own guide tests.
         fixture.Shell.Stage.Navigation.Replace(fixture.Shell.Tree.LiveEntities.Single(entity => fixture.Shell.Tree.Name(entity) == "JavaInstallPage"));
@@ -225,10 +299,51 @@ internal static partial class Program
         }
         Select("game:1.20.1"); fixture.Controller.WaitUntilIdle().GetAwaiter().GetResult();
         Emit(fixture.Intents, "ui.install.page.fabric"); Select("loader:0.16.0");
-        AssertTrue(IsVisible(fixture.Shell, "JavaOptiFabricTab")); AssertFalse(IsVisible(fixture.Shell, "JavaOptiFineTab"));
-        Emit(fixture.Intents, "ui.install.page.optifabric"); Select("loader:1.14.3");
+        AssertFalse(IsVisible(fixture.Shell, "JavaOptiFineTab"));
+        AssertTrue(IsVisible(fixture.Shell, "JavaFabricApiTab"));
+        if (!Nexa.Services.RegionalPolicy.Current.IsMainlandChina)
+        {
+            AssertFalse(IsVisible(fixture.Shell, "JavaOptiFabricTab"));
+            return;
+        }
+        AssertTrue(IsVisible(fixture.Shell, "JavaOptiFabricTab"));
+        Emit(fixture.Intents, "ui.install.page.optifabric");
+        var bridgeScene = fixture.Shell.Render(new(800, 600));
+        var notice = FindByKey(fixture.Shell, bridgeScene, "JavaOptiFabricPageStatus");
+        var row = FindByKey(fixture.Shell, bridgeScene, "CatalogRow:loader:1.14.3");
+        AssertTrue(notice.Text!.Contains("OptiFine", StringComparison.Ordinal));
+        AssertFalse(HasKey(fixture.Shell, bridgeScene, "JavaOptiFabricPageRetry"));
+        AssertTrue(notice.Rect.Height > 0 && row.Rect.Y >= notice.Rect.Y + notice.Rect.Height && row.Rect.Y < 360);
+        Select("loader:1.14.3");
         AssertTrue(IsVisible(fixture.Shell, "JavaOptiFineTab"));
         Emit(fixture.Intents, "ui.install.page.optifine"); Select("loader:1.20.1_HD_U_I6");
+        fixture.Controller.WaitUntilIdle().GetAwaiter().GetResult();
+        var selectedScene = fixture.Shell.Render(new(800, 600));
+        var optiFine = FindByKey(fixture.Shell, selectedScene, "CatalogRow:loader:1.20.1_HD_U_I6");
+        AssertTrue(optiFine.IsSelected && optiFine.IsEnabled);
+        AssertFalse(HasKey(fixture.Shell, selectedScene, "JavaLoaderOptiFine"));
+        AssertFalse(HasKey(fixture.Shell, selectedScene, "JavaOptiFinePageStatus"));
+        AssertEqual("模组 · OptiFabric", FindByKey(fixture.Shell, selectedScene, "CatalogDetail:loader:1.20.1_HD_U_I6").Text);
+        var draft = fixture.Store.Read<MinecraftInstallDraftSnapshot>(fixture.Store.Resolve(MinecraftInstallDraftContract.StateKey)).Value!;
+        AssertEqual(InstallLoader.Fabric, draft.PrimaryLoader!.Value);
+        AssertEqual("1.20.1_HD_U_I6", draft.Builds[InstallLoader.OptiFine]);
+        AssertTrue(draft.Addons.SequenceEqual([InstallLoader.OptiFabric]));
+        AssertTrue(fixture.Shell.Renderer.Activate(FindByKey(fixture.Shell, selectedScene, "JavaInstallStart").Entity));
+        AssertTrue(SpinWait.SpinUntil(() =>
+        {
+            fixture.Shell.Render(new(800, 600));
+            return requested.Task.IsCompleted;
+        }, TimeSpan.FromSeconds(4)));
+        var request = requested.Task.GetAwaiter().GetResult();
+        AssertEqual(InstallLoader.Fabric, request.Loader!.Value);
+        AssertEqual("0.16.0", request.LoaderBuild);
+        var mods = request.Addons!.ToDictionary(item => item.Kind, item => item.Version);
+        AssertEqual(2, mods.Count);
+        AssertEqual("1.14.3", mods[InstallLoader.OptiFabric]);
+        AssertEqual("1.20.1_HD_U_I6", mods[InstallLoader.OptiFine]);
+        Select("loader:1.20.1_HD_U_I6");
+        AssertFalse(FindByKey(fixture.Shell, fixture.Shell.Render(new(800, 600)), "CatalogRow:loader:1.20.1_HD_U_I6").IsSelected);
+        Select("loader:1.20.1_HD_U_I6");
         AssertTrue(IsVisible(fixture.Shell, "JavaFabricApiTab")); AssertTrue(IsVisible(fixture.Shell, "JavaOptiFabricTab"));
         Emit(fixture.Intents, "ui.install.page.optifabric"); Select("loader:1.14.3");
         AssertFalse(IsVisible(fixture.Shell, "JavaOptiFineTab"));
@@ -259,9 +374,14 @@ internal static partial class Program
     }
     private sealed class FixtureInstallSource : IInstallCatalogSource
     {
+        public IReadOnlyList<InstallCatalogVersion>? FabricVersions { get; set; }
+        public string? CompatibleForgeBuild { get; init; }
+
         public Task<IReadOnlyList<InstallCatalogVersion>> GetGamesAsync(CancellationToken token) =>
             Task.FromResult<IReadOnlyList<InstallCatalogVersion>>([new("1.21.1", "release"), new("1.20.6", "release"), new("1.20.1", "release")]);
         public Task<IReadOnlyList<InstallCatalogVersion>> GetLoadersAsync(InstallLoader loader, string game, CancellationToken token) =>
-            Task.FromResult<IReadOnlyList<InstallCatalogVersion>>([new("fixture.1", loader.ToString()), new("fixture.2", loader.ToString())]);
+            Task.FromResult<IReadOnlyList<InstallCatalogVersion>>(loader == InstallLoader.Fabric && FabricVersions is not null
+                ? FabricVersions
+                : [new("fixture.1", loader.ToString(), ForgeRequirement: loader == InstallLoader.OptiFine ? CompatibleForgeBuild : null), new("fixture.2", loader.ToString())]);
     }
 }

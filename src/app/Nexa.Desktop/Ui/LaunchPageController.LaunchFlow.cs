@@ -67,16 +67,10 @@ internal sealed partial class LaunchPageController
         _launchViewRoot = rootDirectory; _launchViewInstance = instanceId;
         ShowLaunchingPage(source);
 
-        // The launching page replicates the legacy launching card: reset facts, narrate the
-        // pipeline through the launch progress cells, and return on failure or cancellation.
-        Publish(LaunchPageState.LaunchingTitleKey, HomeCopy("launch.title.busy"));
+        // A previous attempt's final snapshot can remain until the new route reports.
         Publish(LaunchPageState.LaunchingNameKey, ReadCell(LaunchPageState.InstanceSummaryKey));
-        Publish(LaunchPageState.LaunchingStageKey, HomeCopy("launch.stage.initialize"));
-        Publish(LaunchPageState.LaunchingMethodKey, HomeCopy("launch.method.waiting"));
-        Publish(LaunchPageState.LaunchingPercentKey, HomeFormat("Percent", new() { ["value"] = "0" }));
-        Publish(LaunchPageState.LaunchingSpeedVisibleKey, false);
         Publish(LaunchPageState.LaunchingHintKey, LaunchWidgetHints.BuiltIn[_hintIndex]);
-        RefreshLaunchingDisplay();
+        RefreshLaunchingDisplay(MinecraftLaunchProgressSnapshot.Empty);
 
         XsrCommandDispatch dispatch = _minecraft.Commands.Dispatch(
             commandId,
@@ -99,7 +93,13 @@ internal sealed partial class LaunchPageController
             return;
         }
 
-        _feedback.Error(HomeFormat("LaunchFailure", new() { ["error"] = result.Error?.Message ?? string.Empty }), localizeMessage: false);
+        // The router classifies cancellation. The launch coordinator can also return its
+        // exact legacy cancellation result. An unrelated failure racing a click must survive.
+        bool cancelled = launchToken.IsCancellationRequested &&
+            (result.Error?.Kind == XsrErrorKind.Cancelled
+             || result.Error == MinecraftErrors.LaunchFailed("the launch was cancelled."));
+        if (!cancelled)
+            _feedback.Error(HomeFormat("LaunchFailure", new() { ["error"] = result.Error?.Message ?? string.Empty }), localizeMessage: false);
         if (ViewingLaunch(rootDirectory, instanceId)) RequestCloseLaunchingPage(LaunchTargetKey(rootDirectory, instanceId));
     }
 
@@ -211,30 +211,29 @@ internal sealed partial class LaunchPageController
 
     /// <summary>The busy launch button names the current stage and progress, e.g. "补全文件 · 42%",
     /// so the home page shows what is happening without opening the launching page.</summary>
-    private string BusyActionLabel()
+    private string BusyActionLabel(MinecraftLaunchProgressSnapshot? report = null)
     {
-        var snapshot = LaunchSnapshot;
+        var snapshot = report ?? LaunchSnapshot;
         string stage = snapshot.Stage.Length == 0 ? "" : HomeFind("launch.stage." + snapshot.Stage) ?? "";
         if (stage.Length == 0) return HomeCopy("launch.busy-action");
-        // Keep both rings and their captions on the viewed attempt when launches overlap.
-        double progress = double.IsFinite(snapshot.Progress) ? Math.Clamp(snapshot.Progress, 0d, 1d) : 0d;
-        Publish(LaunchPageState.LaunchingFractionKey, progress);
+        double progress = LaunchFraction(snapshot);
         if (progress <= 0d) return stage + "…";
         return stage + " · " + HomeFormat("Percent", new() { ["value"] = Math.Round(progress * 100).ToString(CultureInfo.InvariantCulture) });
     }
 
-    private void RefreshLaunchingDisplay()
-    {
-        var snapshot = LaunchSnapshot;
-        if (_launchButtonBusy) Publish(LaunchPageState.ActionLabelKey, BusyActionLabel());
-        string stage = snapshot.Stage;
-        if (stage.Length > 0)
-        {
-            Publish(LaunchPageState.LaunchingStageKey,
-                HomeFind("launch.stage." + stage) ?? stage);
-        }
+    private static double LaunchFraction(MinecraftLaunchProgressSnapshot snapshot) =>
+        double.IsFinite(snapshot.Progress) ? Math.Clamp(snapshot.Progress, 0d, 1d) : 0d;
 
-        double progress = Math.Clamp(snapshot.Progress, 0d, 1d);
+    private void RefreshLaunchingDisplay(MinecraftLaunchProgressSnapshot? report = null)
+    {
+        var snapshot = report ?? LaunchSnapshot;
+        if (_launchButtonBusy) Publish(LaunchPageState.ActionLabelKey, BusyActionLabel(snapshot));
+        Publish(LaunchPageState.LaunchingStageKey, snapshot.Stage.Length == 0
+            ? HomeCopy("launch.stage.initialize") : HomeFind("launch.stage." + snapshot.Stage) ?? snapshot.Stage);
+
+        // Both rings and the label follow the same attempt, even before a named stage arrives.
+        double progress = LaunchFraction(snapshot);
+        Publish(LaunchPageState.LaunchingFractionKey, progress);
         Publish(LaunchPageState.LaunchingPercentKey, HomeFormat("Percent", new() { ["value"] = Math.Round(progress * 100).ToString(CultureInfo.InvariantCulture) }));
 
         string method = snapshot.Method;
@@ -248,6 +247,7 @@ internal sealed partial class LaunchPageController
         bool launched = snapshot.IsLaunched;
         Publish(LaunchPageState.LaunchingTitleKey, launched ? HomeCopy("launch.title.started") : HomeCopy("launch.title.busy"));
         Publish(LaunchPageState.LaunchingCancelLabelKey, launched ? HomeCopy("launch.back") : HomeCopy("launch.cancel"));
+        Publish(LaunchPageState.LaunchingBackgroundVisibleKey, !launched);
     }
 
 

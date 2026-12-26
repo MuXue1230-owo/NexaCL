@@ -10,6 +10,109 @@ namespace Nexa.Desktop.Tests;
 
 internal static partial class Program
 {
+    private static void PluginManagementReturnsToTheInvokingPage()
+        => PluginManagementReturnsToTheInvokingPageAsync().GetAwaiter().GetResult();
+
+    private static async Task PluginManagementReturnsToTheInvokingPageAsync()
+    {
+        using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
+        var adapter = new DesktopSidecarNxml(fixture.Store);
+        List<string> warnings = [];
+        using var view = adapter.Attach(fixture.Shell, fixture.Intents, fixture.Store, warnings.Add);
+        const string managerKey = "PluginManager_e0f1c061ef334c90bab4ff5be27c9128";
+        var (market, marketPeer) = await ActivateCaptionPatch(new(), "", packageName: "Nexa.Cloud.Market.Sidecar",
+            declarations: [
+                new(SidecarRegistrationKind.Command, "nsc.market.plugin.manage", 0, 0),
+                PageDeclaration("market.home", "#NexaMcMarketPage", SidecarNxmlOperation.Page, """
+                    <Page Key="NexaMcMarketPage"><Button Key="Manage" Content="Manage" Command="nsc.market.plugin.manage" /></Page>
+                    """),
+                PageDeclaration("market.detail", "#NscMarketDetailPage", SidecarNxmlOperation.Page, """
+                    <Page Key="NscMarketDetailPage" Label="Detail" DismissCommand="ui.page.back">
+                      <Button Key="ManageDetail" Content="Manage" Command="nsc.market.plugin.manage" Argument="detail" />
+                    </Page>
+                    """)], features: SidecarFeatures.All, nxml: adapter);
+        var (plugin, pluginPeer) = await ActivateCaptionPatch(new(), "", packageName: "Nexa.Plugin.Sidecar",
+            declarations: [
+                new(SidecarRegistrationKind.Command, "nexa.plugins.manage", 0, 0),
+                PageDeclaration("plugins.manager", "#" + managerKey, SidecarNxmlOperation.Page, $"""
+                    <Page Key="{managerKey}" Label="Plugins"><Button Key="Guest" Content="Page" Command="nexa.plugins.manage" Argument="sample" /></Page>
+                    """),
+                PageDeclaration("plugins.sample", "#GuestPage", SidecarNxmlOperation.Page, """
+                    <Page Key="GuestPage" Label="Guest"><Text Content="Hello" /></Page>
+                    """)], features: SidecarFeatures.All, nxml: adapter);
+        using (market) using (marketPeer) using (plugin) using (pluginPeer)
+        {
+            var shell = fixture.Shell;
+            var nav = shell.Stage.Navigation;
+            var launcher = nav.Current;
+            shell.Renderer.ReducedMotion = true;
+            var marketLoop = market.RunReceiveLoopAsync().AsTask();
+            var pluginLoop = plugin.RunReceiveLoopAsync().AsTask();
+
+            void Frame() => shell.Render(new(1000, 650));
+            async Task SetPage(SidecarHostSession owner, int index, bool open = true)
+            {
+                var shown = adapter.ChangePageAsync(owner, 0, index, open, default).AsTask();
+                for (int i = 0; !shown.IsCompleted && i < 250; i++) { Frame(); await Task.Delay(2); }
+                await shown;
+                Frame();
+            }
+            Nexa.Xsr.Renderer.XsrUiEntityId Click(string key)
+            {
+                Frame();
+                var entity = FindByKey(shell, shell.Render(new(1000, 650)), key).Entity;
+                AssertTrue(shell.Renderer.Activate(entity));
+                return entity;
+            }
+            async Task Invoke(SidecarConnection peer, SidecarHostSession owner, int index)
+            {
+                var request = await peer.ReceiveAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
+                AssertEqual(SidecarMessageType.CommandRequest, request.MessageType);
+                await SetPage(owner, index);
+                await peer.SendAsync(new(SidecarProtocol.Version, SidecarMessageType.CommandResult, SidecarFrameTraits.Final,
+                    request.CorrelationId, SidecarDataMessages.EncodeBinaryResult(true, new(0, []), null)));
+            }
+            await SetPage(market, 0);
+            var home = nav.Current;
+            await SetPage(market, 1);
+            var detail = nav.Current;
+            var manage = Click("ManageDetail");
+            await Invoke(marketPeer, plugin, 0);
+            var manager = nav.Current;
+            AssertEqual(3, nav.Depth);
+            AssertEqual("Plugins", FindByKey(shell, shell.Render(new(1000, 650)), "TitleSubpage").Text);
+            var guest = Click("Guest");
+            await Invoke(pluginPeer, plugin, 1);
+            AssertEqual(4, nav.Depth);
+            await SetPage(plugin, 1, false);
+            AssertEqual(manager, nav.Current);
+            AssertEqual(guest, shell.Renderer.Focused);
+            Click("TitleBack");
+            Frame();
+            AssertEqual(detail, nav.Current);
+            AssertEqual(manage, shell.Renderer.Focused);
+            Click("TitleBack");
+            Frame();
+            AssertEqual(home, nav.Current);
+            var rootButton = Click("Manage");
+            await Invoke(marketPeer, plugin, 0);
+            AssertEqual(2, nav.Depth);
+            await SetPage(plugin, 0, false);
+            AssertEqual(home, nav.Current);
+            AssertEqual(rootButton, shell.Renderer.Focused);
+            // A standalone open is not allowed to reuse the consumed handoff.
+            await SetPage(plugin, 0);
+            AssertEqual(1, nav.Depth);
+            AssertEqual(manager, nav.Current);
+            await SetPage(plugin, 0, false);
+            AssertEqual(launcher, nav.Current);
+            AssertEqual(0, warnings.Count);
+            market.Dispose();
+            plugin.Dispose();
+            await Task.WhenAll(marketLoop, pluginLoop).WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
     private static void SidecarPageControlAbi() => SidecarPageControlAbiAsync().GetAwaiter().GetResult();
     private static async Task SidecarPageControlAbiAsync()
     {

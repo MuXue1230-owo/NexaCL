@@ -639,10 +639,14 @@ internal static partial class Program
         AssertTrue(stage.Navigation.Pop());
         stage.Renderer.Render();
         AssertEqual(0d, stage.Renderer.GetTransitionOffset(stage.ContentHost));
-        AssertEqual(8d, stage.Renderer.GetTransitionOffsetY(first));
-        stage.Renderer.ReducedMotion = true;
+        AssertEqual(-6d, stage.Renderer.GetTransitionOffsetY(first));
         stage.Navigation.Replace(second);
         stage.Renderer.Render();
+        AssertEqual(4d, stage.Renderer.GetTransitionOffsetY(second));
+        stage.Renderer.ReducedMotion = true;
+        stage.Navigation.Replace(first);
+        stage.Renderer.Render();
+        AssertEqual(0d, stage.Renderer.GetTransitionOffsetY(first));
         AssertEqual(0d, stage.Renderer.GetTransitionOffset(stage.ContentHost));
     }
 

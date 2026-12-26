@@ -15,6 +15,19 @@ public sealed partial class InstallCatalogService
                 && _loaders.TryGetValue(loader, out var catalog) ? catalog.Versions.FirstOrDefault(v => v.Id == id) : null;
             foreach (var item in query.Selection)
                 selection[item.Loader] = Find(item.Loader, item.Version) ?? new(item.Version, "");
+            // Fabric hides the OptiFine tab until a bridge is chosen. Check the actual
+            // catalog rather than that tab, and keep a matching local installer usable.
+            bool CanPairOptiFine()
+            {
+                if (selection.TryGetValue(InstallLoader.OptiFine, out var selected) &&
+                    query.InstalledSelection?.Any(item => item.Loader == InstallLoader.OptiFine && item.Version == selected.Id) == true)
+                    return true;
+                if (!_regionalPolicy.IsMainlandChina) return false;
+                return _game != query.GameVersion || !_loaders.TryGetValue(InstallLoader.OptiFine, out var catalog)
+                    || catalog.Loading || catalog.Error is not null || catalog.IsStale || catalog.Revision <= 0
+                    || catalog.Versions.Count > 0;
+            }
+            const string missingOptiFine = "当前没有可与 OptiFabric 搭配的 OptiFine 版本。";
             InstallLoader? primary = query.PrimaryLoader;
             string? rejection = null;
             if (query.Catalog is { } toggled && query.ToggleVersion is { } version)
@@ -29,6 +42,7 @@ public sealed partial class InstallCatalogService
                     primary = selection.Keys.Where(kind => !InstallCompatibility.IsAddon(kind)).Cast<InstallLoader?>().FirstOrDefault();
                 }
                 else if (toggled == InstallLoader.OptiFine && !_regionalPolicy.IsMainlandChina) rejection = "此地区不提供 OptiFine 自动安装。";
+                else if (toggled == InstallLoader.OptiFabric && !CanPairOptiFine()) rejection = missingOptiFine;
                 else if (Find(toggled, version) is not { } candidate) rejection = "该版本尚未加载，请重试。";
                 else if (InstallCompatibility.UnavailableReason(toggled, query.GameVersion) is { } unavailable) rejection = unavailable;
                 else if (InstallCompatibility.BuildConflict(toggled, candidate, selection) is { } conflict) rejection = conflict;
@@ -40,12 +54,14 @@ public sealed partial class InstallCatalogService
                     if (selection.ContainsKey(InstallLoader.Fabric)) primary = InstallLoader.Fabric;
                 }
             }
+            bool canPairOptiFine = CanPairOptiFine();
             var loaders = Enum.GetValues<InstallLoader>().Select(loader =>
             {
                 bool visible = query.GameVersion.Length > 0 && InstallCompatibility.UnavailableReason(loader, query.GameVersion) is null;
                 if (InstallCompatibility.IsAddon(loader)) visible &= loader == InstallLoader.Qsl ? primary == InstallLoader.Quilt : primary == InstallLoader.Fabric;
                 else visible &= (primary is null || InstallCompatibility.CanCombine(primary.Value, loader, query.GameVersion))
                     && selection.Keys.Where(kind => !InstallCompatibility.IsAddon(kind)).All(kind => InstallCompatibility.CanCombine(kind, loader, query.GameVersion));
+                if (loader == InstallLoader.OptiFabric && !canPairOptiFine) visible = false;
                 if (loader == InstallLoader.OptiFine && primary == InstallLoader.Fabric && !selection.ContainsKey(InstallLoader.OptiFabric)) visible = false;
                 if (visible && _game == query.GameVersion && _loaders.TryGetValue(loader, out var loaded)
                     && !loaded.Loading && loaded.Error is null && loaded.Revision > 0)
@@ -58,7 +74,8 @@ public sealed partial class InstallCatalogService
                 foreach (string id in query.Candidates ?? [])
                 {
                     var candidate = Find(active, id);
-                    builds[id] = candidate is null ? new("该版本尚未加载，请重试。", null)
+                    builds[id] = active == InstallLoader.OptiFabric && !canPairOptiFine ? new(missingOptiFine, null)
+                        : candidate is null ? new("该版本尚未加载，请重试。", null)
                         : new(InstallCompatibility.BuildConflict(active, candidate, selection), InstallCompatibility.BuildNotice(active, candidate, selection));
                 }
             string? commitError = query.GameVersion.Length == 0 ? "请先选择 Minecraft 版本。" : null;

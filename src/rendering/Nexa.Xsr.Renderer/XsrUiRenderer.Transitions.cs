@@ -12,6 +12,14 @@ public sealed partial class XsrUiRenderer
             if (_tree.GetComponent<XsrUiTransition>(entity) is { } transition) transition.Outgoing = [];
     }
 
+    // Retaining a previous caption behind its replacement makes both illegible.
+    private bool InTitleBar(XsrUiEntityId entity)
+    {
+        for (var parent = _tree.Parent(entity); parent.IsAssigned; parent = _tree.Parent(parent))
+            if (_tree.GetComponent<XsrUiSemantic>(parent)?.Role == XsrUiSemanticRole.TitleBar) return true;
+        return false;
+    }
+
     private void PrepareTransition(XsrUiEntityId entity, XsrUiTransition transition, string? key,
         XsrUiRect bounds, XsrUiRect? parentClip)
     {
@@ -21,7 +29,7 @@ public sealed partial class XsrUiRenderer
             : transition.MovesSelf && _scene is not null && key is not null;
         if (changed && !EffectiveReducedMotion)
         {
-            transition.Outgoing = transition.EntryOnly || transition.IsConnection ? [] : CaptureOutgoing(entity, transition);
+            transition.Outgoing = transition.IsConnection || InTitleBar(entity) ? [] : CaptureOutgoing(entity, transition);
             if (Math.Abs(transition.PresentedOffsetX) < .01) transition.PresentedOffsetX = transition.OffsetX;
             if (Math.Abs(transition.PresentedOffsetY) < .01) transition.PresentedOffsetY = transition.OffsetY;
             transition.StartOffsetX = transition.PresentedOffsetX;

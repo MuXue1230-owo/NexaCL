@@ -57,53 +57,9 @@ internal sealed partial class LaunchPageController
         {
             SelectInstallVersion("1.20.1", "JavaVersion1201");
         }
-        else if (command == InstallLoaderFabricCommand)
-        {
-            SelectInstallLoader("Fabric", "JavaLoaderFabric");
-        }
         else if (command == InstallLoaderVanillaCommand)
         {
-            SelectInstallLoader(LaunchInstallText.Raw("loader.vanilla"), string.Empty);
-        }
-        else if (command == InstallLoaderForgeCommand)
-        {
-            SelectInstallLoader("Forge", "JavaLoaderForge");
-        }
-        else if (command == InstallLoaderNeoForgeCommand)
-        {
-            SelectInstallLoader("NeoForge", "JavaLoaderNeoForge");
-        }
-        else if (command == InstallLoaderQuiltCommand)
-        {
-            SelectInstallLoader("Quilt", "JavaLoaderQuilt");
-        }
-        else if (command == InstallLoaderOptiFineCommand)
-        {
-            SelectInstallLoader("OptiFine", "JavaLoaderOptiFine");
-        }
-        else if (command == InstallLoaderCleanroomCommand)
-        {
-            SelectInstallLoader("Cleanroom", "JavaLoaderCleanroom");
-        }
-        else if (command == InstallLoaderLiteLoaderCommand)
-        {
-            SelectInstallLoader("LiteLoader", "JavaLoaderLiteLoader");
-        }
-        else if (command == InstallLoaderLegacyFabricCommand)
-        {
-            SelectInstallLoader("Legacy Fabric", "JavaLoaderLegacyFabric");
-        }
-        else if (command == InstallLoaderLabyModCommand)
-        {
-            SelectInstallLoader("LabyMod", "JavaLoaderLabyMod");
-        }
-        else if (command == InstallFabricApiAddonCommand)
-        {
-            ToggleInstallAddon("Fabric API", "JavaFabricApiSelect");
-        }
-        else if (command == InstallQslAddonCommand)
-        {
-            ToggleInstallAddon("QSL", "JavaQslSelect");
+            ResetInstallLoader();
         }
         else if (command == InstallStartCommand)
         {

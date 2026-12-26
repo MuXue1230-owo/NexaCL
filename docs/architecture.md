@@ -16,6 +16,16 @@ the published product link disagree, the Host can present a read-only heading
 from the clicked tile in that same session. It exposes no actions from a prior
 product. Only a matching published link and a ready page can restore the
 product controls. The Sidecar still owns eligibility, signing and acquisition.
+The pending view uses the same compiled NXML template and read-only display
+bindings as the destination. The Host leaves the session state, command routes
+and arguments intact.
+
+Opening plugin management from the bundled Market preserves the current page,
+its scroll position and the invoking control in the Host history. This is a
+single-use return path for the active Market command and the exact mounted
+Plugin management page. Each session still opens only its own documents.
+Regular subpage links remain local to one session. An unrelated open never
+inherits this return path.
 
 The Host owns page history, focus and the live destination. A controller may link
 a decorative destination to a specific, still-live source entity in that tree.
@@ -773,6 +783,16 @@ Host resolves the GUID in its local inbox, checks the selected library root and
 dispatches the ordinary folder inspection and Minecraft.Install commands.
 It accepts no source path, remote URL or destination from the caller. Neither
 the transfer nor the import launches the game.
+
+## Desktop launch feedback
+
+Desktop projects the launch ring and its percentage from the same attempt.
+Every retry starts at zero until progress arrives. A requested cancellation
+closes the launch page without an error notice only when that attempt also
+reports cancellation. Other failures remain readable until dismissed. On
+the launch page the ordinary lower-left notification stack keeps its scroll
+and detail actions and leaves the launch controls clear. Once the game is
+running, only Back remains on the card. It leaves the running process alone.
 
 ## General Sidecar notifications
 

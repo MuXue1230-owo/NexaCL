@@ -44,8 +44,6 @@ internal sealed partial class LaunchPageController
     private string _selectedInstallVersion { get => InstallDraft.GameVersion; set => ChangeDraft(new(InstallDraftChangeKind.SetVersion, value)); }
     private string _selectedInstallLoader { get => InstallDraft.PrimaryLoader?.ToString() ?? LaunchInstallText.Raw("loader.vanilla"); set => ChangeDraft(new(InstallDraftChangeKind.SetLoader, Loader: ParseInstallLoader(value))); }
     private DraftBuildView _selectedInstallBuilds => new(this);
-    private DraftAddonView _selectedInstallAddons => new(this);
-    private static string AddonLabel(InstallLoader loader) => loader == InstallLoader.FabricApi ? "Fabric API" : loader == InstallLoader.Qsl ? "QSL" : loader.ToString();
     private void ProjectConfirmedInstallDraft()
     {
         if (_shell.Stage.Navigation.Current != _javaInstallPage) return;
@@ -53,10 +51,9 @@ internal sealed partial class LaunchPageController
         if (!ReferenceEquals(draft, _projectedInstallDraft))
         {
             _projectedInstallDraft = draft;
-            foreach (string key in JavaInstallLoaderKeys)
-                ProjectInstallChoice(key, ParseInstallLoader(key["JavaLoader".Length..]) == draft.PrimaryLoader);
-            ProjectInstallAddon("Fabric API", "JavaFabricApiSelect", draft.Addons.Contains(InstallLoader.FabricApi));
-            ProjectInstallAddon("QSL", "JavaQslSelect", draft.Addons.Contains(InstallLoader.Qsl));
+            // The version row owns both selection and cancellation. Its catalog revision
+            // may be unchanged when the asynchronous draft confirmation arrives.
+            _catalogRevision = -1;
         }
         UpdateJavaInstallSubpageVisibility();
     }
@@ -72,16 +69,6 @@ internal sealed partial class LaunchPageController
         public bool TryGetValue(InstallLoader loader, out string value) => ValuesNow.TryGetValue(loader, out value!);
         public void Clear() => owner.ChangeDraft(new(InstallDraftChangeKind.ClearBuilds));
         public IEnumerator<KeyValuePair<InstallLoader, string>> GetEnumerator() => ValuesNow.GetEnumerator();
-        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-    }
-    private sealed class DraftAddonView(LaunchPageController owner) : IEnumerable<string>
-    {
-        public int Count => owner.InstallDraft.Addons.Count;
-        public bool Contains(string label) => owner.InstallDraft.Addons.Any(x => AddonLabel(x) == label);
-        public bool Add(string label) { if (Contains(label)) return false; owner.ChangeDraft(new(InstallDraftChangeKind.AddAddon, Loader: ParseInstallLoader(label))); return true; }
-        public bool Remove(string label) { if (!Contains(label)) return false; owner.ChangeDraft(new(InstallDraftChangeKind.RemoveAddon, Loader: ParseInstallLoader(label))); return true; }
-        public void Clear() => owner.ChangeDraft(new(InstallDraftChangeKind.ClearAddons));
-        public IEnumerator<string> GetEnumerator() => owner.InstallDraft.Addons.Select(AddonLabel).GetEnumerator();
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

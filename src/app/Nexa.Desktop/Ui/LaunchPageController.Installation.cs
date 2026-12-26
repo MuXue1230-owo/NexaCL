@@ -20,23 +20,11 @@ internal sealed partial class LaunchPageController
     }
 
 
-    private void SelectInstallLoader(string loader, string key)
+    private void ResetInstallLoader()
     {
-        if (loader == "OptiFine" && !_region.IsMainlandChina) return;
-        ChangeDraft(new(InstallDraftChangeKind.SelectPrimary, Loader: ParseInstallLoader(loader)));
-        foreach (string choice in JavaInstallLoaderKeys) ProjectInstallChoice(choice, choice == key);
-        ProjectInstallAddon("Fabric API", "JavaFabricApiSelect", selected: false);
-        ProjectInstallAddon("QSL", "JavaQslSelect", selected: false);
-        JavaInstallSubpage? selectedPage = JavaInstallSubpages.FirstOrDefault(candidate => candidate.Loader == loader);
-        UpdateJavaInstallSubpageVisibility(selectedPage?.PageKey ?? "JavaMinecraftPage");
+        ChangeDraft(new(InstallDraftChangeKind.SelectPrimary, Loader: null));
+        UpdateJavaInstallSubpageVisibility("JavaMinecraftPage");
     }
-
-
-    private void ToggleInstallAddon(string addon, string key)
-    {
-        ChangeDraft(new(InstallDraftChangeKind.ToggleAddon, Loader: ParseInstallLoader(addon)));
-    }
-
 
     private bool _installCommitPending;
     private string? _installCommitText;
@@ -200,7 +188,6 @@ internal sealed partial class LaunchPageController
                 var transition = _shell.Tree.GetComponent<XsrUiTransition>(_titleEntities[key])!;
                 // A title can leave and return with the same caption. Give actual navigation
                 // an explicit epoch instead of treating unrelated scene revisions as entry.
-                transition.EntryOnly = true;
                 transition.BoundKey = default;
                 transition.Key = epoch;
                 _shell.Tree.MarkDirty(_titleEntities[key], XsrUiDirtyKinds.Paint);
@@ -259,15 +246,6 @@ internal sealed partial class LaunchPageController
         ReloadInstall(_installWorkspace, visibility.Select(item => (item.Subpage.PageKey + "_visible", InstallFlag(item.Visible))).ToArray());
         foreach (var item in visibility)
             _shell.Renderer.SetSegmentExpanded(_javaInstallEntities[item.Subpage.TabKey], item.Visible, immediate: !_attached);
-
-        if (_selectedInstallLoader != "Fabric")
-        {
-            ProjectInstallAddon("Fabric API", "JavaFabricApiSelect", selected: false);
-        }
-        if (_selectedInstallLoader != "Quilt")
-        {
-            ProjectInstallAddon("QSL", "JavaQslSelect", selected: false);
-        }
 
         string target = preferredPage ?? _activeJavaInstallPage;
         if (!_javaInstallEntities.TryGetValue(target, out XsrUiEntityId targetEntity)

@@ -38,7 +38,7 @@ public static partial class InstallCompatibility
                 return "此 Cleanroom 版本有 OptiFine 崩溃报告，可能需要 OptiRefine 补丁。";
             return "Cleanroom 与 OptiFine 为部分兼容，可能需要额外补丁；请验证所选组合。";
         }
-        if (loader == InstallLoader.OptiFabric || selected.ContainsKey(InstallLoader.OptiFabric))
+        if (loader == InstallLoader.OptiFabric && !selected.ContainsKey(InstallLoader.OptiFine))
             return "OptiFabric 需另选同一 Minecraft 版本的 OptiFine；不保证其他模组的兼容性。";
         return null;
     }

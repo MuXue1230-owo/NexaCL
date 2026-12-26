@@ -537,6 +537,7 @@ public sealed class XsrUiSegmentedTrack(XsrUiEntityId thumb)
     internal double ScrollStartOffset { get; set; }
     internal double ScrollThumbWidth { get; set; }
     internal long GestureRevision { get; set; }
+    internal bool ReflowSelection { get; set; }
     internal double? ScrollTargetX { get; set; }
     internal long ScrollMotionRevision { get; set; }
 }

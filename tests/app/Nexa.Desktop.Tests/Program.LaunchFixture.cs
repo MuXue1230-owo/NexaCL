@@ -42,7 +42,8 @@ internal static partial class Program
             IXsrStateObserver? stateObserver = null,
             Nexa.Services.RegionalPolicy? regionalPolicy = null,
             Nexa.Services.Memory.IProcessMemoryPort? memoryPort = null,
-            XsrCommandRouter? installCommands = null)
+            XsrCommandRouter? installCommands = null,
+            XsrCommandRouter? installRunCommands = null)
         {
             _temporaryDirectory = Path.Combine(
                 Path.GetTempPath(),
@@ -87,7 +88,7 @@ internal static partial class Program
                 Store,
                 Library,
                 Feedback, accountCommands: enableSkins ? Onboarding.Commands : null,
-                timeProvider: timeProvider, directoryEffects: directoryEffects, installCatalogCommands: installCommands ?? InstallCatalog.Commands, installCatalogQueries: InstallCatalog.Queries, recoveryQueries: Foundation.Queries,
+                timeProvider: timeProvider, directoryEffects: directoryEffects, installCatalogCommands: installCommands ?? InstallCatalog.Commands, installCatalogQueries: InstallCatalog.Queries, installRunCommands: installRunCommands, recoveryQueries: Foundation.Queries,
                 regionalPolicy: regionalPolicy ?? new("US"));
             AccountForm = new AccountFormController(Shell, Intents, Onboarding.Commands, Store,
                 Controller.AccountBody, Feedback, accountEffects, host.Logging);
@@ -200,6 +201,8 @@ internal static partial class Program
         /// </summary>
         public bool Hang { get; set; }
 
+        public XsrResult? CancellationOutcome { get; set; }
+
         public bool? LastDecision { get; set; }
         public int? LastJavaMajor { get; set; }
         public Guid? LastCancelledSession { get; set; }
@@ -246,13 +249,20 @@ internal static partial class Program
 
             if (Hang)
             {
-                return new ValueTask<XsrResult>(_hang.Task.WaitAsync(cancellationToken));
+                return WaitForCancellation(cancellationToken);
             }
 
             return ValueTask.FromResult(Outcome);
         }
 
         private readonly TaskCompletionSource<XsrResult> _hang = new();
+
+        private async ValueTask<XsrResult> WaitForCancellation(CancellationToken token)
+        {
+            try { return await _hang.Task.WaitAsync(token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested && CancellationOutcome is not null)
+            { return CancellationOutcome; }
+        }
     }
 
     private sealed class NoopDispatchObserver : IXsrDispatchObserver

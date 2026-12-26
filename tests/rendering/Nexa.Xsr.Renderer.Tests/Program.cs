@@ -57,6 +57,7 @@ internal static partial class Program
         ("structural input barriers follow visible sibling order", Sync(StructuralInputBarriersFollowVisibleSiblingOrder)),
         ("steady pointer queries allocate no managed memory", Sync(SteadyPointerQueriesAllocateNoManagedMemory)),
         ("segmented track supports drag snap keyboard and cancellation", Sync(SegmentedTrackSupportsDragSnapKeyboardAndCancellation)),
+        ("segment reflow preserves selection and manual scrolling", Sync(SegmentReflowKeepsSelectionVisibleWithoutLockingManualScroll)),
         ("segment activation scrolls visible and clipped selections", Sync(SegmentActivationScrollsVisibleAndClippedSelection)),
         ("segment scroll presentation retargets and rejects interrupted frame writes", Sync(SegmentScrollPresentationRetargetsAndRejectsStaleWrites)),
         ("segmented overflow clips resizes and scrolls proportionally", Sync(SegmentOverflowClipsAndScrollsByDragProgress)),

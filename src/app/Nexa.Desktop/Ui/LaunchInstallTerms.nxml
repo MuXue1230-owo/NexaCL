@@ -22,6 +22,7 @@
     <Text Key="catalog.empty" Content="此游戏版本暂无兼容版本。" />
     <Text Key="catalog.partial" Content="部分来源获取失败，点击重试。" />
     <Text Key="catalog.immutable" Content="不可更改" />
+    <Text Key="catalog.mod" Content="模组" />
     <Text Key="catalog.installed" Content="已安装" />
     <Text Key="catalog.release" Content="正式版" />
     <Text Key="catalog.preview" Content="预览版" />
@@ -30,10 +31,6 @@
     <Text Key="catalog.latest-preview" Content="最新预览版" />
     <Text Key="style.tab" Content="launch-install-tab" />
     <Text Key="style.tab-active" Content="launch-install-tab launch-install-tab-active" />
-    <Text Key="style.choice" Content="launch-install-choice" />
-    <Text Key="style.choice-active" Content="launch-install-choice launch-install-choice-active" />
-    <Text Key="style.addon" Content="launch-install-choice launch-install-addon" />
-    <Text Key="style.addon-active" Content="launch-install-choice launch-install-addon launch-install-choice-active" />
     <Text Key="style.row" Content="launch-install-catalog-row" />
     <Text Key="style.row-selected" Content="launch-install-catalog-row launch-install-catalog-row-selected" />
     <Text Key="style.check" Content="layout-CatalogRow-CatalogCheck launch-install-catalog-check" />
@@ -68,7 +65,5 @@
     <Text Key="copy.f56baa816c6f" Content="资源页面未绑定。" />
     <Text Key="copy.f3d79210f3c2" Content="无法导航：未识别的页面入口。" />
     <Text Key="selection.separator" Content=" + " Localize="false" />
-    <Text Key="addon.fabric-api" Content="Fabric API" />
-    <Text Key="addon.qsl" Content="QSL" />
   </StackPanel>
 </nxml-page>

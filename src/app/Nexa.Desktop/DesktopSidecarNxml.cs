@@ -34,6 +34,8 @@ internal sealed partial class DesktopSidecarNxml
                 throw new NxmlCompileException("Standalone pages require a Page root matching their target key.");
             NxmlUiLoader.ValidateBindings(document.Root, store);
             foreach (var fragment in document.Fragments) NxmlUiLoader.ValidateBindings(fragment.Content, store);
+            if (source.Operation == SidecarNxmlOperation.Page && source.Target == DetailTarget)
+                _productTemplates.Add(document, new(program, data));
             return new(document, document.Commands);
         });
     }
@@ -116,6 +118,7 @@ internal sealed partial class DesktopSidecarNxml
             AdvanceOnboarding();
             ObserveScroll();
             OpenExternal();
+            ExpirePluginOpen();
             ProcessPageControls();
             ObserveClosedDialogs();
             ProcessDialogControls();
@@ -144,7 +147,8 @@ internal sealed partial class DesktopSidecarNxml
                 try { fields = ReadForm(exposure); }
                 catch (InvalidDataException) { _warn("NXML form could not be submitted."); return true; }
             }
-            _ = Dispatch(exposure, intent.Command, value, pageStop, fields);
+            var command = Dispatch(exposure, intent.Command, value, pageStop, fields);
+            ObservePluginOpen(exposure, intent, command);
             return true;
         }
         private bool CanSubmit(DesktopUiIntent intent)

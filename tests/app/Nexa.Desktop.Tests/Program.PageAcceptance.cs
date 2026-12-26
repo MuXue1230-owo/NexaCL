@@ -175,6 +175,11 @@ internal static partial class Program
         AssertFalse(HasKey(fixture.Shell, java, "InstallBedrockChoice"));
         AssertFalse(HasKey(fixture.Shell, java, "JavaInstallTitle"));
         AssertFalse(HasKey(fixture.Shell, java, "JavaInstallDescription"));
+        // Inactive pages are mounted too. No second select button should survive
+        // in the visual or keyboard tree, including the Fabric API and QSL pages.
+        AssertFalse(fixture.Shell.Tree.LiveEntities.Any(node =>
+            fixture.Shell.Tree.Name(node).StartsWith("JavaLoader", StringComparison.Ordinal) ||
+            fixture.Shell.Tree.Name(node) is "JavaFabricApiSelect" or "JavaQslSelect"));
         XsrUiSceneNode input = FindByKey(fixture.Shell, java, "JavaInstallVersionInput");
         XsrUiSceneNode start = FindByKey(fixture.Shell, java, "JavaInstallStart");
         AssertEqual("", input.TextInput!.Value.DisplayText);
@@ -221,29 +226,40 @@ internal static partial class Program
         AssertFalse(IsVisible(fixture.Shell, "JavaForgeTab"));
         AssertFalse(IsVisible(fixture.Shell, "JavaQslTab"));
         AssertTrue(FindByKey(fixture.Shell, java, "CatalogRow:loader:fixture.2").IsSelected);
-        Emit(fixture.Intents, "ui.install.addon.fabric-api");
+        void ToggleBuild(string page, bool expected)
+        {
+            Emit(fixture.Intents, "ui.install.page." + page);
+            fixture.Controller.WaitUntilIdle().GetAwaiter().GetResult();
+            var scene = fixture.Shell.Render(new(1280, 800));
+            var row = FindByKey(fixture.Shell, scene, "CatalogRow:loader:fixture.2");
+            AssertEqual(!expected, row.IsSelected);
+            AssertTrue(fixture.Shell.Renderer.Activate(row.Entity));
+            fixture.Controller.WaitUntilIdle().GetAwaiter().GetResult();
+            java = fixture.Shell.Render(new(1280, 800));
+            AssertEqual(expected, FindByKey(fixture.Shell, java, "CatalogRow:loader:fixture.2").IsSelected);
+        }
+        ToggleBuild("fabric-api", true);
+        ToggleBuild("fabric-api", false);
         Emit(fixture.Intents, "ui.install.start");
         // Without the install runtime wired (fixture), the start button still refuses loudly
         // instead of silently doing nothing; the real pipeline is covered by services tests.
         AssertTrue(fixture.Feedback.Snapshot().Notifications.Any(notification =>
             notification.Level == DesktopNotificationLevel.Warn && notification.Message.Contains("无法开始安装", StringComparison.Ordinal)));
-        Emit(fixture.Intents, "ui.install.loader.vanilla");
-        java = fixture.Shell.Render(new XsrUiSize(1280, 800));
+        ToggleBuild("fabric", false);
         AssertEqual(6, FindByKey(fixture.Shell, java, "JavaInstallPager").Pager!.Value.PageCount);
-        Emit(fixture.Intents, "ui.install.page.forge");
-        Emit(fixture.Intents, "ui.install.loader.forge");
-        java = fixture.Shell.Render(new XsrUiSize(1280, 800));
+        ToggleBuild("forge", true);
         AssertEqual(2, FindByKey(fixture.Shell, java, "JavaInstallPager").Pager!.Value.PageCount);
         AssertFalse(IsVisible(fixture.Shell, "JavaOptiFineTab"));
         AssertFalse(IsVisible(fixture.Shell, "JavaFabricApiTab"));
-        Emit(fixture.Intents, "ui.install.loader.vanilla");
-        fixture.Shell.Render(new XsrUiSize(1280, 800));
-        Emit(fixture.Intents, "ui.install.page.quilt");
-        Emit(fixture.Intents, "ui.install.loader.quilt");
-        java = fixture.Shell.Render(new XsrUiSize(1280, 800));
-        AssertEqual(2, FindByKey(fixture.Shell, java, "JavaInstallPager").Pager!.Value.PageCount);
-        AssertFalse(IsVisible(fixture.Shell, "JavaQslTab"));
+        ToggleBuild("forge", false);
+        ToggleBuild("quilt", true);
+        AssertEqual(3, FindByKey(fixture.Shell, java, "JavaInstallPager").Pager!.Value.PageCount);
+        AssertTrue(IsVisible(fixture.Shell, "JavaQslTab"));
         AssertFalse(IsVisible(fixture.Shell, "JavaFabricApiTab"));
+        ToggleBuild("qsl", true);
+        ToggleBuild("qsl", false);
+        ToggleBuild("quilt", false);
+        AssertFalse(IsVisible(fixture.Shell, "JavaQslTab"));
 
         Emit(fixture.Intents, "ui.navigation.launch");
         fixture.Controller.WaitUntilIdle().GetAwaiter().GetResult();

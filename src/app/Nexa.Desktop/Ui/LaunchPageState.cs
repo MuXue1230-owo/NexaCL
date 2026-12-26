@@ -69,6 +69,7 @@ internal static class LaunchPageState
     public static readonly XsrSemanticId LaunchingSpeedVisibleKey = XsrSemanticId.Parse("launch.launching.speed-visible");
     public static readonly XsrSemanticId LaunchingHintKey = XsrSemanticId.Parse("launch.launching.hint");
     public static readonly XsrSemanticId LaunchingCancelLabelKey = XsrSemanticId.Parse("launch.launching.cancel-label");
+    public static readonly XsrSemanticId LaunchingBackgroundVisibleKey = XsrSemanticId.Parse("launch.launching.background-visible");
 
     public static void DeclareState(XsrStateStoreBuilder builder)
     {
@@ -140,5 +141,6 @@ internal static class LaunchPageState
         builder.Cell<bool>(LaunchingSpeedVisibleKey, OwnerName);
         builder.Cell<string>(LaunchingHintKey, OwnerName);
         builder.Cell<string>(LaunchingCancelLabelKey, OwnerName);
+        builder.Cell<bool>(LaunchingBackgroundVisibleKey, OwnerName);
     }
 }

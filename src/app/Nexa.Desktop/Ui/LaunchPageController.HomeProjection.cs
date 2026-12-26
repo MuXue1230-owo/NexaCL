@@ -16,6 +16,7 @@ internal sealed partial class LaunchPageController
     private int _homeRefreshRequested;
     private bool _homeLaunchingHintVisible = true;
     private bool _launchIndeterminate = true;
+    private bool _launchNoticeVisible;
     private readonly Dictionary<string, XsrUiEntityId> _homeWidgetDots = [];
     private readonly Dictionary<int, LaunchProfileView> _homeProfiles = [];
     private readonly Dictionary<int, XsrUiEntityId> _homeProfileAvatars = [];
@@ -193,7 +194,8 @@ internal sealed partial class LaunchPageController
 
     private Dictionary<string, string> LaunchingWorkspaceData() => new()
     {
-        ["hint_visible"] = _homeLaunchingHintVisible ? "true" : "false",
+        ["card_style"] = _launchNoticeVisible ? "layout-LaunchingPage-LaunchingCard launch-start-with-notice" : "layout-LaunchingPage-LaunchingCard",
+        ["hint_visible"] = _homeLaunchingHintVisible && !_launchNoticeVisible ? "true" : "false",
         ["indeterminate"] = _launchIndeterminate ? "true" : "false",
     };
 
@@ -203,11 +205,13 @@ internal sealed partial class LaunchPageController
             ReloadHome(_homeLaunchingWorkspace, "LaunchInstallHomeLaunchingWorkspace.d.nxml", LaunchingWorkspaceData());
     }
 
-    private void RefreshLaunchRingMode()
+    private void RefreshLaunchingLayout()
     {
         bool waiting = _store.Read<double>(_store.Resolve(LaunchPageState.LaunchingFractionKey)).Value <= 0;
-        if (waiting == _launchIndeterminate) return;
+        bool notice = _shell.Stage.Navigation.Current == _launchingPage && _feedback.HasHostNotifications;
+        if (waiting == _launchIndeterminate && notice == _launchNoticeVisible) return;
         _launchIndeterminate = waiting;
+        _launchNoticeVisible = notice;
         ReloadLaunchingWorkspace();
     }
 }

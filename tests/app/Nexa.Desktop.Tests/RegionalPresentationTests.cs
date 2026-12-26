@@ -156,7 +156,8 @@ internal static partial class Program
     {
         foreach (string country in new[] { "CN", "US", "HK", "MO", "TW", "" })
         {
-            using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]), regionalPolicy: new(country));
+            using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]), regionalPolicy: new(country),
+                installSource: new FixtureInstallSource { CompatibleForgeBuild = "fixture.2" });
             fixture.Shell.Renderer.ReducedMotion = true;
             Emit(fixture.Intents, "ui.navigation.download");
             Emit(fixture.Intents, "ui.install.java");
@@ -165,16 +166,22 @@ internal static partial class Program
             AssertTrue(fixture.Shell.Renderer.Activate(FindByKey(fixture.Shell, scene, "CatalogRow:game:1.20.6").Entity));
             fixture.Controller.WaitUntilIdle().GetAwaiter().GetResult();
             fixture.Shell.Render(new(1280, 800));
-            Emit(fixture.Intents, "ui.install.loader.forge");
+            Emit(fixture.Intents, "ui.install.page.forge");
+            fixture.Controller.WaitUntilIdle().GetAwaiter().GetResult();
+            var forge = FindByKey(fixture.Shell, fixture.Shell.Render(new(1280, 800)), "CatalogRow:loader:fixture.2");
+            AssertTrue(fixture.Shell.Renderer.Activate(forge.Entity));
+            fixture.Controller.WaitUntilIdle().GetAwaiter().GetResult();
             fixture.Shell.Render(new(1280, 800));
-            bool mainland = new RegionalPolicy(country).IsMainlandChina;
+            // The catalog evaluates its actual runtime region. A local presentation
+            // policy can further restrict a version but cannot make it available.
+            bool mainland = new RegionalPolicy(country).IsMainlandChina && RegionalPolicy.Current.IsMainlandChina;
             AssertEqual(mainland, IsVisible(fixture.Shell, "JavaOptiFineTab"));
             AssertTrue(IsVisible(fixture.Shell, "JavaForgeTab"));
             if (mainland) continue;
             var pager = fixture.Shell.Tree.GetComponent<XsrUiPager>(FindEntity(fixture.Shell, "JavaInstallPager"))!;
             int before = pager.PageIndex;
             Emit(fixture.Intents, "ui.install.page.optifine", FindEntity(fixture.Shell, "JavaOptiFineTab"));
-            Emit(fixture.Intents, "ui.install.loader.optifine", FindEntity(fixture.Shell, "JavaLoaderOptiFine"));
+            AssertFalse(fixture.Shell.Tree.LiveEntities.Any(node => fixture.Shell.Tree.Name(node) == "JavaLoaderOptiFine"));
             fixture.Shell.Render(new(1280, 800));
             AssertEqual(before, pager.PageIndex);
             AssertFalse(IsVisible(fixture.Shell, "JavaOptiFineTab"));

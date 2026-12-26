@@ -298,6 +298,29 @@ internal static partial class Program
         finally { Directory.Delete(root, true); }
     }
 
+    private static async ValueTask FabricInstallsOptiFabricAndOptiFineInInstanceMods()
+    {
+        FakeMetadata metadata = new() { VanillaJson = VanillaJson(), AssetIndexJson = AssetIndexJson() };
+        using InstallFixture fixture = new(metadata, countryPolicy: new("CN"), connectionFactory: url =>
+            new ServingConnection(url.Contains("optifine", StringComparison.OrdinalIgnoreCase)
+                ? "OPTIFINE"u8.ToArray() : url.EndsWith("/bridge.jar", StringComparison.Ordinal)
+                    ? "BRIDGE"u8.ToArray() : PayloadFor(url)));
+        string root = Path.Combine(Path.GetTempPath(), "nexa-install-tests", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var bridge = new InstallDownload("Modrinth", "OptiFabric-1.14.3.jar", new Uri("https://example.invalid/bridge.jar"), null, 6);
+            var command = new MinecraftInstallCommand(root, "1.20.1", InstallLoader.Fabric, "0.16.0",
+                [new(InstallLoader.OptiFabric, "1.14.3", [bridge]), new(InstallLoader.OptiFine, "1.20.1_HD_U_I6")], "Fabric test");
+            var result = await fixture.Install.InstallAsync(command);
+            AssertTrue(result.IsSuccess);
+            string mods = Path.Combine(root, "versions", "Fabric test", "mods");
+            AssertEqual("BRIDGE", await File.ReadAllTextAsync(Path.Combine(mods, "OptiFabric-1.14.3.jar")));
+            AssertEqual("OPTIFINE", await File.ReadAllTextAsync(Path.Combine(mods, "OptiFine_1.20.1_HD_U_I6.jar")));
+            AssertFalse(File.Exists(Path.Combine(root, "mods", "OptiFine_1.20.1_HD_U_I6.jar")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
     private static async ValueTask InstallKeepsGameIdentityAndSelectedAddonArtifact()
     {
         FakeMetadata metadata = new() { VanillaJson = VanillaJson(), AssetIndexJson = AssetIndexJson() };

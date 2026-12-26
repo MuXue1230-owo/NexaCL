@@ -62,20 +62,9 @@ internal sealed partial class LaunchPageController : IDisposable, IAsyncDisposab
     private static readonly XsrSemanticId InstallVersion1211Command = XsrSemanticId.Parse("ui.install.version.1.21.1");
     private static readonly XsrSemanticId InstallVersion1206Command = XsrSemanticId.Parse("ui.install.version.1.20.6");
     private static readonly XsrSemanticId InstallVersion1201Command = XsrSemanticId.Parse("ui.install.version.1.20.1");
-    private static readonly XsrSemanticId InstallLoaderFabricCommand = XsrSemanticId.Parse("ui.install.loader.fabric");
     // No visible button emits this any more, but the catalog flow keeps it as the explicit
     // "back to vanilla" selection reset (version picks and tests still drive it).
     private static readonly XsrSemanticId InstallLoaderVanillaCommand = XsrSemanticId.Parse("ui.install.loader.vanilla");
-    private static readonly XsrSemanticId InstallLoaderForgeCommand = XsrSemanticId.Parse("ui.install.loader.forge");
-    private static readonly XsrSemanticId InstallLoaderNeoForgeCommand = XsrSemanticId.Parse("ui.install.loader.neoforge");
-    private static readonly XsrSemanticId InstallLoaderQuiltCommand = XsrSemanticId.Parse("ui.install.loader.quilt");
-    private static readonly XsrSemanticId InstallLoaderOptiFineCommand = XsrSemanticId.Parse("ui.install.loader.optifine");
-    private static readonly XsrSemanticId InstallLoaderCleanroomCommand = XsrSemanticId.Parse("ui.install.loader.cleanroom");
-    private static readonly XsrSemanticId InstallLoaderLiteLoaderCommand = XsrSemanticId.Parse("ui.install.loader.liteloader");
-    private static readonly XsrSemanticId InstallLoaderLegacyFabricCommand = XsrSemanticId.Parse("ui.install.loader.legacy-fabric");
-    private static readonly XsrSemanticId InstallLoaderLabyModCommand = XsrSemanticId.Parse("ui.install.loader.labymod");
-    private static readonly XsrSemanticId InstallFabricApiAddonCommand = XsrSemanticId.Parse("ui.install.addon.fabric-api");
-    private static readonly XsrSemanticId InstallQslAddonCommand = XsrSemanticId.Parse("ui.install.addon.qsl");
 
     private static readonly XsrSemanticId DownloadNavigationId = XsrSemanticId.Parse("navigation.download");
 
@@ -94,12 +83,6 @@ internal sealed partial class LaunchPageController : IDisposable, IAsyncDisposab
         new("JavaLabyModPage", "JavaLabyModTab", InstallLabyModPageCommand, "LabyMod"),
         new("JavaOptiFinePage", "JavaOptiFineTab", InstallOptiFinePageCommand, "OptiFine"),
         new("JavaLiteLoaderPage", "JavaLiteLoaderTab", InstallLiteLoaderPageCommand, "LiteLoader"),
-    ];
-
-    private static readonly string[] JavaInstallLoaderKeys =
-    [
-        "JavaLoaderForge", "JavaLoaderCleanroom", "JavaLoaderNeoForge", "JavaLoaderFabric",
-        "JavaLoaderLegacyFabric", "JavaLoaderQuilt", "JavaLoaderLabyMod", "JavaLoaderOptiFine", "JavaLoaderLiteLoader",
     ];
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Task> _launchRequests = new(Nexa.Core.PathIdentity.Comparer);

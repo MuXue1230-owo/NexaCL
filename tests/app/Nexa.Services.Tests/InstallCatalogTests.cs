@@ -117,7 +117,7 @@ internal static partial class Program
     private static async ValueTask InstallEligibilityOwnsTransitionsAndProjection()
     {
         XsrStateStoreBuilder builder = new(); InstallCatalogStateContract.DeclareState(builder);
-        using InstallCatalogService service = new(builder.Build(), new EligibilityFixtureSource());
+        using InstallCatalogService service = new(builder.Build(), new EligibilityFixtureSource(), null, regionalPolicy: new("CN"));
         await service.PrefetchAsync(new("1.20.1"), default);
         InstallEligibilityResult result = service.Evaluate(new("1.20.1", [], Catalog: InstallLoader.Fabric, ToggleVersion: "0.16.0"));
         AssertTrue(result.Rejection is null);
@@ -137,11 +137,40 @@ internal static partial class Program
         AssertTrue(!result.Loaders.Single(item => item.Loader == InstallLoader.OptiFine).Visible);
         AssertTrue(!result.Loaders.Single(item => item.Loader == InstallLoader.LabyMod).Visible);
         var empty = service.Evaluate(new("", [])); AssertTrue(empty.Loaders.All(item => !item.Visible));
+
+        // A CN catalog that has not finished resolving is different from a confirmed empty one.
+        InstallBuildSelection fabric = new(InstallLoader.Fabric, "0.16.0");
+        InstallBuildSelection bridge = new(InstallLoader.OptiFabric, "1.14.3");
+        foreach (var country in new[] { "CN", "US", "HK", "MO", "TW", "" })
+        {
+            XsrStateStoreBuilder states = new(); InstallCatalogStateContract.DeclareState(states);
+            using InstallCatalogService catalog = new(states.Build(), new EligibilityFixtureSource(emptyOptiFine: true), null, regionalPolicy: new(country));
+            await catalog.ReadAsync(new("1.20.1", InstallLoader.Fabric), default);
+            await catalog.ReadAsync(new("1.20.1", InstallLoader.OptiFabric), default);
+            InstallEligibilityQuery pending = new("1.20.1", [fabric], InstallLoader.Fabric);
+            static bool ShowsBridge(InstallEligibilityResult item) => item.Loaders.Single(loader => loader.Loader == InstallLoader.OptiFabric).Visible;
+            AssertEqual(country == "CN", ShowsBridge(catalog.Evaluate(pending)));
+            await catalog.ReadAsync(new("1.20.1", InstallLoader.OptiFine), default);
+            AssertFalse(ShowsBridge(catalog.Evaluate(pending)));
+            var add = pending with { Catalog = bridge.Loader, ToggleVersion = bridge.Version, Candidates = [bridge.Version] };
+            var blocked = catalog.Evaluate(add);
+            AssertTrue(blocked.Rejection is not null && blocked.Builds[bridge.Version].Conflict is not null);
+            AssertEqual(1, blocked.Selection.Count);
+            AssertTrue(ShowsBridge(catalog.Evaluate(pending with { Selection = [fabric, bridge] })));
+            var removed = catalog.Evaluate(add with { Selection = [fabric, bridge] });
+            AssertTrue(removed.Rejection is null && removed.Selection.SequenceEqual([fabric]));
+
+            InstallBuildSelection local = new(InstallLoader.OptiFine, "local-installer");
+            var existing = add with { Selection = [fabric, local], InstalledSelection = [local] };
+            AssertTrue(ShowsBridge(catalog.Evaluate(existing with { ToggleVersion = null })));
+            var paired = catalog.Evaluate(existing);
+            AssertTrue(paired.Rejection is null && paired.CommitError is null && paired.Selection.Count == 3);
+        }
     }
-    private sealed class EligibilityFixtureSource : IInstallCatalogSource
+    private sealed class EligibilityFixtureSource(bool emptyOptiFine = false) : IInstallCatalogSource
     {
         public Task<IReadOnlyList<InstallCatalogVersion>> GetGamesAsync(CancellationToken token) => Task.FromResult<IReadOnlyList<InstallCatalogVersion>>([new("1.20.1", "")]);
-        public Task<IReadOnlyList<InstallCatalogVersion>> GetLoadersAsync(InstallLoader loader, string game, CancellationToken token) => Task.FromResult<IReadOnlyList<InstallCatalogVersion>>(loader == InstallLoader.LabyMod ? [] : [loader switch
+        public Task<IReadOnlyList<InstallCatalogVersion>> GetLoadersAsync(InstallLoader loader, string game, CancellationToken token) => Task.FromResult<IReadOnlyList<InstallCatalogVersion>>(loader == InstallLoader.LabyMod || emptyOptiFine && loader == InstallLoader.OptiFine ? [] : [loader switch
         {
             InstallLoader.Fabric => new("0.16.0", ""),
             InstallLoader.OptiFabric => new("1.14.3", "", FabricRequirement: ">=0.8.0"),
@@ -195,6 +224,11 @@ internal static partial class Program
         selected[InstallLoader.OptiFabric] = new("1.14.3", "", FabricRequirement: ">=0.8.0");
         AssertTrue(InstallCompatibility.BuildConflict(InstallLoader.OptiFine, opti, selected) is null);
         AssertTrue(InstallCompatibility.BuildConflict(InstallLoader.Fabric, new("0.7.0", ""), selected) is not null);
+        var adapter = selected[InstallLoader.OptiFabric];
+        AssertTrue(InstallCompatibility.BuildNotice(InstallLoader.OptiFabric, adapter, selected) is not null);
+        AssertTrue(InstallCompatibility.BuildNotice(InstallLoader.OptiFine, opti, selected) is null);
+        selected[InstallLoader.OptiFine] = opti;
+        AssertTrue(InstallCompatibility.BuildNotice(InstallLoader.OptiFabric, adapter, selected) is null);
         AssertTrue(InstallCompatibility.CanCombine(InstallLoader.Cleanroom, InstallLoader.OptiFine, "1.12.2"));
         selected.Clear(); selected[InstallLoader.Cleanroom] = new("0.6.9-alpha", "");
         AssertTrue(InstallCompatibility.BuildNotice(InstallLoader.OptiFine, opti, selected)!.Contains("崩溃", StringComparison.Ordinal));

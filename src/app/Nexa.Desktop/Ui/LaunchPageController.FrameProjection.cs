@@ -53,7 +53,7 @@ internal sealed partial class LaunchPageController
             _observedPage = currentPage;
             UpdateTitleBar();
         }
-        RefreshLaunchRingMode();
+        RefreshLaunchingLayout();
         RefreshWidgetPresentation();
         ProjectMemoryOptimization();
         bool installLocaleChanged = RefreshInstallLocalization();

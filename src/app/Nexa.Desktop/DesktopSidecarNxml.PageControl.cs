@@ -113,10 +113,11 @@ internal sealed partial class DesktopSidecarNxml
                             throw new InvalidOperationException("Onboarding owns navigation.");
                         if (item.Open)
                         {
-                            if (!OpenStandalonePage(document.Exposure, page, document.Source.Target))
+                            if (!TryPushPluginPage(document.Exposure, page, document.Source.Target) &&
+                                !OpenStandalonePage(document.Exposure, page, document.Source.Target))
                                 throw new InvalidOperationException("A subpage needs a current parent from its own session.");
                         }
-                        else if (_shell.Stage.Navigation.Current == page.Root && IsSubpage(page))
+                        else if (_shell.Stage.Navigation.Current == page.Root && _shell.Stage.Navigation.Depth > 1)
                         {
                             if (!_shell.Stage.Navigation.Pop(out var focus)) throw new InvalidOperationException("Missing subpage parent.");
                             if (focus.IsAssigned) _shell.Renderer.Focus(focus, false);

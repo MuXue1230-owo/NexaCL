@@ -338,13 +338,6 @@ public sealed partial class XsrUiRenderer
             scroll.MaximumOffsetX = maxOffsetX;
         }
 
-        double scrollX = scroll?.OffsetX ?? 0;
-        double scrollY = scroll?.OffsetY ?? 0;
-        double cursor = (stack.Direction == XsrUiOrientation.Vertical ? contentY : contentX) - (stack.Direction == XsrUiOrientation.Vertical ? scrollY : scrollX);
-        double crossAvailable = stack.Direction == XsrUiOrientation.Vertical ? contentWidth : contentHeight;
-
-        double crossOrigin = stack.Direction == XsrUiOrientation.Vertical ? contentX : contentY;
-        double crossScroll = stack.Direction == XsrUiOrientation.Vertical ? scrollX : scrollY;
         XsrUiEntityId[] visibleChildren = [.. OrderedChildren(entity)
             .Where(ParticipatesInStackFlow)];
         double availableMain = stack.Direction == XsrUiOrientation.Vertical ? contentHeight : contentWidth;
@@ -353,6 +346,17 @@ public sealed partial class XsrUiRenderer
             visibleChildren,
             availableMain,
             stack.Spacing);
+        if (stack.Direction == XsrUiOrientation.Horizontal && scroll is not null
+            && _tree.GetComponent<XsrUiSegmentedTrack>(entity) is { ReflowSelection: true } track)
+            ReflowSegmentSelection(track, scroll, visibleChildren, weightedMainSizes, stack.Spacing, contentWidth);
+
+        double scrollX = scroll?.OffsetX ?? 0;
+        double scrollY = scroll?.OffsetY ?? 0;
+        double cursor = (stack.Direction == XsrUiOrientation.Vertical ? contentY : contentX) - (stack.Direction == XsrUiOrientation.Vertical ? scrollY : scrollX);
+        double crossAvailable = stack.Direction == XsrUiOrientation.Vertical ? contentWidth : contentHeight;
+
+        double crossOrigin = stack.Direction == XsrUiOrientation.Vertical ? contentX : contentY;
+        double crossScroll = stack.Direction == XsrUiOrientation.Vertical ? scrollX : scrollY;
         bool hasWeightedChildren = weightedMainSizes.Count != 0;
         double consumedMain = 0;
         for (int childIndex = 0; childIndex < visibleChildren.Length; childIndex++)

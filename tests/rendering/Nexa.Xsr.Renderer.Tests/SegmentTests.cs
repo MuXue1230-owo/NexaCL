@@ -130,6 +130,71 @@ internal static partial class Program
         AssertClose(240, scene.Nodes.Single(n => n.Entity == root).Rect.Width);
         AssertClose(760, scroll.OffsetX);
     }
+    private static void SegmentReflowKeepsSelectionVisibleWithoutLockingManualScroll()
+    {
+        foreach (bool reducedMotion in new[] { false, true })
+        {
+            XsrUiTree tree = new();
+            var root = tree.Create("track");
+            tree.SetComponent(root, new XsrUiElement { Width = 240, Height = 40 });
+            tree.SetComponent(root, new XsrUiStackPanel(XsrUiOrientation.Horizontal) { Spacing = 4 });
+            var scroll = new XsrUiScroll();
+            tree.SetComponent(root, scroll);
+            var thumb = tree.Create("thumb");
+            tree.SetComponent(thumb, new XsrUiElement { IsVisible = false });
+            tree.SetComponent(thumb, new XsrUiTransition());
+            tree.Attach(thumb, root);
+            var track = new XsrUiSegmentedTrack(thumb);
+            tree.SetComponent(root, track);
+            var options = new List<XsrUiEntityId>();
+            for (int i = 0; i < 5; i++)
+            {
+                var option = tree.Create("option-" + i);
+                tree.Attach(option, root);
+                options.Add(option);
+                tree.SetComponent(option, new XsrUiElement { Width = 100, Height = 40 });
+                tree.SetComponent(option, new XsrUiSegmentReveal(100));
+                tree.SetComponent(option, new XsrUiInput { Clickable = true, Focusable = true });
+                tree.SetComponent(option, new XsrUiCommandBinding(XsrSemanticId.Parse("test.segment")));
+            }
+            track.Selected = options[0];
+            var renderer = new XsrUiRenderer(tree, new XsrStateStoreBuilder().Build(), new SegmentSink(track))
+            {
+                ReducedMotion = reducedMotion,
+            };
+            renderer.SetRoot(root);
+            renderer.Render();
+            AssertTrue(renderer.Activate(options[4]));
+            var motion = renderer.Render().Nodes.Single(n => n.Entity == root).SegmentScroll!.Value;
+            renderer.SetSegmentScrollPresentationOffset(root, motion.Target, motion.Revision);
+            renderer.Render();
+            AssertClose(276, scroll.OffsetX);
+            for (int i = 1; i <= 3; i++) renderer.SetSegmentExpanded(options[i], false, immediate: true);
+            renderer.Render();
+            AssertClose(0, scroll.OffsetX);
+            for (int i = 1; i <= 3; i++) renderer.SetSegmentExpanded(options[i], true);
+            foreach (double progress in new[] { .5, 1 })
+            {
+                if (!reducedMotion)
+                    for (int i = 1; i <= 3; i++) renderer.SetSegmentRevealProgress(options[i], progress);
+                var scene = renderer.Render();
+                var selected = scene.Nodes.Single(n => n.Entity == options[4]);
+                AssertClose(140, selected.Rect.X);
+                AssertEqual(options[4], renderer.HitTest(new(190, 20)));
+            }
+            AssertClose(276, scroll.OffsetX);
+            renderer.SetSegmentScrollPresentationOffset(root, 0, motion.Revision);
+            AssertClose(276, scroll.OffsetX);
+            AssertTrue(renderer.PointerScroll(new(100, 20), 0, -80));
+            renderer.Render();
+            AssertTrue(scroll.OffsetX < 276);
+            double manual = scroll.OffsetX;
+            renderer.SetSegmentRevealProgress(options[1], 1);
+            renderer.Render();
+            AssertClose(manual, scroll.OffsetX);
+        }
+    }
+
     private static void SegmentActivationScrollsVisibleAndClippedSelection()
     {
         XsrUiTree tree = new(); XsrUiEntityId root = tree.Create("track"), thumb = tree.Create("thumb");

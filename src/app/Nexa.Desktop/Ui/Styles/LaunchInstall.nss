@@ -10,7 +10,6 @@
 .launch-install-versions { Background: #ffffff; Foreground: #343d4a; Border: #e0eafd; BorderWidth: 1; CornerRadius: 12; Surface: Solid; }
 .launch-install-choice { Height: 40; Background: #ffffff; Foreground: #343d4a; Border: #e0eafd; BorderWidth: 1; CornerRadius: 8; Hover: #eef2f7; FontSize: 13; FontWeight: 600; TextAlignment: Center; Surface: Solid; }
 .launch-install-choice-active { Background: #e5efff; Foreground: #1c61d2; Border: #80acef; Hover: #e5efff; FontWeight: 600; }
-.launch-install-addon { CornerRadius: 8; }
 .launch-install-catalog-row { Height: 48; Margin: 0,0,0,2; Background: transparent; Foreground: #343d4a; CornerRadius: 8; Hover: #eef2f7; FontSize: 14; Surface: Solid; }
 .launch-install-catalog-row-selected { Background: #f4f6fa; }
 .launch-install-catalog-check { Foreground: #606c7c; FontSize: 14; }

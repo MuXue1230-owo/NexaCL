@@ -69,6 +69,7 @@ internal static partial class Program
         ("library deletion is contained and recoverable", LibraryDeleteIsContainedAndRecoverable),
         ("launch completion repairs missing files before start", LaunchCompletionRepairsMissingFilesBeforeStart),
         ("install preserves game identity and selected addon artifact", InstallKeepsGameIdentityAndSelectedAddonArtifact),
+        ("Fabric installs OptiFabric and OptiFine in instance mods", FabricInstallsOptiFabricAndOptiFineInInstanceMods),
         ("install runs the real pipeline into the version library", InstallRunsTheRealPipelineIntoTheVersionLibrary),
         ("install failed task retries and reuses successful downloads", InstallFailedTaskRetriesAndReusesSuccessfulDownloads),
         ("install rejects processor loaders before touching disk", InstallRejectsProcessorLoadersBeforeTouchingDisk),

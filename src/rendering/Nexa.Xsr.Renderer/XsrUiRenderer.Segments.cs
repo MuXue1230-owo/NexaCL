@@ -20,6 +20,7 @@ public sealed partial class XsrUiRenderer
     private void StopSegmentScroll(XsrUiEntityId entity)
     {
         if (_tree.GetComponent<XsrUiSegmentedTrack>(entity) is not { } track) return;
+        track.ReflowSelection = false;
         track.ScrollTargetX = null; track.ScrollMotionRevision++;
         _tree.MarkDirty(entity, XsrUiDirtyKinds.Paint);
     }
@@ -42,11 +43,46 @@ public sealed partial class XsrUiRenderer
     public void SetSegmentRevealProgress(XsrUiEntityId entity, double progress)
     {
         if (!_tree.IsAlive(entity) || _tree.GetComponent<XsrUiSegmentReveal>(entity) is not { } reveal) return;
+        double previous = reveal.Progress;
         reveal.Progress = EffectiveReducedMotion ? reveal.Expanded ? 1 : 0 : Math.Clamp(progress, 0, 1);
         XsrUiElement element = _tree.GetComponent<XsrUiElement>(entity)!;
+        if (previous != reveal.Progress && _tree.Parent(entity) is { IsAssigned: true } parent
+            && _tree.GetComponent<XsrUiSegmentedTrack>(parent) is { Dragging: false } track)
+            track.ReflowSelection = true;
         element.Width = reveal.Width * reveal.Progress;
         element.IsVisible = reveal.Expanded || reveal.Progress > .001;
         _tree.MarkDirty(entity, XsrUiDirtyKinds.Layout | XsrUiDirtyKinds.Paint);
+    }
+    // Follow the selected tab while its siblings animate. A separate scroll animation
+    // would chase stale bounds and can leave the selection outside the viewport.
+    private void ReflowSegmentSelection(XsrUiSegmentedTrack track, XsrUiScroll scroll,
+        XsrUiEntityId[] children, Dictionary<int, double> weights, double spacing, double viewport)
+    {
+        track.ReflowSelection = false;
+        if (!track.Selected.IsAssigned || track.Dragging || scroll.MaximumOffsetX <= 0) return;
+        double left = 0;
+        foreach (var child in children)
+        {
+            if (!weights.TryGetValue(child.Index, out double width))
+            {
+                if (!_desiredSizes.TryGetValue(child.Index, out var size)) return;
+                width = size.Width + (EffectiveElement(child)?.Margin.Horizontal ?? 0);
+            }
+            if (child == track.Selected)
+            {
+                double maximum = Math.Min(left, scroll.MaximumOffsetX);
+                double minimum = Math.Clamp(left + width - viewport, 0, maximum);
+                double offset = Math.Clamp(scroll.OffsetX, minimum, maximum);
+                if (offset != scroll.OffsetX || track.ScrollTargetX is { } target && (target < minimum || target > maximum))
+                {
+                    scroll.OffsetX = offset;
+                    track.ScrollTargetX = null;
+                    track.ScrollMotionRevision++;
+                }
+                break;
+            }
+            left += width + spacing;
+        }
     }
     private bool MoveSegmentForKey(XsrUiKey key)
     {

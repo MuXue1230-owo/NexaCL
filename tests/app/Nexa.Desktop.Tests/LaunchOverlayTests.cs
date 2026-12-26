@@ -46,6 +46,7 @@ internal static partial class Program
         AssertEqual("0%", FindByKey(fixture.Shell, scene, "LaunchingPercentValue").Text);
         AssertTrue(FindByKey(fixture.Shell, scene, "LaunchProgressFill").ProgressRing is { Indeterminate: true });
         AssertFalse(HasKey(fixture.Shell, scene, "LaunchingSpeedRow"));
+        AssertTrue(HasKey(fixture.Shell, scene, "LaunchingBackgroundButton"));
         AssertTrue(HasKey(fixture.Shell, scene, "LaunchingCancelButton"));
         var card = FindByKey(fixture.Shell, scene, "LaunchingCard").Rect;
         var cancel = FindByKey(fixture.Shell, scene, "LaunchingCancelButton").Rect;
@@ -219,6 +220,7 @@ internal static partial class Program
             new MinecraftLaunchProgressSnapshot(true, "end", 1d, "offline", string.Empty, true, null));
         XsrUiScene scene = fixture.Shell.Render(new XsrUiSize(850, 500));
         AssertEqual("返回", FindByKey(fixture.Shell, scene, "LaunchingCancelButton").Text);
+        AssertFalse(HasKey(fixture.Shell, scene, "LaunchingBackgroundButton"));
 
         // "Back" leaves the page without dispatching a pipeline cancel (none is running).
         AssertTrue(fixture.Shell.Renderer.Activate(FindByKey(fixture.Shell, scene, "LaunchingCancelButton").Entity));
@@ -241,5 +243,131 @@ internal static partial class Program
             fixture.Shell.Render(new XsrUiSize(850, 500));
             return fixture.Shell.Stage.Navigation.Depth == 1;
         }, TimeSpan.FromSeconds(2)));
+    }
+
+    private static XsrUiScene WaitForLaunchRetry(LaunchPageFixture fixture, XsrUiSize size)
+    {
+        XsrUiScene scene = fixture.Shell.Render(size);
+        AssertTrue(SpinWait.SpinUntil(() =>
+        {
+            scene = fixture.Shell.Render(size);
+            return fixture.Shell.Stage.Navigation.Depth == 1 && HasKey(fixture.Shell, scene, "LaunchButton")
+                && FindByKey(fixture.Shell, scene, "LaunchButton").IsEnabled;
+        }, TimeSpan.FromSeconds(3)));
+        return scene;
+    }
+
+    private static void LaunchOverlayCancellationKeepsRealFailures()
+    {
+        XsrUiSize size = new(800, 600);
+        XsrError cancelled = MinecraftErrors.LaunchFailed("the launch was cancelled.");
+        XsrError failure = MinecraftErrors.LaunchFailed("a download was cancelled by the server.");
+        foreach (XsrError? outcome in new XsrError?[] { null, cancelled, failure })
+        {
+            var recording = new RecordingStartRoute
+            {
+                Hang = true,
+                CancellationOutcome = outcome is null ? null : XsrResult.Failure(outcome),
+            };
+            using var fixture = ComposeLaunchOverlayFixture(recording);
+            fixture.Shell.Renderer.ReducedMotion = true;
+            SelectFirstAccountAndLaunch(fixture, recording);
+            var scene = fixture.Shell.Render(size);
+            AssertTrue(fixture.Shell.Renderer.Activate(FindByKey(fixture.Shell, scene, "LaunchingCancelButton").Entity));
+            WaitForLaunchRetry(fixture, size);
+            var errors = fixture.Feedback.Snapshot().Notifications.Where(n => n.Level == DesktopNotificationLevel.Error).ToArray();
+            AssertEqual(outcome == failure ? 1 : 0, errors.Length);
+            if (outcome == failure) AssertTrue(errors[0].Message.Contains(failure.Message, StringComparison.Ordinal));
+        }
+
+        // A matching response without a local cancel request is still a failed start.
+        var remote = new RecordingStartRoute { Outcome = XsrResult.Failure(cancelled) };
+        using var other = ComposeLaunchOverlayFixture(remote);
+        SelectFirstAccountAndLaunch(other, remote);
+        WaitForLaunchRetry(other, size);
+        AssertTrue(other.Feedback.Snapshot().Notifications.Any(n => n.Message.Contains(cancelled.Message, StringComparison.Ordinal)));
+    }
+
+    private static void LaunchOverlayRetryResetsRing()
+    {
+        var recording = new RecordingStartRoute { Hang = true, Stage = "complete_files", StageProgress = 0.6, Method = "offline" };
+        using var fixture = ComposeLaunchOverlayFixture(recording);
+        fixture.Shell.Renderer.ReducedMotion = true;
+        recording.ProgressStore = fixture.Store;
+        XsrUiSize size = new(800, 600);
+        SelectFirstAccountAndLaunch(fixture, recording);
+        var scene = fixture.Shell.Render(size);
+        AssertEqual("60%", FindByKey(fixture.Shell, scene, "LaunchingPercentValue").Text);
+        AssertTrue(fixture.Shell.Renderer.Activate(FindByKey(fixture.Shell, scene, "LaunchingCancelButton").Entity));
+        fixture.Store.Publish(fixture.Store.Resolve(MinecraftLaunchProgressState.SnapshotKey), MinecraftLaunchProgressSnapshot.Empty);
+        scene = WaitForLaunchRetry(fixture, size);
+        recording.Stage = null;
+        AssertTrue(fixture.Shell.Renderer.Activate(FindByKey(fixture.Shell, scene, "LaunchButton").Entity));
+        AssertTrue(SpinWait.SpinUntil(() => recording.Commands.Count == 2, TimeSpan.FromSeconds(2)));
+        scene = fixture.Shell.Render(size);
+        AssertEqual("0%", FindByKey(fixture.Shell, scene, "LaunchingPercentValue").Text);
+        var ring = FindByKey(fixture.Shell, scene, "LaunchProgressFill");
+        AssertTrue(ring.ProgressRing is { Indeterminate: true });
+        AssertClose(0, fixture.Shell.Tree.GetComponent<XsrUiProgress>(ring.Entity)!.Target);
+        fixture.Store.Publish(fixture.Store.Resolve(MinecraftLaunchProgressState.SnapshotKey),
+            new MinecraftLaunchProgressSnapshot(true, "future_stage", 0.15, "offline", "", false, null));
+        scene = fixture.Shell.Render(size);
+        AssertEqual("15%", FindByKey(fixture.Shell, scene, "LaunchingPercentValue").Text);
+        ring = FindByKey(fixture.Shell, scene, "LaunchProgressFill");
+        AssertTrue(ring.ProgressRing is { Indeterminate: false });
+        AssertClose(0.15, fixture.Shell.Tree.GetComponent<XsrUiProgress>(ring.Entity)!.Target);
+    }
+
+    private static void LaunchOverlayNoticesLeaveControlsReachable()
+    {
+        var recording = new RecordingStartRoute { Hang = true };
+        using var fixture = ComposeLaunchOverlayFixture(recording);
+        fixture.Shell.Renderer.ReducedMotion = true;
+        Guid first = fixture.Feedback.Error("First attempt failed.");
+        string complete = string.Join(' ', Enumerable.Repeat("Inspect the latest launch failure.", 16));
+        Guid last = fixture.Feedback.Error(complete);
+        SelectFirstAccountAndLaunch(fixture, recording);
+        fixture.Store.Publish(fixture.Store.Resolve(MinecraftLaunchProgressState.SnapshotKey),
+            new MinecraftLaunchProgressSnapshot(true, "complete_files", 0.6, "offline", "2.5 MiB/s", false, null));
+        foreach (XsrUiSize size in new XsrUiSize[] { new(810, 470), new(850, 500), new(800, 600), new(1280, 720) })
+        {
+            var scene = fixture.Shell.Render(size);
+            var host = FindByKey(fixture.Shell, scene, "notification-host");
+            AssertTrue(host.Scroll is { CanScrollVertically: true, OffsetY: > 0 });
+            var noticeCard = FindByKey(fixture.Shell, scene, "LaunchingCard").Rect;
+            AssertTrue(noticeCard.Y + noticeCard.Height < host.Rect.Y);
+            foreach (string key in new[] { "LaunchingBackgroundButton", "LaunchingCancelButton" })
+            {
+                var button = FindByKey(fixture.Shell, scene, key);
+                var rect = button.Rect;
+                AssertTrue(rect.Y + rect.Height < host.Rect.Y);
+                AssertEqual(button.Entity, fixture.Shell.Renderer.HitTest(new(rect.X + rect.Width / 2, rect.Y + rect.Height / 2)));
+            }
+            var notice = FindByKey(fixture.Shell, scene, "notification:" + last.ToString("N"));
+            AssertTrue(notice.Rect.Y >= host.Rect.Y && notice.Rect.Y + notice.Rect.Height <= host.Rect.Y + host.Rect.Height);
+            AssertTrue(fixture.Shell.Renderer.Activate(notice.Entity));
+            scene = fixture.Shell.Render(size);
+            AssertEqual(complete, FindByKey(fixture.Shell, scene, "DialogMessage").Text);
+            AssertTrue(fixture.Shell.Renderer.Activate(FindByKey(fixture.Shell, scene, "DialogAccept").Entity));
+            fixture.Shell.Render(size);
+        }
+
+        AssertTrue(fixture.Feedback.DismissNotification(first));
+        AssertTrue(fixture.Feedback.DismissNotification(last));
+        // The speed row and restored hint occupy the tallest layout at minimum window height.
+        var restored = fixture.Shell.Render(new(810, 470));
+        AssertTrue(HasKey(fixture.Shell, restored, "LaunchingHintBox"));
+        AssertEqual("60%", FindByKey(fixture.Shell, restored, "LaunchingPercentValue").Text);
+        AssertEqual("2.5 MiB/s", FindByKey(fixture.Shell, restored, "LaunchingSpeedValue").Text);
+        var card = FindByKey(fixture.Shell, restored, "LaunchingCard").Rect;
+        var inset = FindByKey(fixture.Shell, restored, "LaunchingBottomInset").Rect;
+        AssertTrue(inset.Y + inset.Height <= card.Y + card.Height);
+        foreach (string key in new[] { "LaunchingBackgroundButton", "LaunchingCancelButton" })
+        {
+            var button = FindByKey(fixture.Shell, restored, key);
+            var rect = button.Rect;
+            AssertTrue(rect.Height >= 40 && rect.Y + rect.Height <= inset.Y);
+            AssertEqual(button.Entity, fixture.Shell.Renderer.HitTest(new(rect.X + rect.Width / 2, rect.Y + rect.Height - 2)));
+        }
     }
 }

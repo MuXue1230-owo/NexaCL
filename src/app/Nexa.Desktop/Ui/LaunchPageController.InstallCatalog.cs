@@ -122,7 +122,7 @@ internal sealed partial class LaunchPageController
             _shell.Renderer.TryGetVirtualLayoutMetrics(_catalogHosts[page.PageKey], out var currentMetrics);
             _installVirtualMetrics[page.PageKey] = currentMetrics;
             var status = AppendInstall(_javaInstallEntities[page.PageKey + "StatusSlot"], "LaunchInstallCatalogStatus.d.nxml", new()
-            { ["key"] = page.PageKey + "Status", ["retryKey"] = page.PageKey + "Retry", ["message"] = InstallCopy("catalog.loading"), ["label"] = InstallCopy("catalog.retry"), ["visible"] = "true", ["loading"] = "true", ["enabled"] = "false" });
+            { ["key"] = page.PageKey + "Status", ["retryKey"] = page.PageKey + "Retry", ["message"] = InstallCopy("catalog.loading"), ["label"] = InstallCopy("catalog.retry"), ["visible"] = "true", ["loading"] = "true", ["enabled"] = "false", ["weight"] = "1" });
             _catalogStatus[page.PageKey] = status;
             var parking = _javaInstallEntities["JavaInstallRowParking"];
             var before = AppendInstall(parking, "LaunchInstallSpacer.d.nxml", new() { ["key"] = "CatalogBefore." + page.PageKey, ["height"] = "0" });
@@ -215,7 +215,8 @@ internal sealed partial class LaunchPageController
             var selected = result.Value;
             return await _installCatalogCommands.Dispatch(replaceRoute, new InstallDraftReplace(draft.Chosen, draft.GameVersion,
                 selected.PrimaryLoader, selected.Selection,
-                selected.Selection.Where(item => selected.Loaders.Any(fact => fact.Loader == item.Loader && fact.IsAddon)).Select(item => item.Loader).ToArray()),
+                // OptiFine can be shown beside Fabric or Forge, but remains a build in the draft.
+                selected.Selection.Select(item => item.Loader).Where(InstallLoaderFacts.IsAddon).ToArray()),
                 cancellationToken: _lifetimeCancellation.Token).Completion.ConfigureAwait(false);
         });
     }
@@ -281,6 +282,25 @@ internal sealed partial class LaunchPageController
             + " task=" + _installCatalogTask.Status + " first=" + _catalogFirst + " count=" + _catalogCount
             + " filteredRev=" + _filteredRevision + " passes=" + ProjectionPasses;
     }
+    private (InstallCatalogSnapshot Source, string Id, InstallCatalogSnapshot Rows)? _selectedCatalog;
+
+    // A selected build must stay cancellable when a refresh no longer lists it.
+    // The source snapshot still determines whether the catalog needs a retry.
+    private InstallCatalogSnapshot IncludeSelectedBuild(InstallCatalogSnapshot source, InstallLoader loader, string id)
+    {
+        if (_catalogRevision == source.Revision && _selectedCatalog is { } cached
+            && ReferenceEquals(source, cached.Source) && cached.Id == id) return cached.Rows;
+        var rows = source;
+        if (!source.Versions.Any(version => version.Id == id))
+        {
+            bool installed = _installEdit?.Selection.Any(item => item.Loader == loader && item.Version == id) == true;
+            var retained = new InstallCatalogVersion(id, installed ? InstallCopy("catalog.installed") : "");
+            rows = source with { Versions = [retained, .. source.Versions] };
+        }
+        _selectedCatalog = (source, id, rows);
+        return rows;
+    }
+
     private void ProjectInstallCatalog()
     {
         if (_shell.Stage.Navigation.Current != _javaInstallPage || _installCatalogCommands is null) return;
@@ -317,10 +337,12 @@ internal sealed partial class LaunchPageController
                 _catalogCache[cacheKey] = snapshot;
             }
         }
-        if (_installEdit is not null && snapshot.Loader is { } selectedLoader
-            && _selectedInstallBuilds.TryGetValue(selectedLoader, out string? selectedBuild)
-            && !snapshot.Versions.Any(version => version.Id == selectedBuild))
-            snapshot = snapshot with { Versions = new[] { new InstallCatalogVersion(selectedBuild, LaunchInstallText.Raw("catalog.installed")) }.Concat(snapshot.Versions).ToArray() };
+        bool emptyLoader = snapshot.Loader is not null && snapshot.Versions.Count == 0;
+        bool partialFailure = snapshot.Versions.Count > 0 && snapshot.Versions[0].Warning is not null;
+        if (snapshot.Loader is { } loader && _selectedInstallBuilds.TryGetValue(loader, out string? selectedBuild))
+            snapshot = IncludeSelectedBuild(snapshot, loader, selectedBuild);
+        else
+            _selectedCatalog = null;
         if (snapshot.Loader is null && _installEdit is null && !ReferenceEquals(_orderedGamesSource, snapshot.Versions))
         {
             _orderedGamesSource = snapshot.Versions;
@@ -386,12 +408,18 @@ internal sealed partial class LaunchPageController
         var eligibility = QueryInstallEligibility(snapshot.Loader, window.Select(version => version.Id).ToArray());
         string message = snapshot.IsStale ? snapshot.Error ?? InstallCopy("catalog.stale")
             : snapshot.Loading ? _startupCatalogOffline ? InstallCopy("catalog.offline") : CatalogLoadingMessage(snapshot.Loader)
-                : snapshot.Unsupported ?? (snapshot.Error is not null ? InstallCopy("catalog.failed") : snapshot.Versions.Count == 0
+                : snapshot.Unsupported ?? (snapshot.Error is not null ? InstallCopy("catalog.failed") : emptyLoader || snapshot.Versions.Count == 0
                     ? InstallCopy(query.Length > 0 ? "catalog.unmatched" : "catalog.empty")
-                    : snapshot.Versions[0].Warning is not null ? InstallCopy("catalog.partial") : "");
+                    : partialFailure ? InstallCopy("catalog.partial") : "");
         if (message.Length == 0 && snapshot.Loader is not null && snapshot.Versions.Count > 0)
             message = eligibility?.Builds.Values.Select(item => item.Notice).FirstOrDefault(notice => notice is not null) ?? "";
-        ProjectInstallStatus(_activeJavaInstallPage, message, snapshot.Loading && !_startupCatalogOffline);
+        ProjectInstallStatus(_activeJavaInstallPage, message, snapshot.Loading && !_startupCatalogOffline,
+            hasRows: snapshot.Versions.Count > 0, failed: emptyLoader || snapshot.Error is not null || snapshot.IsStale || partialFailure);
+        // Forge compatibility metadata does not describe how a Fabric instance loads OptiFine.
+        string? bridgeDetail = snapshot.Loader == InstallLoader.OptiFine && eligibility?.PrimaryLoader == InstallLoader.Fabric
+            && eligibility.Selection.Any(item => item.Loader == InstallLoader.OptiFabric)
+            ? InstallFormat("CatalogAddon", ("category", InstallCopy("catalog.mod")), ("adapter", LaunchInstallText.Raw("tab.JavaOptiFabricTab")))
+            : null;
         string? loaderGlyph = snapshot.Loader is null ? null
             : DesktopVersionText.Find("icon." + snapshot.Loader) ?? "lucide/blocks";
         foreach (var version in window)
@@ -406,9 +434,9 @@ internal sealed partial class LaunchPageController
             string previewIcon = expanded ? "lucide/chevron-down" : "lucide/chevron-right";
             string previewLabel = InstallCopy(expanded ? "catalog.collapse" : "catalog.expand") + " " + display;
             bool selected = _installGameChosen && (snapshot.Loader is null ? target == _selectedInstallVersion : _selectedInstallBuilds.GetValueOrDefault(snapshot.Loader.Value) == version.Id);
-            string? conflict = snapshot.Loader is not null ? eligibility?.Builds.GetValueOrDefault(version.Id)?.Conflict : null;
+            string? conflict = !selected && snapshot.Loader is not null ? eligibility?.Builds.GetValueOrDefault(version.Id)?.Conflict : null;
             bool immutable = _editingInstall && snapshot.Loader is null;
-            string detail = immutable ? InstallCopy("catalog.immutable") : conflict ?? (snapshot.Loader is not null ? version.Detail : InstallCopy(version.Stable ? "catalog.release" : "catalog.preview"));
+            string detail = immutable ? InstallCopy("catalog.immutable") : conflict ?? bridgeDetail ?? (snapshot.Loader is not null ? version.Detail : InstallCopy(version.Stable ? "catalog.release" : "catalog.preview"));
             if (pending) detail = display == target ? InstallCopy("catalog.latest-preview") : target;
             string label = InstallFormat(immutable ? "CatalogImmutable" : selected ? "CatalogDeselect" : "CatalogSelect", ("version", target));
             string rowStyle = LaunchInstallText.Raw(selected ? "style.row-selected" : "style.row");

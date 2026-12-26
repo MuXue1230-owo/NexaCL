@@ -69,7 +69,8 @@ internal sealed class DesktopFeedbackPresenter : IDisposable
     private readonly NxmlDynamicContent _dynamic;
     private readonly XsrUiEntityId _notificationLayer, _dialogLayer;
     private readonly XsrUiThickness _notificationBaseMargin;
-    private (XsrUiThickness Margin, bool Visible)? _hostProjection, _trailingProjection;
+    private (XsrUiThickness Margin, bool Visible, bool Launching)? _hostProjection;
+    private (XsrUiThickness Margin, bool Visible)? _trailingProjection;
     private string _copyStamp = "";
     private bool _copyChanged;
     private readonly XsrUiEntityId _notificationHost, _trailingHost;
@@ -150,12 +151,13 @@ internal sealed class DesktopFeedbackPresenter : IDisposable
         ReconcileDialog(snapshot.Dialog);
     }
 
-    private static NxmlHostIr HostFragment(XsrUiThickness margin, bool visible, bool trailing = false) => DesktopMarkup.Dynamic("FeedbackNotificationHost.d.nxml",
+    private static NxmlHostIr HostFragment(XsrUiThickness margin, bool visible, bool trailing = false, bool launching = false) => DesktopMarkup.Dynamic("FeedbackNotificationHost.d.nxml",
         new Dictionary<string, string>
         {
             ["margin"] = string.Join(',', new[] { margin.Left, margin.Top, margin.Right, margin.Bottom }
             .Select(value => value.ToString(System.Globalization.CultureInfo.InvariantCulture))),
-            ["style"] = trailing ? "feedback-notification-host feedback-notification-trailing" : "feedback-notification-host",
+            ["style"] = trailing ? "feedback-notification-host feedback-notification-trailing"
+                : launching ? "feedback-notification-host feedback-notification-launch" : "feedback-notification-host",
             ["visible"] = Flag(visible)
         });
 
@@ -170,10 +172,13 @@ internal sealed class DesktopFeedbackPresenter : IDisposable
         }
         var left = _notificationBaseMargin with { Left = XsrUiShell.RailWidthFor(_shell.RailPresentationProgress) + _notificationBaseMargin.Left };
         var right = _notificationBaseMargin with { Bottom = _notificationBaseMargin.Bottom + (end ? DesktopBubbleLayout.OccupiedHeight(_shell) : 0) };
-        if (_hostProjection != (left, start))
+        // Keep the newest notice readable and older ones scrollable below launch actions.
+        var page = _shell.Stage.Navigation.Current;
+        bool launching = start && page.IsAssigned && _shell.Tree.Name(page) == "LaunchingPage";
+        if (_hostProjection != (left, start, launching))
         {
-            _dynamic.Reload(_notificationHost, HostFragment(left, start));
-            _hostProjection = (left, start);
+            _dynamic.Reload(_notificationHost, HostFragment(left, start, launching: launching));
+            _hostProjection = (left, start, launching);
         }
         if (_trailingProjection != (right, end))
         {

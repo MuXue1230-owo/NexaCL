@@ -81,6 +81,11 @@ internal sealed class DesktopFeedbackService : IDisposable
     /// <summary>Raised after a snapshot changes. The callback may run on any thread.</summary>
     public event EventHandler? Changed;
 
+    internal bool HasHostNotifications
+    {
+        get { lock (_gate) return _notifications.Exists(static entry => !entry.Notification.AlignRight); }
+    }
+
     public Guid Success(string message, bool localizeMessage = true) => Notify(DesktopNotificationLevel.Info, message, localizeMessage, success: true);
 
     public Guid Info(string message) => Notify(DesktopNotificationLevel.Info, message);

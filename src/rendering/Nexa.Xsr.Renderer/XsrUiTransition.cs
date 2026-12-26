@@ -12,8 +12,6 @@ public sealed partial class XsrUiTransition
     public double OffsetY { get; set; }
     public bool MovesSelf { get; set; }
     public bool StaggerEntry { get; set; }
-    /// <summary>Present a replacement without layering the last caption underneath it.</summary>
-    public bool EntryOnly { get; set; }
     public bool IndependentChildren { get; set; }
     public XsrUiEntityId Source { get; set; }
     internal long LastSceneVersion { get; set; }
