@@ -31,6 +31,7 @@ public sealed class AccountService : IAsyncDisposable, IAccountLaunchAccess
     private readonly XsrStateStore _store;
     private readonly XsrStateId _profilesId;
     private readonly LogService? _log;
+    private readonly bool _clientReportsSuccessfulLoad;
     private List<LaunchProfile> _profiles;
     private long _credentialGeneration;
     private long _selectionGeneration;
@@ -80,10 +81,15 @@ public sealed class AccountService : IAsyncDisposable, IAccountLaunchAccess
         : this(store, port, log, RegionalPolicy.Current) { }
 
     public AccountService(XsrStateStore store, ILaunchProfilePort port, LogService? log, RegionalPolicy regionalPolicy)
+        : this(store, port, log, regionalPolicy, clientReportsSuccessfulLoad: false) { }
+
+    internal AccountService(XsrStateStore store, ILaunchProfilePort port, LogService? log, RegionalPolicy regionalPolicy,
+        bool clientReportsSuccessfulLoad)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _port = port ?? throw new ArgumentNullException(nameof(port));
         _log = log;
+        _clientReportsSuccessfulLoad = clientReportsSuccessfulLoad;
         _regionalPolicy = regionalPolicy ?? throw new ArgumentNullException(nameof(regionalPolicy));
         _profilesId = _store.Resolve(ProfilesKey);
 
@@ -148,7 +154,10 @@ public sealed class AccountService : IAsyncDisposable, IAccountLaunchAccess
 
         _profiles = RepairLegacyOfflineUuids(loaded);
         _selectedIndex = _profiles.Count > 0 ? 0 : -1;
-        _log?.Info("Account", $"Profile load completed count={_profiles.Count} available={LoadError is null}");
+        // The native client already receives the validated count. Do not initialize
+        // a second set of log matchers in this runtime just to mirror that one fact.
+        if (!_clientReportsSuccessfulLoad || LoadError is not null)
+            _log?.Info("Account", $"Profile load completed count={_profiles.Count} available={LoadError is null}");
         lock (_gate)
         {
             PublishAll();

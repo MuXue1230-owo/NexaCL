@@ -61,7 +61,8 @@ internal sealed partial class AccountsSession : IAsyncDisposable
                 if (_initialized) throw new InvalidOperationException("Account store is already initialized.");
                 if (path is not null && !Path.IsPathFullyQualified(path)) throw new InvalidDataException("Profile path must be absolute.");
                 _log.MaximumLevel = (LogLevel)level;
-                _accounts = new(_store, path is null ? new MemoryProfiles(profiles) : new ProtectedLaunchProfilePort(path), _log, new(country));
+                _accounts = new(_store, path is null ? new MemoryProfiles(profiles) : new ProtectedLaunchProfilePort(path),
+                    _log, new(country), clientReportsSuccessfulLoad: true);
                 await _accounts.Initialization.WaitAsync(token).ConfigureAwait(false);
                 _initialized = true;
             }

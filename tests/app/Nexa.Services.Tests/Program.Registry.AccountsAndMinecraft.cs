@@ -4,6 +4,7 @@ internal static partial class Program
 {
     private static (string Name, Func<ValueTask> Body)[] RegisterAccountsAndMinecraft() =>
     [
+        ("account success summary stays with one log and failures stay with the owner", AccountLoadSummaryHasOneOwner),
         ("the microsoft device login runs the full chain", MicrosoftDeviceLoginRunsTheFullChain),
         ("Microsoft refresh retries transport and preserves profiles", MicrosoftRefreshRetriesTransientTransportAndPreservesProfiles),
         ("Microsoft Minecraft handshake retries preserve browser authorization", MicrosoftMinecraftHandshakeRetriesWithoutRepeatingAuthorization),

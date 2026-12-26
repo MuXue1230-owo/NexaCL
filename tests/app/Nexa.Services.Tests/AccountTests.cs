@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Nexa.Services.Accounts;
+using Nexa.Services.Logging;
 using Nexa.Xsr;
 using Nexa.Xsr.State;
 
@@ -22,6 +23,30 @@ internal static partial class Program
         XsrStateStoreBuilder builder = new();
         AccountService.DeclareState(builder);
         return new AccountService(builder.Build(), port);
+    }
+
+    internal static async ValueTask AccountLoadSummaryHasOneOwner()
+    {
+        foreach (bool clientReports in new[] { false, true })
+        foreach (bool failed in new[] { false, true })
+        {
+            XsrStateStoreBuilder builder = new();
+            AccountService.DeclareState(builder);
+            LogService.DeclareState(builder);
+            var store = builder.Build();
+            using var log = new LogService(store);
+            var port = new ThrowingProfilePort { LoadShouldThrow = failed };
+            await using var service = clientReports
+                ? new AccountService(store, port, log, new RegionalPolicy("US"), clientReportsSuccessfulLoad: true)
+                : new AccountService(store, port, log);
+            await service.Initialization;
+            var entries = log.GetSnapshot();
+            AssertEqual(failed, service.LoadError is not null);
+            AssertEqual(failed, entries.Any(e => e.Module == "Account" && e.Level == LogLevel.Warn));
+            AssertEqual(clientReports && !failed ? 0 : 1, entries.Count(e => e.Module == "Account"
+                && e.Level == LogLevel.Info && e.Message == $"Profile load completed count=0 available={!failed}"));
+            if (clientReports && !failed) AssertEqual(0, entries.Count);
+        }
     }
 
     internal static ValueTask ProfilePortRoundTripsLegacyJsonShape()
@@ -256,11 +281,14 @@ internal static partial class Program
 
     private sealed class ThrowingProfilePort : ILaunchProfilePort
     {
+        public bool LoadShouldThrow { get; init; }
         public bool SaveShouldThrow { get; set; }
 
         private List<LaunchProfile> Profiles { get; set; } = [];
 
-        public LaunchProfileSet Load() => new() { Profiles = Profiles };
+        public LaunchProfileSet Load() => LoadShouldThrow
+            ? throw new InvalidDataException("simulated load failure")
+            : new() { Profiles = Profiles };
 
         public void Save(LaunchProfileSet profiles)
         {

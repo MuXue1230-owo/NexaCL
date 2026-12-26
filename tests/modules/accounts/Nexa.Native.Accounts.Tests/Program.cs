@@ -22,6 +22,11 @@ Console.WriteLine("PASS: native base storage initialized");
 var rosterId = store.Resolve(AccountStateContract.ProfilesKey);
 var profiles = store.ReadCollection<LaunchProfileView>(rosterId);
 Check(profiles.Items.Count == 2 && profiles.Revision > 0, "Initial roster was not replicated.");
+Check(logging.GetSnapshot().Count(entry => entry.Module == "Account" && entry.Level == LogLevel.Info
+    && entry.Message == "Profile load completed count=2 available=True") == 1,
+    "The initial profile count must reach the client log exactly once.");
+Check(logging.GetSnapshot().Any(entry => entry.Level == LogLevel.Debug
+    && entry.Message == "Loading persisted launch profiles."), "The owner lost its debug diagnostics.");
 Check(accounts.SelectedIndex == 0, "Initial selection was not replicated.");
 Check(!string.Join('\n', store.CaptureSnapshot().Entries.Select(entry => entry.Value)).Contains(secret, StringComparison.Ordinal), "Credentials entered public state.");
 var privateProfile = await accounts.GetProfileAsync(1);
@@ -89,6 +94,7 @@ await accounts.DisposeAsync();
 Check(network.CancelCount == 3, "Shutdown did not drain canceled and superseded HTTP workers.");
 Check(!transport.Failed, "A callback reached a retired native account endpoint.");
 await accounts.DisposeAsync();
+await VerifyEmptyRosterDiagnosticsAsync();
 await VerifyFailureDiagnosticsAsync();
 if (OperatingSystem.IsWindows()) await VerifyLegacyProfileUpgradeAsync();
 Console.WriteLine("Independent native account runtimes passed storage, privileged identity, typed queries, revisions, HTTP policy, cancellation and drained shutdown.");
@@ -127,6 +133,22 @@ static XsrStateStore UpgradeStore()
     LogService.DeclareState(builder); NativeAccountService.DeclareReplicas(builder);
     return builder.Build();
 }
+static async Task VerifyEmptyRosterDiagnosticsAsync()
+{
+    foreach (var level in new[] { LogLevel.Info, LogLevel.Warn })
+    {
+        var state = UpgradeStore();
+        using var log = new LogService(state) { MaximumLevel = level };
+        await using var client = new NativeAccountService(state, new MemoryStore("", empty: true), log);
+        client.AttachHttp(new HttpClient(new NetworkPolicy()));
+        await client.Initialization.WaitAsync(TimeSpan.FromSeconds(10));
+        Check(client.GetViews().Count == 0 && client.SelectedIndex == -1, "Empty roster changed during initialization.");
+        Check(log.GetSnapshot().Count(entry => entry.Module == "Account" && entry.Level == LogLevel.Info
+            && entry.Message == "Profile load completed count=0 available=True") == (level == LogLevel.Info ? 1 : 0),
+            "Empty account startup must follow the caller's log level.");
+    }
+    Console.WriteLine("PASS: empty roster summary follows the configured level and is logged once");
+}
 static async Task VerifyFailureDiagnosticsAsync()
 {
     var state = UpgradeStore(); using var log = new LogService(state);
@@ -136,6 +158,8 @@ static async Task VerifyFailureDiagnosticsAsync()
     try { await client.Initialization.WaitAsync(TimeSpan.FromSeconds(10)); }
     catch (InvalidOperationException) { rejected = true; }
     Check(rejected, "Invalid profile path was accepted.");
+    Check(!log.GetSnapshot().Any(entry => entry.Message.StartsWith("Profile load completed", StringComparison.Ordinal)),
+        "A rejected initialization produced a successful load summary.");
     Check(log.GetSnapshot().Any(entry => entry.Module == "Account" && entry.Level == LogLevel.Error
         && entry.ExceptionText?.Contains("System.IO.InvalidDataException", StringComparison.Ordinal) == true),
         "The original native initialization exception was not recorded before retirement.");
@@ -183,10 +207,10 @@ static async Task WaitAsync(Func<bool> ready)
     using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
     while (!ready()) await Task.Delay(10, timeout.Token);
 }
-sealed class MemoryStore(string secret) : ILaunchProfilePort, INativeAccountProfileStore
+sealed class MemoryStore(string secret, bool empty = false) : ILaunchProfilePort, INativeAccountProfileStore
 {
     public string? NativeProfilePath => null;
-    public LaunchProfileSet NativeInitialProfiles => new()
+    public LaunchProfileSet NativeInitialProfiles => empty ? new() : new()
     {
         Profiles = [new() { Username = "FixturePlayer", Kind = LaunchProfileKind.Offline, OfflineCustomUuid = true, Uuid = Nexa.Services.Minecraft.Launch.MinecraftOfflineIdentity.LegacyMismatchedUuid("FixturePlayer"), OfflineSkinPng = Enumerable.Repeat((byte)42, 65536).ToArray() },
             new() { Username = "PrivatePlayer", Kind = LaunchProfileKind.ThirdParty, Uuid = "0123456789abcdef0123456789abcdef", AccessToken = secret }],

@@ -227,6 +227,14 @@ Native account failures report type, status and stack through the existing log b
 raw exception messages and credentials do not enter diagnostic state. Failed native
 retirement keeps callbacks retained and reports its cause once.
 
+After the account owner flushes the initial public roster, the native client
+logs its successful load once using only the replicated count and availability.
+The existing client log service applies the configured level and redaction.
+This avoids constructing a second set of redaction matchers in an otherwise
+idle account runtime. The managed service still reports its own successful
+loads. Errors, warnings, repairs and debug details remain with the owner.
+No additional profile data or messages cross the native boundary.
+
 ## Windows memory cleanup
 
 Common owns scheduling, thresholds, cooldown, and state. Platform.Runtime samples physical memory and applies Windows working-set APIs to individual processes. Composition supplies protected game identities. Desktop uses commands/state in the home widget and does not enumerate or manipulate processes. The implementation is independent of Mem Reduct source and binaries.

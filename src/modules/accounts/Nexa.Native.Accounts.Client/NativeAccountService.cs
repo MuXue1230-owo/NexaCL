@@ -91,6 +91,14 @@ public sealed partial class NativeAccountService : IAccountLaunchAccess, IAsyncD
         writer.String(_policy.CountryCode); writer.String(AppContext.BaseDirectory); writer.Int32((int)(_log?.MaximumLevel ?? LogLevel.Info));
         var response = await Endpoint.InvokeAsync(writer.Finish()).ConfigureAwait(false);
         using var reader = new ServiceWireReader(response); reader.End();
+        // The owner flushes the initial public roster before replying. Failures and
+        // repair diagnostics still arrive through the owner's normal log bridge.
+        if (_log?.IsEnabled(LogLevel.Info) == true)
+        {
+            var roster = StateStore.ReadCollection<LaunchProfileView>(StateStore.Resolve(AccountStateContract.ProfilesKey));
+            if (roster.Revision > 0 && roster.Availability == XsrStateAvailability.Available)
+                _log.Info("Account", $"Profile load completed count={roster.Count} available=True");
+        }
     }
     public async Task ConfigureRuntimeAsync(AccountOnboardingOptions options, string? dataDirectory)
     {
