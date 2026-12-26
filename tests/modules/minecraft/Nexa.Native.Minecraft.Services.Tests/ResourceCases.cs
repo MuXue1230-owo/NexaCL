@@ -38,6 +38,49 @@ internal static class ResourceCases
     internal static string ProjectJson => "{\"id\":\"Native01\",\"project_id\":\"Native01\",\"slug\":\"native-fixture\",\"title\":\"Native Fixture\",\"description\":\"Native resource fixture\",\"author\":\"fixture\",\"downloads\":1,\"project_type\":\"mod\",\"license\":{\"name\":\"MIT\"}}";
     internal static string VersionJson(bool second) => "{\"id\":\"" + (second ? "NativeV2" : "NativeV1") + "\",\"project_id\":\"Native01\",\"name\":\"Native fixture\",\"version_number\":\"" + (second ? "2.0" : "1.0") + "\",\"version_type\":\"release\",\"game_versions\":[\"1.20.1\"],\"loaders\":[\"fabric\"],\"date_published\":\"2026-01-0" + (second ? "2" : "1") + "T00:00:00Z\",\"changelog\":\"native changelog\",\"dependencies\":[],\"files\":[{\"primary\":true,\"filename\":\"native-" + (second ? "2" : "1") + ".jar\",\"url\":\"https://cdn.modrinth.com/data/Native01/versions/" + (second ? "NativeV2/native-2" : "NativeV1/native-1") + ".jar\",\"size\":" + (second ? SecondJar : FirstJar).Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"hashes\":{\"sha512\":\"" + Hash(second ? SecondJar : FirstJar) + "\"}}]}";
     internal static string IdentitiesJson => "{\"" + Hash(FirstJar) + "\":" + VersionJson(false) + ",\"" + Hash(SecondJar) + "\":" + VersionJson(true) + "}";
+    // The launcher reads listings and pinned versions through the unified catalog;
+    // installed-file fingerprint lookups still use the provider's own schema.
+    internal static string CatalogResponse(HttpRequestMessage message)
+    {
+        var uri = message.RequestUri!;
+        if (message.Method != HttpMethod.Get || uri.GetLeftPart(UriPartial.Authority) != "https://api.pcln.top")
+            throw new InvalidDataException("Unexpected native resource request.");
+        var args = System.Web.HttpUtility.ParseQueryString(uri.Query);
+        string? lang = args["lang"];
+        if (lang is not ("en" or "zh-Hans" or "zh-Hant"))
+            throw new InvalidDataException("Invalid native catalog locale.");
+        const string project = """
+            {"source":"modrinth","id":"Native01","slug":"native-fixture","title":"Native Fixture","author":"fixture",
+            "description":"Native resource fixture","translatedDescription":null,"kind":"mod","iconUrl":null,
+            "downloads":1,"isLibrary":false,"sources":[{"source":"modrinth","id":"Native01"}]}
+            """;
+        static string VersionRow(bool second)
+        {
+            byte[] jar = second ? SecondJar : FirstJar;
+            string n = second ? "2" : "1";
+            return FormattableString.Invariant($"""
+                {"source":"modrinth","id":"NativeV{{n}}","projectId":"Native01","number":"{{n}}.0",
+                "channel":"release","name":"Native fixture","published":"2026-01-0{{n}}T00:00:00Z",
+                "games":["1.20.1"],"loaders":["fabric"],"dependencies":[],"changelog":"native changelog",
+                "files":[{"name":"native-{{n}}.jar","primary":true,"access":"public","size":{{jar.Length}},
+                "url":"https://cdn.modrinth.com/data/Native01/versions/NativeV{{n}}/native-{{n}}.jar",
+                "sha1":null,"sha512":"{{Hash(jar)}}"}]}
+                """);
+        }
+        string payload = uri.AbsolutePath switch
+        {
+            "/v2/launcher/resources/search" when args["source"] == "modrinth" && args["q"] == "native" =>
+                "\"op\":\"search\",\"projects\":[" + project + "],\"total\":1,\"hasMore\":false,\"page\":0",
+            "/v2/launcher/resources/detail" when args["modrinth"] == ProjectId =>
+                "\"op\":\"detail\",\"project\":" + project + ",\"license\":\"MIT\",\"versions\":[" + VersionRow(true) + "," + VersionRow(false) + "]",
+            "/v2/launcher/resources/version" when args["source"] == "modrinth" && args["version"] is "NativeV1" or "NativeV2" =>
+                "\"op\":\"version\",\"version\":" + VersionRow(args["version"] == "NativeV2"),
+            _ => throw new InvalidDataException("Unexpected native catalog query: " + uri.AbsolutePath)
+        };
+        string expires = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return "{\"schema\":1,\"lang\":\"" + lang + "\",\"expiresAt\":" + expires + ",\"disabled\":[],\"unavailable\":[]," + payload + "}";
+    }
+
     internal static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA512.HashData(bytes));
     private static byte[] Jar(string version)
     {
@@ -54,10 +97,13 @@ internal static class ResourceCases
         string favorites = Path.Combine(directory, "native-resource-favorites.json");
         await client.ConfigureResourcesAsync(favorites, token: token);
         var search = await client.QueryResourceSearchQueryAsync(new(Text: "native") { Provider = ResourceProvider.Modrinth }, token);
+        if (!search.IsSuccess) throw new InvalidDataException("Native catalog search failed: " + search.Error?.Code);
         var project = search.Value!.Projects.Single();
         if (project.Title != "Native Fixture" || project.Id != ProjectId) throw new InvalidDataException("Native provider search lost parsed metadata.");
         var detail = await client.QueryResourceDetailQueryAsync(new(ProjectId, "1.20.1", "fabric") { Sources = [new(ResourceProvider.Modrinth, ProjectId)] }, token);
-        if (detail.Value!.Versions.Count != 2 || (await client.QueryResourceChangelogQueryAsync(new(new(ResourceProvider.Modrinth, ProjectId), "NativeV2"), token)).Value!.Text != "native changelog")
+        if (!detail.IsSuccess) throw new InvalidDataException("Native catalog detail failed: " + detail.Error?.Code);
+        var changes = await client.QueryResourceChangelogQueryAsync(new(new(ResourceProvider.Modrinth, ProjectId), "NativeV2"), token);
+        if (detail.Value!.Versions.Count != 2 || !changes.IsSuccess || changes.Value!.Text != "native changelog")
             throw new InvalidDataException("Native provider detail/changelog did not use typed metadata.");
         var favoriteBefore = (await client.QueryResourceFavoritesQueryAsync(new(), token)).Value!;
         if (!(await client.DispatchResourceFavoriteCommandAsync(new(project, true) { ExpectedRevision = favoriteBefore.Revision }, token)).IsSuccess
@@ -79,8 +125,9 @@ internal static class ResourceCases
         var mod = new ResourceModInstallCommand(new(ResourceProvider.Modrinth, ProjectId), "NativeV1", new(root, "native-fabric"));
         var plan = await client.QueryResourceModPlanQueryAsync(new(mod), token);
         if ((await client.DispatchResourceModInstallCommandAsync(mod with { ExpectedPlanFingerprint = "stale" }, token)).IsSuccess) throw new InvalidDataException("Native install accepted a stale dependency plan.");
+        if (!plan.IsSuccess) throw new InvalidDataException("Native resource plan failed: " + plan.Error?.Code);
         mod = mod with { ExpectedPlanFingerprint = ResourceInstallPlanIdentity.Fingerprint(plan.Value!.Versions) };
-        if (!plan.IsSuccess || plan.Value!.Versions.Single().Id != "NativeV1" || !(await client.DispatchResourceModInstallCommandAsync(mod, token)).IsSuccess)
+        if (plan.Value!.Versions.Single().Id != "NativeV1" || !(await client.DispatchResourceModInstallCommandAsync(mod, token)).IsSuccess)
             throw new InvalidDataException("Native dependency plan/install lost its admitted version.");
         string mods = Path.Combine(context.Value.GameDirectory, "mods"); var file = new FileInfo(Path.Combine(mods, "native-1.jar"));
         if (!file.Exists || Hash(await File.ReadAllBytesAsync(file.FullName, token)) != Hash(FirstJar)) throw new InvalidDataException("Native mod installation lost verified bytes.");

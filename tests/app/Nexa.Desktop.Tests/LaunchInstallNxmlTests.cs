@@ -159,7 +159,7 @@ internal static partial class Program
         AssertTrue(ReferenceEquals(text, fixture.Shell.Tree.GetComponent<XsrUiText>(FindEntity(fixture.Shell, "CatalogName:game:1.20.1"))));
     }
 
-    private static void LaunchInstallGameCatalogListsReleasesBeforePreviews()
+    private static void LaunchInstallCatalogGroupsUnpublishedAndWeeklyPreviews()
     {
         using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]), installSource: new MixedChannelCatalogSource());
         fixture.Shell.Renderer.ReducedMotion = true;
@@ -168,15 +168,19 @@ internal static partial class Program
         var scene = fixture.Shell.Render(new(900, 600));
         string[] rows = scene.Nodes.Select(node => fixture.Shell.Tree.Name(node.Entity))
             .Where(name => name.StartsWith("CatalogRow:game:", StringComparison.Ordinal)).Distinct().ToArray();
-        // Newest-first order is kept inside each channel, but releases always lead.
-        AssertEqual("CatalogRow:game:1.21.4,CatalogRow:game:1.21.3,CatalogRow:game:24w46a,CatalogRow:game:1.22-pre-1",
+        // A weekly snapshot newer than any named target has its own group. The named
+        // pre-release remains separately selectable without inventing a release.
+        AssertEqual("CatalogRow:game:@next,CatalogRow:game:1.22,CatalogRow:game:1.21.4,CatalogRow:game:1.21.3",
             string.Join(',', rows));
+        AssertTrue(HasKey(fixture.Shell, scene, "CatalogPreviews:game:@next"));
+        AssertTrue(HasKey(fixture.Shell, scene, "CatalogPreviews:game:1.22"));
         var input = FindByKey(fixture.Shell, scene, "JavaInstallVersionInput").Entity;
         fixture.Shell.Renderer.SetTextInputValue(input, "1.2");
         scene = fixture.Shell.Render(new(900, 600));
         rows = scene.Nodes.Select(node => fixture.Shell.Tree.Name(node.Entity))
             .Where(name => name.StartsWith("CatalogRow:game:", StringComparison.Ordinal)).Distinct().ToArray();
-        AssertEqual("CatalogRow:game:1.21.4,CatalogRow:game:1.21.3,CatalogRow:game:1.22-pre-1", string.Join(',', rows));
+        AssertEqual("CatalogRow:game:1.22,CatalogRow:game:1.22-pre-1,CatalogRow:game:1.21.4,CatalogRow:game:1.21.3",
+            string.Join(',', rows));
     }
 
     private sealed class MixedChannelCatalogSource : IInstallCatalogSource

@@ -17,7 +17,9 @@ internal static partial class Program
         AssertTrue(AddFixtureProfile(fixture.Service, new LaunchProfile
         {
             Username = "Skin fixture",
-            Kind = LaunchProfileKind.Offline,
+            Kind = LaunchProfileKind.ThirdParty,
+            Uuid = "00000000000000000000000000000022",
+            AuthServer = "https://skins.example/api/yggdrasil",
             SkinAddress = "https://skins.example/head.png",
         }).IsSuccess);
         XsrUiSize size = new(810, 470);
@@ -52,6 +54,32 @@ internal static partial class Program
         AssertTrue(FindByKey(shell, scene, "AccountAvatar").RasterImage is null);
         AssertEqual("pcl/avatar/steve", FindByKey(shell, scene, "AccountAvatar").ImageSource);
         fixture.Onboarding.Skins.WhenIdle.GetAwaiter().GetResult();
+    }
+
+    private static void OfflineAvatarUsesLocalSkinOnly()
+    {
+        using var resource = typeof(Nexa.Xsr.Renderer.Backend.Avalonia.AvaloniaUiShellHost).Assembly
+            .GetManifestResourceStream("Nexa.Xsr.Renderer.Backend.Avalonia.Assets.Avatars.Steve.png")!;
+        using var buffer = new MemoryStream();
+        resource.CopyTo(buffer);
+        using var handler = new ProfileSkinHttp();
+        handler.Result.SetResult([]);
+        using var http = new HttpClient(handler);
+        using LaunchPageFixture fixture = new(new ImmediateInstanceSource([]), accountHttp: http, enableSkins: true);
+        AssertTrue(AddFixtureProfile(fixture.Service, new LaunchProfile
+        {
+            Username = "LocalSkin",
+            Kind = LaunchProfileKind.Offline,
+            SkinAddress = "https://skins.example/head.png",
+            OfflineSkinPng = buffer.ToArray(),
+        }).IsSuccess);
+        XsrUiSize size = new(810, 470);
+        fixture.Shell.Render(size);
+        fixture.Onboarding.Skins!.WhenIdle.GetAwaiter().GetResult();
+        var scene = fixture.Shell.Render(size);
+        var avatar = FindByKey(fixture.Shell, scene, "AccountAvatar").RasterImage;
+        AssertTrue(avatar is not null && avatar.Image.Bytes.Span.SequenceEqual(buffer.ToArray()));
+        AssertEqual(0, Volatile.Read(ref handler.Calls));
     }
 
     private sealed class ProfileSkinHttp : HttpMessageHandler

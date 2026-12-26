@@ -171,7 +171,9 @@ internal static class JavaInstallCases
             else if (request.RequestUri.AbsolutePath.EndsWith("native-version.json", StringComparison.Ordinal)) json = VersionDocument;
             else if (request.RequestUri.AbsolutePath.EndsWith("native-index.json", StringComparison.Ordinal)) json = Index;
             string resourcePath = request.RequestUri.AbsolutePath;
-            if (request.RequestUri.Host == "api.modrinth.com")
+            if (request.RequestUri.Host == "api.pcln.top")
+                json = ResourceCases.CatalogResponse(request);
+            else if (request.RequestUri.Host == "api.modrinth.com")
             {
                 json = resourcePath switch
                 {
