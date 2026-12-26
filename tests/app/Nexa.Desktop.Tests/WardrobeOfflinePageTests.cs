@@ -35,7 +35,10 @@ internal static partial class Program
                 Reads++;
                 return ValueTask.FromResult(XsrResult.Success(WardrobeDesktopSnapshot(App, "") with
                 {
-                    Current = Current, Capes = [], CanChooseCape = false, CanUploadSkin = false
+                    Current = Current,
+                    Capes = [],
+                    CanChooseCape = false,
+                    CanUploadSkin = false
                 }));
             });
             queries.Register<AccountWardrobeOfflineQuery, AccountWardrobeSkinPreview>(AccountWardrobeContract.PreviewOffline, (request, _) =>

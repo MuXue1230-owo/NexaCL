@@ -13,7 +13,8 @@ internal static partial class Program
         {
             using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
             using var settings = new SettingsPageController(fixture.Shell, fixture.Intents, fixture.Foundation.Queries,
-                fixture.Foundation.Commands, fixture.Store, fixture.Feedback) { TelemetryRequired = required };
+                fixture.Foundation.Commands, fixture.Store, fixture.Feedback)
+            { TelemetryRequired = required };
             fixture.Shell.Renderer.ReducedMotion = true;
             fixture.Shell.Stage.Navigation.Replace(settings.Page);
             var scene = fixture.Shell.Render(new(900, 600));

@@ -1,6 +1,6 @@
+using Nexa.Core;
 using Nexa.Services.Files;
 using Nexa.Services.Settings;
-using Nexa.Core;
 using Nexa.Xsr;
 
 namespace Nexa.Services.Setup;

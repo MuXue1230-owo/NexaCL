@@ -140,9 +140,12 @@ internal static partial class Program
             const string game = "中文实例";
             string instance = CreateVersionDirectory(root, game, new JsonObject
             {
-                ["id"] = "1.20.1", ["type"] = "release", ["mainClass"] = "fixture.Main",
+                ["id"] = "1.20.1",
+                ["type"] = "release",
+                ["mainClass"] = "fixture.Main",
                 ["javaVersion"] = new JsonObject { ["majorVersion"] = 17, ["component"] = "java-runtime-gamma" },
-                ["libraries"] = new JsonArray(), ["minecraftArguments"] = "--username ${auth_player_name}"
+                ["libraries"] = new JsonArray(),
+                ["minecraftArguments"] = "--username ${auth_player_name}"
             });
             using (var jar = System.IO.Compression.ZipFile.Open(Path.Combine(instance, "1.20.1.jar"), System.IO.Compression.ZipArchiveMode.Create))
                 jar.CreateEntry("META-INF/MANIFEST.MF");
@@ -153,19 +156,27 @@ internal static partial class Program
             var store = new MinecraftInstanceMetadataStore();
             await store.SaveAsync(instance, new MinecraftInstanceMetadata
             {
-                SelectedJavaPath = java, JavaSelectionMode = 2, InstanceIsolation = true,
-                JvmArguments = "-D测试=中文实例", GameArguments = "--说明 \"中文 游戏参数\""
+                SelectedJavaPath = java,
+                JavaSelectionMode = 2,
+                InstanceIsolation = true,
+                JvmArguments = "-D测试=中文实例",
+                GameArguments = "--说明 \"中文 游戏参数\""
             });
             var host = FoundationComposer.Compose(new InMemorySettingsPort(), LauncherDefaults.CreateSchema(),
                 new LaunchProfileFilePort(Path.Combine(root, "profiles.json")));
             AssertTrue(AddFixtureProfile(host.Accounts, new LaunchProfile
             {
-                Username = player, Uuid = MinecraftOfflineIdentity.UuidFromName(player), Kind = LaunchProfileKind.Offline,
-                OfflineSkinPng = WardrobeCreatePng(), OfflineCapePng = WardrobeCreatePng(height: 32)
+                Username = player,
+                Uuid = MinecraftOfflineIdentity.UuidFromName(player),
+                Kind = LaunchProfileKind.Offline,
+                OfflineSkinPng = WardrobeCreatePng(),
+                OfflineCapePng = WardrobeCreatePng(height: 32)
             }).IsSuccess);
             AssertTrue(AddFixtureProfile(host.Accounts, new LaunchProfile
             {
-                Username = "NoTexture", Uuid = MinecraftOfflineIdentity.UuidFromName("NoTexture"), Kind = LaunchProfileKind.Offline
+                Username = "NoTexture",
+                Uuid = MinecraftOfflineIdentity.UuidFromName("NoTexture"),
+                Kind = LaunchProfileKind.Offline
             }).IsSuccess);
             var injector = new WardrobeLocalInjector();
             JavaRuntimeCandidate candidate = new(new JavaInstallation(home, java, null, new Version(17, 0, 10),

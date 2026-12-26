@@ -1,7 +1,7 @@
-using Nexa.Services.Resources;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Nexa.Services.Resources;
 using Nexa.Xsr.Renderer;
 
 namespace Nexa.Desktop.Ui;

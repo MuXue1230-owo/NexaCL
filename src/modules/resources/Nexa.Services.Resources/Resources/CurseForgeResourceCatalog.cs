@@ -76,7 +76,9 @@ public sealed class CurseForgeResourceCatalog(ResourceProviderHttp transport) : 
         return new(new(id, Text(item, "name"), Text(item, "summary", 2000, true), string.Join(", ", authors),
             Number(item, "downloadCount"), url)
         {
-            Slug = slug, Kind = section.Kind, Sources = [new(Provider, id)],
+            Slug = slug,
+            Kind = section.Kind,
+            Sources = [new(Provider, id)],
             IsLibrary = List(item, "categories", 100, true).Any(c => c.ValueKind == JsonValueKind.Object &&
                 c.TryGetProperty("id", out var cat) && cat.ValueKind == JsonValueKind.Number && cat.TryGetInt32(out int n) && n == 421),
             IconUrl = ResourceIconService.IsAllowed(icon) && new Uri(icon).IdnHost.EndsWith(".forgecdn.net", StringComparison.Ordinal) ? icon : null
@@ -143,7 +145,13 @@ public sealed class CurseForgeResourceCatalog(ResourceProviderHttp transport) : 
             new ResourceDependency(Id(Number(item, "modId").ToString(CultureInfo.InvariantCulture)), null,
                 Number(item, "relationType") switch
                 {
-                    1 => "embedded", 2 => "optional", 3 => "required", 4 => "tool", 5 => "incompatible", 6 => "include", _ => throw Invalid()
+                    1 => "embedded",
+                    2 => "optional",
+                    3 => "required",
+                    4 => "tool",
+                    5 => "incompatible",
+                    6 => "include",
+                    _ => throw Invalid()
                 })).ToArray();
         long size = Number(raw, "fileLength");
         string published = Text(raw, "fileDate", 64);

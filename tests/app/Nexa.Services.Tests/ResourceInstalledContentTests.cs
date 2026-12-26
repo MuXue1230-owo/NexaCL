@@ -172,7 +172,8 @@ internal static partial class Program
                 var url = modrinth ? "https://cdn.modrinth.com/data/" + name : "https://edge.forgecdn.net/files/1234/567/" + name;
                 return new(id + "1", id, "1.0.0", "正式版", ["1.21.1"], ["fabric"], "", "")
                 {
-                    Provider = modrinth ? ResourceProvider.Modrinth : ResourceProvider.CurseForge, ProjectId = id,
+                    Provider = modrinth ? ResourceProvider.Modrinth : ResourceProvider.CurseForge,
+                    ProjectId = id,
                     File = new(name, url, data.Length, modrinth ? null : actual.Sha1, modrinth ? actual.Sha512 : null),
                     Dependencies = dependency is null ? [] : [new(dependency, null, "required")]
                 };

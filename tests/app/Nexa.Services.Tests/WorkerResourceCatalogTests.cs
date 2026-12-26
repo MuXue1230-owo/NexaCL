@@ -1,5 +1,5 @@
-using System.Net;
 using System.IO.Compression;
+using System.Net;
 using System.Security.Cryptography;
 using Nexa.Services.Composition;
 using Nexa.Services.Downloads;
@@ -133,8 +133,12 @@ internal static partial class Program
             try
             {
                 string hash = Convert.ToHexStringLower(SHA512.HashData(content));
-                string path = scenario switch { "wrong-id" => mcim.Replace("ABC123", "ABC124", StringComparison.Ordinal),
-                    "query" => mcim + "?private=1", _ => mcim };
+                string path = scenario switch
+                {
+                    "wrong-id" => mcim.Replace("ABC123", "ABC124", StringComparison.Ordinal),
+                    "query" => mcim + "?private=1",
+                    _ => mcim
+                };
                 var version = WorkerVersion(hash);
                 if (scenario != "missing") version = version.Replace("\"url\":\"" + origin + "\"", "\"url\":\"" + origin + "\",\"mcim\":\"" + path + "\"", StringComparison.Ordinal);
                 List<string> hosts = [];
@@ -266,7 +270,8 @@ internal static partial class Program
         using var cache = new ResourceOnlineInformationCache();
         var policy = new ResourceProviderHttp(http)
         {
-            CountryPolicy = new("US"), MirrorEnabled = () => false,
+            CountryPolicy = new("US"),
+            MirrorEnabled = () => false,
             ProviderEnabled = provider => provider == ResourceProvider.Modrinth || enabled
         };
         var catalog = WorkerResourceCatalog.Compose(http, policy, cache, () => "zh-Hans");

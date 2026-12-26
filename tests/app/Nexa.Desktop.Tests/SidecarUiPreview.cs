@@ -51,7 +51,10 @@ internal static partial class Program
             {
                 var window = new Window
                 {
-                    Width = 1040, Height = 760, ShowInTaskbar = false, ShowActivated = false,
+                    Width = 1040,
+                    Height = 760,
+                    ShowInTaskbar = false,
+                    ShowActivated = false,
                     WindowStartupLocation = WindowStartupLocation.Manual,
                     Position = new PixelPoint(-10000, -10000)
                 };

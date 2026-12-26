@@ -13,7 +13,8 @@ internal static partial class Program
     private static readonly NexaUpdateOffer RequiredOffer = new("2.0.0.alpha.7",
         LauncherRepository.Url + "/releases/download/v2.0.0.alpha.7/Nexa-2.0.0.alpha.7-win-x64.setup.exe",
         LauncherRepository.Url + "/releases/download/v2.0.0.alpha.7/Nexa-2.0.0.alpha.7-win-x64.portable.zip",
-        LauncherRepository.Url + "/releases/tag/v2.0.0.alpha.7") { IsRequired = true };
+        LauncherRepository.Url + "/releases/tag/v2.0.0.alpha.7")
+    { IsRequired = true };
 
     private static XsrQueryRouter RequiredUpdateRouter(NexaUpdateOffer offer, Action? checkedOffer = null)
     {

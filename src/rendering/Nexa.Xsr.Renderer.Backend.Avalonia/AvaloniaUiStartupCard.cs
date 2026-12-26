@@ -22,7 +22,7 @@ internal sealed class AvaloniaUiStartupCard : Border, IDisposable
     private const double MarkSize = StatusWidth * 512 / 450;
     private const double BadgedMarkSize = StatusWidth * 512 / 469;
     private static readonly BoxShadows Shadow = new(new BoxShadow
-        { Blur = 16, OffsetY = 4, Color = Color.FromArgb(42, 0, 22, 32) });
+    { Blur = 16, OffsetY = 4, Color = Color.FromArgb(42, 0, 22, 32) });
 
     private AvaloniaUiBrandImages? _brand;
     private string _productVariant;

@@ -206,8 +206,13 @@ internal sealed class FirstRunController : IDisposable
         string minecraft = minecraftRootDirectory ?? defaults.Minecraft;
         string dataLabel = PathLabel(directory), cacheLabel = PathLabel(cache), minecraftLabel = PathLabel(minecraft);
         string Summary(string dataPath, string cachePath, string minecraftPath) =>
-            Format("Summary", new() { ["directory"] = dataPath, ["cache"] = cachePath, ["minecraft"] = minecraftPath,
-                ["diagnostic"] = Copy(consent ? "setup.enabled" : "setup.disabled") });
+            Format("Summary", new()
+            {
+                ["directory"] = dataPath,
+                ["cache"] = cachePath,
+                ["minecraft"] = minecraftPath,
+                ["diagnostic"] = Copy(consent ? "setup.enabled" : "setup.disabled")
+            });
         string stepKey = step.ToString(System.Globalization.CultureInfo.InvariantCulture);
         string title = Copy(step == 2 && status.TelemetryRequired ? "setup.title.required" : "setup.title." + stepKey);
         string description = Copy(step == 1 && status.LocationLocked ? "setup.description.locked"

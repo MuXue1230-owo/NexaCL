@@ -33,7 +33,8 @@ public sealed class SidecarCloudSync
             if (session?.SessionId != caller.SessionId || session.PluginName != caller.PackageName) return null;
             try { return session.CaptureActivationLifetime(); }
             catch (InvalidOperationException) { return null; }
-        }, settingsDirectory) { }
+        }, settingsDirectory)
+    { }
 
     internal SidecarCloudSync(Func<SidecarHostCaller, CancellationToken?> activation, string settingsDirectory)
     {

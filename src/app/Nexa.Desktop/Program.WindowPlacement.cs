@@ -37,7 +37,10 @@ internal static partial class Program
         if (!placement.IsValid) return Task.CompletedTask;
         var record = new JsonObject
         {
-            ["schema"] = 1, ["width"] = placement.Width, ["height"] = placement.Height, ["maximized"] = placement.Maximized,
+            ["schema"] = 1,
+            ["width"] = placement.Width,
+            ["height"] = placement.Height,
+            ["maximized"] = placement.Maximized,
         };
         return new SafeFilePort(folders, 1024).WriteTextAsync(FolderNames.Settings, PlacementFile, record.ToJsonString());
     }

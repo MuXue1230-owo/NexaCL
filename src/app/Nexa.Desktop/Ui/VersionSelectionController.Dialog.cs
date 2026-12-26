@@ -259,7 +259,8 @@ internal sealed partial class VersionSelectionController
         }
         var categories = _categories.Values.Where(item => _included.Contains(item.Id)).Select(item => item.Id).ToArray();
         _exporting = _exportCommands.Dispatch(route, new InstanceModpackExportCommand(
-            _exportDirectory, path, name, version, categories) { Format = _exportKind }, cancellationToken: _lifetime.Token).Completion;
+            _exportDirectory, path, name, version, categories)
+        { Format = _exportKind }, cancellationToken: _lifetime.Token).Completion;
         _pending = ObserveDialogAsync(_exporting);
         Reload(_dialog, DialogData());
     }
@@ -273,14 +274,14 @@ internal sealed partial class VersionSelectionController
                 if (_modal == LibraryModal.None) _shell.Renderer.Focus(_entities["LibraryImport"], showIndicator: false);
             }
             else switch (result.Purpose)
-            {
-                case PickPurpose.Directory: BeginNaming(result.Path, adding: true); break;
-                case PickPurpose.Version: _effects!.ImportVersion(result.Path); break;
-                case PickPurpose.Modpack: _effects!.ImportModpack(result.Path); break;
-                case PickPurpose.Destination when _modal == LibraryModal.Export && _exportDirectory is not null:
-                    WriteField("LibraryExportPath", Path.Combine(result.Path, Path.GetFileName(Path.TrimEndingDirectorySeparator(_exportDirectory)) + Extension));
-                    break;
-            }
+                {
+                    case PickPurpose.Directory: BeginNaming(result.Path, adding: true); break;
+                    case PickPurpose.Version: _effects!.ImportVersion(result.Path); break;
+                    case PickPurpose.Modpack: _effects!.ImportModpack(result.Path); break;
+                    case PickPurpose.Destination when _modal == LibraryModal.Export && _exportDirectory is not null:
+                        WriteField("LibraryExportPath", Path.Combine(result.Path, Path.GetFileName(Path.TrimEndingDirectorySeparator(_exportDirectory)) + Extension));
+                        break;
+                }
         }
         if (_exporting is { IsCompleted: true } writing)
         {

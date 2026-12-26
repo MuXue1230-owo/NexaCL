@@ -265,11 +265,16 @@ internal static partial class Program
         int owner = AddVerifiedFixtureOwner(accounts);
         var original = new LaunchProfile
         {
-            Kind = LaunchProfileKind.ThirdParty, Username = "本机账号",
-            Uuid = "AABBCCDD-1111-4111-8111-000000000001", Info = "local-only",
-            AuthServer = "https://example.invalid/private", SkinAddress = "https://example.invalid/texture",
-            AccessToken = "fixture-access", RefreshToken = "fixture-refresh",
-            ProviderAccessToken = "fixture-provider", ClientToken = "fixture-client"
+            Kind = LaunchProfileKind.ThirdParty,
+            Username = "本机账号",
+            Uuid = "AABBCCDD-1111-4111-8111-000000000001",
+            Info = "local-only",
+            AuthServer = "https://example.invalid/private",
+            SkinAddress = "https://example.invalid/texture",
+            AccessToken = "fixture-access",
+            RefreshToken = "fixture-refresh",
+            ProviderAccessToken = "fixture-provider",
+            ClientToken = "fixture-client"
         };
         var created = accounts.AddProfile(original);
         AssertTrue(created.IsSuccess);
@@ -396,7 +401,9 @@ internal static partial class Program
 #endif
         var created = fixture.Accounts.AddProfile(new()
         {
-            Kind = LaunchProfileKind.Microsoft, Username = "https://login.invalid/demo", Uuid = Guid.NewGuid().ToString("N")
+            Kind = LaunchProfileKind.Microsoft,
+            Username = "https://login.invalid/demo",
+            Uuid = Guid.NewGuid().ToString("N")
         });
         AssertTrue(created.IsSuccess);
         var denied = await route.Invoke(owner, CloudFrame(2), default);

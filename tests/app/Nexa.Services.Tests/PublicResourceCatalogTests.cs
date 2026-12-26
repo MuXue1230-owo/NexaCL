@@ -63,8 +63,10 @@ internal static partial class Program
         }));
         using var icons = new ResourceIconService(http)
         {
-            CountryPolicy = new("CN"), ProviderEnabled = _ => enabled,
-            SourcePriority = () => "mirrors-first", MirrorEnabled = () => mirror,
+            CountryPolicy = new("CN"),
+            ProviderEnabled = _ => enabled,
+            SourcePriority = () => "mirrors-first",
+            MirrorEnabled = () => mirror,
         };
         var known = new ResourceIconQuery(IconUrl("known"));
         AssertTrue((await icons.ReadAsync(known, default)).Image is not null);

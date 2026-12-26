@@ -50,14 +50,23 @@ internal static partial class Program
 
     private static JsonObject McimProject(int id, bool allowed = true, int type = 6) => new()
     {
-        ["id"] = id, ["gameId"] = 432, ["isAvailable"] = true, ["classId"] = type,
-        ["slug"] = "fixture", ["allowModDistribution"] = allowed,
+        ["id"] = id,
+        ["gameId"] = 432,
+        ["isAvailable"] = true,
+        ["classId"] = type,
+        ["slug"] = "fixture",
+        ["allowModDistribution"] = allowed,
     };
 
     private static JsonObject McimFile(int project, int id, string name, string loader = "Fabric", string game = "1.20.1") => new()
     {
-        ["id"] = id, ["gameId"] = 432, ["modId"] = project, ["isAvailable"] = true,
-        ["fileName"] = name, ["fileLength"] = 8, ["releaseType"] = 1,
+        ["id"] = id,
+        ["gameId"] = 432,
+        ["modId"] = project,
+        ["isAvailable"] = true,
+        ["fileName"] = name,
+        ["fileLength"] = 8,
+        ["releaseType"] = 1,
         ["downloadUrl"] = FormattableString.Invariant($"https://edge.forgecdn.net/files/{id / 1000}/{id % 1000}/{name}"),
         ["hashes"] = new JsonArray(new JsonObject { ["algo"] = 2, ["value"] = new string('d', 32) },
             new JsonObject { ["algo"] = 1, ["value"] = Sha1Hex("SECOND!!") }),
@@ -277,7 +286,8 @@ internal static partial class Program
             var source = new HttpInstallCatalogSource(http, regionalPolicy: new("DE")) { IsMcimEnabled = () => true };
             var selected = (await source.GetLoadersAsync(InstallLoader.FabricApi, "1.20.1", default)).Single();
             var command = new MinecraftInstallCommand(root, "1.20.1", InstallLoader.Fabric, "0.16.9",
-                [new(InstallLoader.FabricApi, selected.Id, selected.Downloads)], "Checked") { InheritVanilla = false };
+                [new(InstallLoader.FabricApi, selected.Id, selected.Downloads)], "Checked")
+            { InheritVanilla = false };
             var job = Guid.NewGuid();
             string stage = Path.Combine(root, ".nexa-install-jobs", job.ToString("N"));
             await InstallTaskJournal.CreateAsync(stage, command, default);

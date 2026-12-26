@@ -33,7 +33,7 @@ internal static partial class Program
                 AssertFalse(Directory.Exists(data));
             }
             AssertTrue((await setup.CompleteAsync(new(data, false)
-                { CacheDirectory = cache, MinecraftRootDirectory = minecraft })).IsSuccess);
+            { CacheDirectory = cache, MinecraftRootDirectory = minecraft })).IsSuccess);
             var folders = LauncherStorageLocation.ReadFolders(locator)!;
             AssertEqual(data, folders.Root);
             AssertEqual(cache, folders.CacheDirectory);

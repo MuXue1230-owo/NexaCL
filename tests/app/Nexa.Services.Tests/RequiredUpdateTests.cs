@@ -27,8 +27,11 @@ internal static partial class Program
         {
             PolicyText = text ?? new JsonObject
             {
-                ["schemaVersion"] = 1, ["product"] = "nexacl", ["version"] = Version,
-                ["channel"] = "alpha", ["required"] = true,
+                ["schemaVersion"] = 1,
+                ["product"] = "nexacl",
+                ["version"] = Version,
+                ["channel"] = "alpha",
+                ["required"] = true,
                 ["manifestSha256"] = Convert.ToHexStringLower(SHA256.HashData(Manifest)),
             }.ToJsonString();
             Files[Policy] = Encoding.UTF8.GetBytes(PolicyText);

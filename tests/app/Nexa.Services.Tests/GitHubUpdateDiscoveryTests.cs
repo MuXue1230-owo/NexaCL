@@ -149,7 +149,7 @@ internal static partial class Program
             var rows = new JsonArray(DistributionRelease(version));
             while (rows.Count < count) rows.Add((JsonNode)new JsonObject { ["draft"] = true });
             var response = new HttpResponseMessage(HttpStatusCode.OK)
-                { Content = new StringContent(new string(' ', padding) + rows.ToJsonString()) };
+            { Content = new StringContent(new string(' ', padding) + rows.ToJsonString()) };
             if (more) response.Headers.TryAddWithoutValidation("Link", "<https://untrusted.invalid/?page=42>; rel=\"next\"");
             return response;
         }

@@ -86,7 +86,8 @@ public sealed partial class AccountWardrobeService
             new AccountWardrobeCard(CardId("closet_skin", item.TextureId.ToString(CultureInfo.InvariantCulture)), item.Name,
                 item.TextureId == activeSkin ? "当前使用" : "LittleSkin 衣柜", new(item.TextureAddress, null,
                     string.Equals(item.Model, "alex", StringComparison.OrdinalIgnoreCase), item.TextureId == activeSkin ? current.Skin : null, null),
-                item.TextureId != activeSkin, item.TextureId) { IsActive = item.TextureId == activeSkin })
+                item.TextureId != activeSkin, item.TextureId)
+            { IsActive = item.TextureId == activeSkin })
             .Concat(historySkins).DistinctBy(card => card.Id, StringComparer.Ordinal)
             .DistinctBy(card => card.Appearance.SkinAddress, StringComparer.OrdinalIgnoreCase).ToArray();
         AccountWardrobeCard[] capeCards;

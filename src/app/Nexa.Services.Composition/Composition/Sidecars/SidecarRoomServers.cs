@@ -36,7 +36,7 @@ public sealed class SidecarRoomServers : IAsyncDisposable
             try { return session.CaptureActivationLifetime(); }
             catch (InvalidOperationException) { return null; }
         }, () => store.ReadAppliedValue(store.Resolve(MinecraftLibraryContract.StateKey)) is MinecraftLibrarySnapshot
-            { IsLoading: false, IsProvisional: false, Error: null, SelectedInstance: { } selected } ? selected.DirectoryPath : null, warning)
+        { IsLoading: false, IsProvisional: false, Error: null, SelectedInstance: { } selected } ? selected.DirectoryPath : null, warning)
     { }
 
     internal SidecarRoomServers(Func<SidecarHostCaller, CancellationToken?> activation, Func<string?> selected, Action<string> warning)
