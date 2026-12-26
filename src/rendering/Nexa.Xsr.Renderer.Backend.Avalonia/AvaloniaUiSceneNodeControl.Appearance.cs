@@ -48,6 +48,10 @@ internal sealed partial class AvaloniaUiSceneNodeControl
         XsrUiColor original = style.Border.Alpha > 0 ? style.Border : style.Foreground;
         if (style.IsComputed) return original;
         XsrUiColorScheme scheme = _node.ColorScheme;
+        // A standard label projects to near-white in dark mode. It isn't a checked-state fill.
+        if (style.Border.Alpha == 0 && (original.Alpha == 0 || original == scheme.Foreground(new(38, 49, 65))
+            || original == scheme.Foreground(new(43, 51, 64)) || original == scheme.Foreground(new(52, 61, 74))))
+            return scheme.AccentFill;
         var rgb = (original.Red, original.Green, original.Blue);
         if (rgb == (scheme.AccentText.Red, scheme.AccentText.Green, scheme.AccentText.Blue)
             || rgb == (scheme.AccentFill.Red, scheme.AccentFill.Green, scheme.AccentFill.Blue)

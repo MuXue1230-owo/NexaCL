@@ -119,6 +119,7 @@ internal sealed partial class ResourcesPageController : IDisposable
             ["loader"] = L(DesktopResourcesText.Raw("copy.7a2bd8b6cb0e")),
             ["tag"] = L(DesktopResourcesText.Raw("copy.a1054434857f")),
             ["loaderVisible"] = "true",
+            ["panelClass"] = FilterPanelClass(true),
             ["checkWidth"] = ResourceCheckWidth(),
             ["hideInstalled"] = Flag(_hideInstalled),
             ["hideLibraries"] = Flag(_hideLibraries)
@@ -322,10 +323,14 @@ internal sealed partial class ResourcesPageController : IDisposable
 
     private void ShowResults() => ReconcileVirtualRows();
 
-    private void ReadDetail(string id)
+    private void ReadDetail(string id, XsrUiRasterImage? preview = null)
     {
         Cancel(); _detailId = id; _detail = null;
         Clear(_detailBody, _detailActions);
+        // Mount the selected card immediately, even on a cold connection. The full
+        // detail response owns actions and can replace this read-only heading.
+        if (_detailProject is { } project && project.Id == id)
+            ShowProjectHeading(project, preview, ready: false);
         AppendResource(_detailBody, "ResourceLoading.d.nxml", new() { ["key"] = "ResourceDetailLoading", ["message"] = L(DesktopResourcesText.Raw("copy.7e74cabf57c0")) });
         string loader = _filter.Kind == ResourceKind.DataPack ? "datapack" : _filter.Kind == ResourceKind.ResourcePack ? "" : _filter.Loader;
         if (_queries.TryResolve(ResourceCatalogContract.Detail, out var route))
@@ -341,19 +346,36 @@ internal sealed partial class ResourcesPageController : IDisposable
     private static readonly TimeSpan DetailBudget = TimeSpan.FromSeconds(45);
     private DateTimeOffset? _detailDeadline;
 
-    private void ShowDetail()
+    private void ShowProjectHeading(ResourceProject project, XsrUiRasterImage? preview, bool ready)
     {
-        Clear(_detailBody, _detailActions);
-        var detail = _detail!;
         _detailHeading = AppendResource(_detailBody, "ResourceDetailHeading.d.nxml", new()
         {
-            ["title"] = ProjectTitle(DesktopResourceText.Name(detail.Project, _store)),
-            ["author"] = ResourceFormat("Author", ("author", detail.Project.Author), ("source", detail.Project.SourceLabel)),
-            ["favorite"] = L(IsSaved(detail.Project) ? DesktopResourcesText.Raw("copy.dca60869e7d2") : DesktopResourcesText.Raw("copy.60a53514eb92")),
-            ["favoriteClass"] = FavoriteClass(IsSaved(detail.Project))
+            ["ready"] = Flag(ready),
+            ["title"] = ProjectTitle(DesktopResourceText.Name(project, _store)),
+            ["author"] = ResourceFormat("Author", ("author", project.Author), ("source", project.SourceLabel)),
+            ["favorite"] = L(IsSaved(project) ? DesktopResourcesText.Raw("copy.dca60869e7d2") : DesktopResourcesText.Raw("copy.60a53514eb92")),
+            ["favoriteClass"] = FavoriteClass(IsSaved(project))
         });
-        TrackIcon(_entities["ResourceDetailIcon"], detail.Project, DetailPage);
-        BindResource("ResourceFavorite", () => ToggleFavorite(detail.Project), _detailActions);
+        var icon = _entities["ResourceDetailIcon"];
+        if (preview is not null) _shell.Tree.GetComponent<XsrUiImage>(icon)!.Raster = preview;
+        if (_detailProject is { } source && _catalogRows.TryGetValue(CatalogProjectKey(source), out var row) && row.Attached
+            && (source.Id == project.Id || source.Sources.Intersect(project.Sources).Any()))
+        {
+            XsrUiTransition.Connect(_shell.Tree, _detailHeading, row.Row);
+            XsrUiTransition.Connect(_shell.Tree, icon, row.Icon);
+            XsrUiTransition.Connect(_shell.Tree, _entities["ResourceDetailTitle"], row.Title);
+        }
+        if (!ready) return;
+        TrackIcon(icon, project, DetailPage);
+        BindResource("ResourceFavorite", () => ToggleFavorite(project), _detailActions);
+    }
+
+    private void ShowDetail()
+    {
+        var detail = _detail!;
+        var hero = _detailProject?.IconUrl == detail.Project.IconUrl ? DetailIcon()?.Raster : null;
+        Clear(_detailBody, _detailActions);
+        ShowProjectHeading(detail.Project, hero, ready: true);
         var description = AppendResource(_detailBody, "ResourceDetailDescription.d.nxml", new()
         { ["description"] = DesktopResourceText.Description(detail.Project, _store) });
         RegisterResourceText(_entities["ResourceDetailDescription"], description, "description");
@@ -395,7 +417,7 @@ internal sealed partial class ResourcesPageController : IDisposable
         if (detail.Project.Kind == ResourceKind.Mod)
         {
             _detailModStatus = AppendResource(_detailBody, "ResourceDetailInstall.d.nxml", new()
-                { ["show"] = "false", ["busy"] = "false", ["failed"] = "false", ["caption"] = "" });
+            { ["show"] = "false", ["busy"] = "false", ["failed"] = "false", ["caption"] = "" });
             var project = _detailProject ?? detail.Project;
             BindResource("ResourceModProblem", () => ShowModProblem(project), _detailActions);
             ProjectDetailModStatus(StatusFor(project));
@@ -715,7 +737,9 @@ internal sealed partial class ResourcesPageController : IDisposable
     }
     private void ReadIcon(ResourcePageIcon descriptor)
     {
-        if (descriptor.Lease.IsCancellationRequested || !_queries.TryResolve(ResourceCatalogContract.Icon, out var route)) return;
+        if (descriptor.Lease.IsCancellationRequested ||
+            _shell.Tree.GetComponent<XsrUiImage>(descriptor.Entity) is { Raster: not null } ||
+            !_queries.TryResolve(ResourceCatalogContract.Icon, out var route)) return;
         var token = descriptor.Lease.CanBeCanceled ? descriptor.Lease : _iconStop.Token;
         var read = _queries.QueryAsync<ResourceIconQuery, ResourceIconResult>(route, new(descriptor.Url), cancellationToken: token).AsTask();
         _icons.Add((descriptor.Entity, read)); Wake(read, token);
@@ -723,14 +747,36 @@ internal sealed partial class ResourcesPageController : IDisposable
     private void SyncIcons(XsrUiEntityId page)
     {
         if (_iconPage == page) return;
-        CancelIcons(); ReleaseIcons(); _iconPage = page;
+        var leaving = _iconPage;
+        // Hand the same immutable image back only to a still-visible row of the
+        // selected project. Its media lifetime and all pending reads stay separate.
+        var preview = leaving == DetailPage && page == Page ? DetailIcon()?.Raster : null;
+        CancelIcons();
+        if (leaving.IsAssigned) ReleaseIcons(leaving);
+        _iconPage = page;
+        if (preview is not null && _detailProject is { IconUrl: not null } source &&
+            (_detail is null || source.IconUrl == _detail.Project.IconUrl) &&
+            _catalogRows.TryGetValue(CatalogProjectKey(source), out var row) && row.Attached &&
+            row.Project.IconUrl == source.IconUrl)
+            ActivateRowMedia(row, preview);
         foreach (var descriptor in _iconDescriptors)
             if (descriptor.Page == page && _shell.Tree.IsAlive(descriptor.Entity)) ReadIcon(descriptor);
     }
-    private void ReleaseIcons()
+    private XsrUiImage? DetailIcon() =>
+        _entities.TryGetValue("ResourceDetailIcon", out var id) && _shell.Tree.IsAlive(id)
+            ? _shell.Tree.GetComponent<XsrUiImage>(id) : null;
+
+    private void ReleaseIcons(XsrUiEntityId leaving = default)
     {
+        // The pending heading can own a preview before its request is registered.
+        if ((!leaving.IsAssigned || leaving == DetailPage) && DetailIcon() is { Raster: not null } heading)
+        {
+            heading.Raster = null;
+            _shell.Tree.MarkDirty(_entities["ResourceDetailIcon"], XsrUiDirtyKinds.Paint);
+        }
         foreach (var descriptor in _iconDescriptors)
         {
+            if (leaving.IsAssigned && descriptor.Page != leaving) continue;
             if (!_shell.Tree.IsAlive(descriptor.Entity) || _shell.Tree.GetComponent<XsrUiImage>(descriptor.Entity) is not { Raster: not null } image) continue;
             image.Raster = null;
             _shell.Tree.MarkDirty(descriptor.Entity, XsrUiDirtyKinds.Paint);

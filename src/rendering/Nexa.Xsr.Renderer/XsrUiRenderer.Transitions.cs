@@ -21,7 +21,7 @@ public sealed partial class XsrUiRenderer
             : transition.MovesSelf && _scene is not null && key is not null;
         if (changed && !EffectiveReducedMotion)
         {
-            transition.Outgoing = CaptureOutgoing(entity, transition);
+            transition.Outgoing = transition.EntryOnly || transition.IsConnection ? [] : CaptureOutgoing(entity, transition);
             if (Math.Abs(transition.PresentedOffsetX) < .01) transition.PresentedOffsetX = transition.OffsetX;
             if (Math.Abs(transition.PresentedOffsetY) < .01) transition.PresentedOffsetY = transition.OffsetY;
             transition.StartOffsetX = transition.PresentedOffsetX;

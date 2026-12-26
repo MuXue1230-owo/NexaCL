@@ -160,6 +160,16 @@ internal sealed partial class LaunchPageController
     {
         if (_shell.Stage.Navigation.Current == page) return;
         bool keyboard = IsKeyboardIntent(source);
+        if (page == _wardrobePage && _shell.Stage.Navigation.Current == _launchPage
+            && _pageEntities.TryGetValue("AccountAvatar", out var avatar))
+        {
+            _shell.Tree.Walk(page, entity =>
+            {
+                if (_shell.Tree.Name(entity) == "WardrobePlayerPreview")
+                    XsrUiTransition.Connect(_shell.Tree, entity, avatar);
+                return true;
+            });
+        }
         _shell.Stage.Navigation.Push(page, source);
         UpdateTitleBar();
         _shell.Renderer.Focus(_titleEntities["TitleBack"], keyboard);
@@ -181,7 +191,7 @@ internal sealed partial class LaunchPageController
     private void UpdateTitleBar()
     {
         int depth = _shell.Stage.Navigation.Depth;
-        if (_titleTransitionPage != _shell.Stage.Navigation.Current)
+        if (_titleTransitionPage != _shell.Stage.Navigation.Current && (depth > 1 || _titleNavigationDepth != depth))
         {
             _titleTransitionPage = _shell.Stage.Navigation.Current;
             string epoch = "title-navigation:" + ++_titleTransitionEpoch;
@@ -190,6 +200,7 @@ internal sealed partial class LaunchPageController
                 var transition = _shell.Tree.GetComponent<XsrUiTransition>(_titleEntities[key])!;
                 // A title can leave and return with the same caption. Give actual navigation
                 // an explicit epoch instead of treating unrelated scene revisions as entry.
+                transition.EntryOnly = true;
                 transition.BoundKey = default;
                 transition.Key = epoch;
                 _shell.Tree.MarkDirty(_titleEntities[key], XsrUiDirtyKinds.Paint);
@@ -197,11 +208,12 @@ internal sealed partial class LaunchPageController
         }
         XsrUiTransition main = _shell.Tree.GetComponent<XsrUiTransition>(_titleEntities["TitleMain"])!;
         XsrUiTransition title = _shell.Tree.GetComponent<XsrUiTransition>(_titleEntities["TitleSubpage"])!;
-        main.Source = _titleEntities["TitleSubpage"];
-        title.Source = _titleEntities["TitleMain"];
         if (depth != _titleNavigationDepth)
         {
-            main.OffsetX = title.OffsetX = (depth > _titleNavigationDepth ? 1 : -1) * LaunchInstallText.Metric("title-motion").Width!.Value;
+            // The main caption starts at the leading clip edge. A negative
+            // displacement cuts off its initial letter for several frames.
+            main.OffsetX = 0;
+            title.OffsetX = depth > _titleNavigationDepth ? LaunchInstallText.Metric("title-motion").Width!.Value : 0;
             _titleNavigationDepth = depth;
         }
         bool subpage = _shell.Stage.Navigation.Depth > 1;

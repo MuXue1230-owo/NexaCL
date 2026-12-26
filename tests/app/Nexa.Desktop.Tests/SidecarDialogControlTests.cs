@@ -70,7 +70,14 @@ internal static partial class Program
             {
                 var until = DateTime.UtcNow.AddSeconds(3);
                 while (adapter.PendingDialogControls == 0 && DateTime.UtcNow < until) await Task.Delay(1);
-                AssertTrue(adapter.PendingDialogControls > 0); Frame();
+                AssertTrue(adapter.PendingDialogControls > 0);
+                do
+                {
+                    Frame();
+                    if (adapter.PendingDialogControls == 0) return;
+                    await Task.Delay(1);
+                } while (DateTime.UtcNow < until);
+                AssertEqual(0, adapter.PendingDialogControls);
             }
             Frame();
             var state = client.Queries.QueryAsync<Dialogs.HostDialogQuery, Dialogs.HostDialogState>(read, new(0)).AsTask();
@@ -110,6 +117,7 @@ internal static partial class Program
             Frame();
 
 
+            var previous = fixture.Store.Read<XsrNxmlModuleSnapshot>(adapter.State).Value!;
             await session.UpdatePresentationModelsAsync(0, new Dictionary<int, IReadOnlyDictionary<string, string>>
             { [1] = new Dictionary<string, string> { ["caption"] = "updated" } });
             Frame();
@@ -119,6 +127,26 @@ internal static partial class Program
             AssertTrue(fixture.Shell.Renderer.Activate(closeNode)); Frame();
             state = client.Queries.QueryAsync<Dialogs.HostDialogQuery, Dialogs.HostDialogState>(read, new(1)).AsTask();
             await Present(); AssertFalse((await state).Value.Dialogs.Single(dialog => dialog.Document == 1).Open);
+            // Hold back the projected caption for one frame. A retained modal must not
+            // flash its previous content or complete the following read ahead of the open.
+            var updated = fixture.Store.Read<XsrNxmlModuleSnapshot>(adapter.State).Value!;
+            fixture.Store.Publish(adapter.State, previous);
+            var pendingOpen = adapter.ChangeDialogAsync(session, 1, 1, true, default).AsTask();
+            var followingRead = adapter.ReadDialogsAsync(session, 1, default).AsTask();
+            var unrelatedRead = adapter.ReadDialogsAsync(other, 0, default).AsTask();
+            Frame();
+            AssertEqual(2, adapter.PendingDialogControls);
+            await unrelatedRead;
+            AssertFalse(pendingOpen.IsCompleted || followingRead.IsCompleted);
+            AssertFalse(fixture.Shell.Stage.Overlays.Contains(chrome));
+            fixture.Store.Publish(adapter.State, updated);
+            var restored = fixture.Shell.Render(new(1000, 750));
+            await pendingOpen;
+            AssertTrue((await followingRead).Dialogs.Single(dialog => dialog.Document == 1).Open);
+            AssertTrue(restored.Nodes.Any(node => node.Text == "updated"));
+            AssertFalse(restored.Nodes.Any(node => node.Text == "initial"));
+            var hide = adapter.ChangeDialogAsync(session, 1, 1, false, default).AsTask();
+            await Present(); await hide;
             opening = client.Commands.Dispatch(open, new Dialogs.HostDialogChange(1, 1)).Completion;
             await Present(); AssertTrue((await opening).IsSuccess);
             var closing = client.Commands.Dispatch(close, new Dialogs.HostDialogChange(1, 1)).Completion;

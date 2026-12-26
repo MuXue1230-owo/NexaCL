@@ -15,6 +15,7 @@ public sealed class AccountSkinService(AccountService accounts, HttpClient clien
     private CancellationTokenSource? _active;
     private Task _running = Task.CompletedTask;
     private Task _draining = Task.CompletedTask;
+    private bool _refreshRequested;
     private bool _disposed;
     public Task WhenIdle { get { lock (_gate) return _running; } }
     internal Task WhenDrained { get { lock (_gate) return _draining; } }
@@ -41,10 +42,23 @@ public sealed class AccountSkinService(AccountService accounts, HttpClient clien
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            var store = accounts.StateStore;
+            var roster = store.ReadCollection<LaunchProfileView>(store.Resolve(AccountService.ProfilesKey));
+            bool first = !_refreshRequested;
+            _refreshRequested = true;
+            // Publish readiness even when there is no avatar to resolve. Subsequent
+            // requests must still cancel stale work and remove old snapshots.
+            if (first && !force && roster is { Revision: > 0, Count: 0, Availability: XsrStateAvailability.Available }
+                && store.TryResolve(SkinsKey, out var id)
+                && store.ReadCollection<AccountSkinSnapshot>(id) is { Revision: 0, Count: 0 })
+            {
+                var empty = new XsrCollectionDelta<AccountSkinSnapshot, string>(0, [], []);
+                if (store.PublishDelta(id, empty).IsApplied) return XsrResult.Success();
+            }
             _active?.Cancel();
             CancellationTokenSource operation = new();
             _active = operation;
-            LaunchProfileView[] profiles = accounts.GetViews().OrderByDescending(profile => profile.Index == accounts.SelectedIndex).Take(64).ToArray();
+            LaunchProfileView[] profiles = roster.Items.OrderByDescending(profile => profile.Index == accounts.SelectedIndex).Take(64).ToArray();
             _running = Task.Run(() => ResolveAll(profiles, operation, force));
             _draining = Task.WhenAll(_draining, _running);
             return XsrResult.Success();

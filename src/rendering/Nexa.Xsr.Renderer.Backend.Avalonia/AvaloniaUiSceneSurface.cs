@@ -73,7 +73,7 @@ public sealed partial class AvaloniaUiSceneSurface : Panel, IDisposable
         ClipToBounds = true;
         _shell.RenderRequested += OnTreeRenderInvalidated;
         _shell.NavigationExpandedChanged += OnNavigationExpandedChanged;
-        SizeChanged += (_, _) => OnNativeViewportChanged();
+        SizeChanged += (_, _) => { ResetConnections(); OnNativeViewportChanged(); };
         AttachedToVisualTree += (_, _) => RequestCommit();
     }
 
@@ -86,6 +86,7 @@ public sealed partial class AvaloniaUiSceneSurface : Panel, IDisposable
     {
         if (_disposed || _rasterPresentationEnabled == enabled) return;
         _rasterPresentationEnabled = enabled;
+        if (!enabled) ResetConnections();
         foreach (AvaloniaUiSceneNodeControl control in _controls.Values) control.SetRasterPresentationEnabled(enabled);
         foreach (AvaloniaUiSceneNodeControl control in _outgoingControls) control.SetRasterPresentationEnabled(enabled);
         if (!enabled) { AvaloniaUiRasterPool.Shared.TrimIdle(); RetireThemeResize(); }
@@ -211,6 +212,7 @@ public sealed partial class AvaloniaUiSceneSurface : Panel, IDisposable
         ReleasePointerOwnership();
         _themeAnimationTimer?.Stop();
         RetireThemeResize();
+        ResetConnections();
         AvaloniaUiMotion.CancelAll(this);
         _contextMenu?.Close();
         _shell.RenderRequested -= OnTreeRenderInvalidated;
@@ -257,6 +259,7 @@ public sealed partial class AvaloniaUiSceneSurface : Panel, IDisposable
         }
 
         ArrangeOutgoingLayers();
+        foreach (var link in _connections) link.Arrange();
         return finalSize;
     }
 

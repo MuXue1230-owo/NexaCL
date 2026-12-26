@@ -57,7 +57,7 @@ internal sealed partial class DesktopSidecarNxml
                 try
                 {
                     var document = (NxmlPreparedDocument)module.Presentation.Artifact;
-                    if (_pages.TryGetValue(module.Exposure, out var existing)) existing.Reload(document);
+                    if (_pages.TryGetValue(module.Exposure, out var existing)) ReloadProduct(module.Exposure, existing, document);
                     else _pages.Add(module.Exposure, new(_shell.Tree, _store, module.Source.Operation, document, historyKey));
                 }
                 catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
@@ -227,7 +227,11 @@ internal sealed partial class DesktopSidecarNxml
                 || (argument is not null && (!IsSubpage(page) || activation is null))
                 || (activation is not null && !IsPageCommand(module.Exposure, activation))) return false;
             if (!OpenStandalonePage(module.Exposure, page, target, source)) return false;
-            if (argument is not null) ResetDestination(page);
+            if (argument is not null)
+            {
+                ResetDestination(page);
+                SelectProduct(exposure, source, module, page, argument);
+            }
             if (activation is not null)
             {
                 string value = argument ?? _shell.Tree.GetComponent<XsrUiCommandArgument>(trigger)?.Value ?? "";
@@ -266,6 +270,7 @@ internal sealed partial class DesktopSidecarNxml
                 if (!OpenStandalonePage(module.Exposure, page, module.Source.Target)
                     || !OpenStandalonePage(child.Exposure, destination, target)) return;
                 ResetDestination(destination);
+                SelectProduct(module.Exposure, default, child, destination, request.Argument);
                 _ = Dispatch(child.Exposure, childBinding.Command, request.Argument, destination.Stop.Token);
                 return;
             }
@@ -344,6 +349,7 @@ internal sealed partial class DesktopSidecarNxml
         private void RetirePage(Guid exposure)
         {
             if (!_pages.Remove(exposure, out var page)) return;
+            if (_productSelection?.Destination == exposure || _productSelection?.Owner == exposure) ForgetProduct();
             page.Stop.Cancel();
             // A retiring parent must not leave a destroyed page in the back stack.
             var navigation = _shell.Stage.Navigation;
@@ -377,7 +383,7 @@ internal sealed partial class DesktopSidecarNxml
             List<XsrUiEntityId> observers = [];
             tree.Walk(Root, node => { if (tree.GetComponent<NxmlScrollObservation>(node) is not null) observers.Add(node); return true; });
             ScrollObservers = observers.ToArray();
-            XsrUiTransition.ConfigureIndependent(tree, Root, "sidecar-page-" + Guid.NewGuid().ToString("N"), distance: 8);
+            // Host navigation owns entry direction. A module refresh is not a navigation.
         }
         internal string HistoryKey { get; }
         internal SidecarNxmlOperation Operation { get; }

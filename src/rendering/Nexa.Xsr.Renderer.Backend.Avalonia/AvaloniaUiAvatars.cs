@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Nexa.Xsr.Renderer;
 
 namespace Nexa.Xsr.Renderer.Backend.Avalonia;
 
@@ -9,6 +10,15 @@ internal static class AvaloniaUiAvatars
 {
     private static readonly Lazy<Bitmap> Steve = new(() => Load("Steve"));
     private static readonly Lazy<Bitmap> Alex = new(() => Load("Alex"));
+
+    internal static bool TryGetFace(string? source, int atlasWidth, out XsrUiImageLayer crop)
+    {
+        crop = default;
+        if (source is not ("pcl/avatar/steve" or "pcl/avatar/alex")) return false;
+        double unit = atlasWidth / 8d;
+        crop = new(new(unit, unit, unit, unit), new(.125, .125, .75, .75));
+        return true;
+    }
 
     internal static bool TryDraw(DrawingContext context, string source, Rect bounds)
     {

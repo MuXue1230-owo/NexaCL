@@ -40,8 +40,11 @@ internal static class AvaloniaMotionTokens
     public const double PageEnterInitialOpacity = .8;
 
     /// <summary>Individual controls enter in reading order, without delaying direct manipulation.</summary>
-    public const int PageEnterStaggerMilliseconds = 14;
-    public const int PageEnterMaximumStaggerIndex = 16;
+    public const int PageEnterStaggerMilliseconds = 9;
+    public const int PageEnterMaximumStaggerIndex = 4;
+
+    /// <summary>One clock for a selected surface and its aligned images and captions.</summary>
+    public const int ConnectedNavigationMilliseconds = 240;
 
     /// <summary>The close icon folds away after the content has contracted.</summary>
     public const int IconCollapseMilliseconds = 190;

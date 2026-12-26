@@ -11,6 +11,67 @@ namespace Nexa.Desktop.Tests;
 
 internal static partial class Program
 {
+    private static void SidecarMarketHidesThePreviousProductUntilTheMatchingDetailArrives()
+    {
+        static NxmlPreparedDocument Product(string link, bool ready = true, bool failure = false)
+        {
+            NxmlIrNode detail = new()
+            {
+                Key = "NscMarketDetail",
+                Recipe = NxmlRuntimeRecipe.StackLayout,
+                IsVisible = ready,
+                Children =
+                [
+                    new() { Key = "NscMarketDetailTitle", Recipe = NxmlRuntimeRecipe.Text, Content = "First" },
+                    new() { Key = "NscMarketDetailSummary", Recipe = NxmlRuntimeRecipe.Text, Content = "Old summary" },
+                    new() { Recipe = NxmlRuntimeRecipe.Image, ImageSource = "lucide/blocks" },
+                    new() { Recipe = NxmlRuntimeRecipe.Image, ImageSource = "lucide/shirt" },
+                    new() { Command = XsrSemanticId.Parse("nsc.market.acquire"), Argument = "first" },
+                    new() { Command = XsrSemanticId.Parse("ui.sidecar.link.open"), Argument = link }
+                ]
+            };
+            NxmlIrNode error = new()
+            {
+                IsVisible = failure,
+                Children = [new() { Command = XsrSemanticId.Parse("nsc.market.retry"), Argument = "detail" }]
+            };
+            return new(new(new NxmlIrNode { Children = [new() { Children = [error, detail] }] }), []);
+        }
+        static NxmlIrNode Body(NxmlPreparedDocument value) => value.Root.Root.Children[0].Children[1];
+        var old = Product("https://pcln.top/store/plugins/first");
+        var preview = DesktopSidecarNxml.ProjectProduct(old, "second", "Second", "lucide/shirt", "Loading", out bool waiting);
+        AssertTrue(waiting && Body(preview).IsVisible);
+        var items = Body(preview).Children;
+        AssertEqual("Second", items[0].Content);
+        AssertEqual("Loading", items[1].Content);
+        AssertFalse(items[2].IsVisible);
+        AssertTrue(items[3].IsVisible);
+        AssertTrue(items.Skip(4).All(item => !item.Enabled && !item.IsVisible));
+        AssertEqual("First", Body(old).Children[0].Content);
+        AssertTrue(Body(old).Children[4].Enabled && Body(old).Children[4].IsVisible);
+        AssertEqual("first", items[4].Argument);
+        foreach (string unexpected in new[] { "second-extra", "second?query", "first" })
+        {
+            var stale = Product("https://pcln.top/store/plugins/" + unexpected);
+            var external = DesktopSidecarNxml.ProjectProduct(stale, "second", null, null, "Loading", out waiting);
+            AssertTrue(waiting);
+            AssertEqual("Loading", Body(external).Children[0].Content);
+            AssertTrue(Body(external).Children.Skip(1).All(item => !item.IsVisible));
+        }
+        foreach (string kind in new[] { "plugins", "themes" })
+        {
+            string url = "https://pcln.top/store/" + kind + "/second";
+            var current = Product(url);
+            AssertTrue(ReferenceEquals(current, DesktopSidecarNxml.ProjectProduct(current, "second", null, null, "", out waiting)));
+            AssertFalse(waiting);
+            _ = DesktopSidecarNxml.ProjectProduct(Product(url, ready: false), "second", null, null, "", out waiting);
+            AssertTrue(waiting);
+        }
+        var error = DesktopSidecarNxml.ProjectProduct(Product("", false, true), "second", null, null, "", out waiting);
+        AssertFalse(waiting || Body(error).IsVisible);
+        AssertTrue(error.Root.Root.Children[0].Children[0].IsVisible);
+    }
+
     private static void SidecarLinksAllowOnlyUserFacingHttps()
     {
         foreach (var invalid in new[] { "file:///etc/passwd", "javascript:alert(1)", "http://example.com", "https://user:password@example.com", "https://example.com/\n" })

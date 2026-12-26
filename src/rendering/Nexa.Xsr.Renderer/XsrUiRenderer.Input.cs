@@ -118,7 +118,7 @@ public sealed partial class XsrUiRenderer
         }
         if (entity.IsAssigned && _tree.GetComponent<XsrUiRangeInput>(entity) is not null && IsEnabled(input))
             return BeginRangeGesture(entity, point);
-        if (BeginSegmentDrag(point)) return true;
+        if (BeginSegmentDrag(point, entity)) return true;
         if (entity.IsAssigned && IsEnabled(input) && BeginOrbitGesture(entity, point)) return true;
         if (entity.IsAssigned && IsEnabled(input) && BeginGraphGesture(entity, point)) return true;
         bool scrollGesture = BeginScrollGesture(point);

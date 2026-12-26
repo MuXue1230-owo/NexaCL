@@ -178,6 +178,7 @@ internal static partial class Program
             await VerifyNativeThemeActivationAsync().ConfigureAwait(true);
             VerifyReentrantRemovalCommit(shell, surface);
             await VerifyTransitionGroupsAndMedia(shell, surface);
+            ConnectedNavigationRetainsOnlyVisibleDecorations();
             VerifySharedRasterBudget();
             VerifyCompositeRasterDrawing();
             VerifyWindowActionFeedback(window, surface);

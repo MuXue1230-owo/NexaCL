@@ -23,7 +23,7 @@
       <Text Key="OfflineHelp" Content="1–16 位中文、字母、数字或下划线" Class="layout-AccountForm-OfflineHelp account-base account-help" MaxLines="0" TrimOverflow="true" />
     </StackPanel>
     <StackPanel Key="ThirdPartyForm" IsVisible="{state account.form.third-party}" Class="layout-AccountForm-ThirdPartyForm account-base">
-      <TextInput Key="AuthServer" Label="认证服务器地址" Placeholder="认证服务器 URL / Nide8 服务器 ID" Enabled="{state account.form.submit}" Class="account-base account-input" />
+      <TextInput Key="AuthServer" Label="认证服务器地址" Placeholder="服务器地址或 Nide8 ID" Enabled="{state account.form.submit}" Class="account-base account-input" />
       <TextInput Key="AuthUsername" Label="登录名或邮箱" Placeholder="登录名或邮箱" Enabled="{state account.form.submit}" Class="account-base account-input" />
       <TextInput Key="AuthPassword" Label="密码" Placeholder="密码" IsPassword="true" Enabled="{state account.form.submit}" Class="account-base account-input" />
       <Text Key="ServerPrivacy" Content="登录信息仅发送到你填写的认证服务器。" Class="layout-AccountForm-ServerPrivacy account-base account-help" MaxLines="0" TrimOverflow="true" />

@@ -509,6 +509,7 @@ internal static partial class Program
         ("resource interactive module presents live state and cancels retired source", ResourceInteractiveModulePresentsLiveStateAndCancelsRetiredSource),
         ("Sidecar NXML replaces a future page without product adapters", SidecarNxmlPresentsFuturePagesAndRoutesActions),
         ("Sidecar scroll dispatches active-page observations and user links", SidecarScrollDispatchesOnlyActivePage),
+        ("Sidecar Market hides the previous product until the matching detail arrives", SidecarMarketHidesThePreviousProductUntilTheMatchingDetailArrives),
         ("Sidecar links accept only bounded HTTPS destinations", SidecarLinksAllowOnlyUserFacingHttps),
         ("Sidecar standalone pages navigate, return and retire", SidecarStandalonePagesNavigateAndRetire),
         ("Host composes without plugin SDK assemblies or a fixed plugin page", HostCompositionIsPluginIndependent),

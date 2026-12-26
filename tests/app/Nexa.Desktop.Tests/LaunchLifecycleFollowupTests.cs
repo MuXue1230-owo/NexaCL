@@ -112,6 +112,15 @@ internal static partial class Program
         var scene = fixture.Shell.Render(new(850, 500));
         var power = FindByKey(fixture.Shell, scene, "process-stop-" + id);
         var logs = FindByKey(fixture.Shell, scene, "process-logs-" + id);
+        // First-run navigation owns the bottom row even when a session is restored.
+        var navigation = fixture.Store.Resolve(FirstRunState.NavigationVisible);
+        fixture.Store.Publish(navigation, false);
+        var setup = fixture.Shell.Render(new(850, 500));
+        AssertFalse(HasKey(fixture.Shell, setup, "process-stop-" + id));
+        AssertFalse(HasKey(fixture.Shell, setup, "process-logs-" + id));
+        fixture.Store.Publish(navigation, true);
+        scene = fixture.Shell.Render(new(850, 500));
+        AssertEqual(power.Entity, FindByKey(fixture.Shell, scene, "process-stop-" + id).Entity);
         AssertEqual(434d, power.Rect.Y);
         AssertEqual(power.Rect.X, logs.Rect.X);
         AssertEqual(power.Rect.Y - 58, logs.Rect.Y);

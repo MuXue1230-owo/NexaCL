@@ -269,7 +269,13 @@ internal sealed partial class ResourcesPageController
     private void OpenProject(ResourceProject project)
     {
         _detailProject = project; _detailPage = 0; _preferMirror = false;
-        DeactivateListMedia(); _shell.Stage.Navigation.Push(DetailPage); ReadDetail(project.Id);
+        _catalogRows.TryGetValue(CatalogProjectKey(project), out var row);
+        if (row is not { Attached: true }) row = null;
+        var icon = row is null ? null : _shell.Tree.GetComponent<XsrUiImage>(row.Icon)?.Raster;
+        DeactivateListMedia();
+        _shell.Stage.Navigation.Push(DetailPage, row?.Details ?? default);
+        _shell.Tree.GetComponent<XsrUiScroll>(_detailBody)!.OffsetY = 0;
+        ReadDetail(project.Id, icon);
     }
 
     private void UpdateCatalogRow(CatalogRowView row, ResourceProject project)
@@ -290,11 +296,16 @@ internal sealed partial class ResourcesPageController
 
     private void SetCatalogText(XsrUiEntityId entity, string text, bool localize = false) => SetResourceText(entity, localize ? _shell.Renderer.LocalizeText(text) : text);
 
-    private void ActivateRowMedia(CatalogRowView row)
+    private void ActivateRowMedia(CatalogRowView row, XsrUiRasterImage? preview = null)
     {
         if (_listMediaPaused || row.Media is { IsCancellationRequested: false }) return;
         DeactivateRowMedia(row);
         row.Media = CancellationTokenSource.CreateLinkedTokenSource(_iconStop.Token, _translationStop.Token);
+        if (preview is not null && _shell.Tree.GetComponent<XsrUiImage>(row.Icon) is { } image)
+        {
+            image.Raster = preview;
+            _shell.Tree.MarkDirty(row.Icon, XsrUiDirtyKinds.Paint);
+        }
         TrackIcon(row.Icon, row.Project, Page, row.Media.Token);
         Translate(row.Description, row.Project, row.Media.Token);
     }

@@ -65,7 +65,13 @@ internal static partial class Program
                 var until = DateTime.UtcNow.AddSeconds(3);
                 while (adapter.PendingPageControls == 0 && DateTime.UtcNow < until) await Task.Delay(1);
                 AssertTrue(adapter.PendingPageControls > 0);
-                Frame();
+                do
+                {
+                    Frame();
+                    if (adapter.PendingPageControls == 0) return;
+                    await Task.Delay(1);
+                } while (DateTime.UtcNow < until);
+                AssertEqual(0, adapter.PendingPageControls);
             }
             Frame();
             var state = client.Queries.QueryAsync<Pages.HostPageQuery, Pages.HostPageState>(read, new(0)).AsTask();
@@ -125,14 +131,23 @@ internal static partial class Program
             foreach (var task in pending) { try { await task; } catch (OperationCanceledException) { } AssertTrue(task.IsCanceled); }
             AssertEqual(0, adapter.PendingPageControls);
             // Model changes preserve exposure but invalidate a queued request's expected revision.
+            var before = fixture.Store.Read<XsrNxmlModuleSnapshot>(adapter.State).Value!;
+            var request = session.CapturePresentation(0);
+            AssertTrue(request.IsProjected(before, 0));
+            AssertFalse(request.IsProjected(before, 3));
+            AssertFalse(request.IsProjected(null, 0));
             var stale = adapter.ChangePageAsync(session, 0, 0, true, default).AsTask();
             await session.UpdatePresentationModelsAsync(0, new Dictionary<int, IReadOnlyDictionary<string, string>> { [0] = new Dictionary<string, string>() });
+            var updated = session.CapturePresentation(1);
+            AssertEqual(request.Documents[0].Exposure, updated.Documents[0].Exposure);
+            AssertFalse(updated.IsProjected(before, 0));
             Frame(); bool rejected = false;
             try { await stale; } catch (InvalidOperationException) { rejected = true; }
             AssertTrue(rejected); AssertEqual(fallback, fixture.Shell.Stage.Navigation.Current);
             // Replacing the presentation while a subpage is visible must also retire its detached parent.
             var showingParent = adapter.ChangePageAsync(session, 1, 0, true, default).AsTask();
             await Present(); await showingParent;
+            AssertTrue(updated.IsProjected(fixture.Store.Read<XsrNxmlModuleSnapshot>(adapter.State).Value, 0));
             var showingChild = adapter.ChangePageAsync(session, 1, 1, true, default).AsTask();
             await Present(); await showingChild;
             AssertEqual(2, fixture.Shell.Stage.Navigation.Depth);
@@ -140,6 +155,7 @@ internal static partial class Program
             // Source replacement cancels old work before another UI frame.
             var retired = adapter.ChangePageAsync(session, 1, 0, true, default).AsTask();
             await session.ReplacePresentationAsync(1, []);
+            AssertFalse(request.IsProjected(before, 0));
             try { await retired; } catch (OperationCanceledException) { }
             AssertTrue(retired.IsCanceled); AssertEqual(0, adapter.PendingPageControls);
             Frame();

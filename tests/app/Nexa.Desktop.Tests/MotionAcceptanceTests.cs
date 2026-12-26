@@ -88,6 +88,7 @@ internal static partial class Program
         for (int iteration = 0; iteration < 12; iteration++)
         {
             var back = FindByKey(shell, scene, "TitleBack");
+            AssertFalse(scene.Outgoing.Any(layer => layer.Group == title || layer.Group == back.Entity));
             AssertEqual(back.Entity, shell.Renderer.HitTest(new(back.Rect.X + 15, back.Rect.Y + 15)));
             var entering = scene.Nodes.Where(node => node.TransitionEntryOrder >= 0).ToArray();
             AssertTrue(entering.Length > 0);
@@ -100,8 +101,12 @@ internal static partial class Program
                 X = version.Rect.X - version.TransitionPresentedOffsetX,
                 Y = version.Rect.Y - version.TransitionPresentedOffsetY,
             });
-            AssertClose(8, shell.Renderer.GetTransitionOffsetY(version.Entity));
-            AssertTrue(version.PresentationOpacity < 1d);
+            AssertClose(-6, shell.Renderer.GetTransitionOffsetY(version.Entity));
+            var brand = FindByKey(shell, scene, "TitleMain");
+            AssertFalse(scene.Outgoing.Any(layer => layer.Group == brand.Entity));
+            AssertClose(0, brand.TransitionPresentedOffsetX);
+            AssertTrue(brand.ClipRect is not { } clip || clip.X <= brand.Rect.X);
+            AssertTrue(version.PresentationOpacity is >= .7 and < 1d);
             AssertTrue(shell.Tree.GetComponent<XsrUiTransition>(version.Entity) is { StaggerEntry: true, MovesSelf: true });
             AssertTrue(shell.Tree.GetComponent<XsrUiTransition>(FindByKey(shell, scene, "AccountBody").Entity) is { StaggerEntry: false });
             shell.Renderer.Activate(FindByKey(shell, scene, "AccountWardrobe").Entity);

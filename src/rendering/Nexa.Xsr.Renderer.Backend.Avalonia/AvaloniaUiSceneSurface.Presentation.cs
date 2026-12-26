@@ -26,6 +26,7 @@ public sealed partial class AvaloniaUiSceneSurface
         ReadOnlySpan<XsrUiSceneNode> nodes = scene.AsSpan();
         _sceneIndexes.Clear();
         for (int index = 0; index < nodes.Length; index++) _sceneIndexes.Add(nodes[index].Entity, index);
+        bool playConnections = PrepareConnections(nodes);
         bool geometryChanged = false;
         _retiredEntities.Clear();
         foreach (var entity in _controls.Keys)
@@ -103,6 +104,7 @@ public sealed partial class AvaloniaUiSceneSurface
         ConfigureSelectionRelationships(scene);
         RunPageEnterAnimationsIfNavigated(scene);
         ApplyOutgoingLayers(scene);
+        CommitConnections(nodes, playConnections);
         RetireUnusedThemeResources(scene);
         if (_pointerInside) UpdatePointerCursor(_lastPointerPoint);
 
@@ -279,6 +281,7 @@ public sealed partial class AvaloniaUiSceneSurface
         {
             ref readonly XsrUiSceneNode node = ref nodes[index];
             bool changed = navigated && node.Entity == pageRoot && !hasSpatialContent;
+            if (XsrUiTransition.TryGetConnection(node.TransitionKey, out _)) continue;
             if (node.TransitionKey is { } key)
             {
                 retained.Add(node.Entity);
@@ -309,7 +312,8 @@ public sealed partial class AvaloniaUiSceneSurface
             for (int child = first; child < nodes.Length && (child == index || nodes[child].Depth > node.Depth); child++)
             {
                 XsrUiEntityId entity = nodes[child].Entity;
-                if (!nodes[child].SuppressEntryAnimation && animated.Add(entity) && _controls.TryGetValue(entity, out AvaloniaUiSceneNodeControl? control))
+                if (!nodes[child].SuppressEntryAnimation && !XsrUiTransition.TryGetConnection(nodes[child].TransitionKey, out _)
+                    && animated.Add(entity) && _controls.TryGetValue(entity, out AvaloniaUiSceneNodeControl? control))
                     control.RunEnterAnimation();
             }
         }

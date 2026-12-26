@@ -98,7 +98,7 @@ public sealed partial class XsrUiRenderer
             : startOffset + overflow * progress / .8;
     }
 
-    private bool BeginSegmentDrag(XsrUiPoint point)
+    private bool BeginSegmentDrag(XsrUiPoint point, XsrUiEntityId hit)
     {
         if (_scene is null) return false;
         ReadOnlySpan<XsrUiSceneNode> nodes = _scene.AsSpan();
@@ -106,6 +106,11 @@ public sealed partial class XsrUiRenderer
         {
             if (!_tree.IsAlive(node.Entity) || !node.IsAccessible) continue;
             if (_tree.GetComponent<XsrUiSegmentedTrack>(node.Entity) is not { } track || !SceneNodeContains(node, point) || !SceneNodeClipContains(node, point)) continue;
+            // A moving thumb may still cover the item the user just left.
+            // Its decoration must not capture a second click on that button.
+            if (hit.IsAssigned && hit != track.Selected && _tree.Parent(hit) == node.Entity &&
+                _tree.GetComponent<XsrUiInput>(hit) is { Clickable: true } button && IsEnabled(button))
+                return false;
             int thumbIndex = -1;
             for (int index = 0; index < nodes.Length && thumbIndex < 0; index++)
                 if (nodes[index].Entity == track.Thumb) thumbIndex = index;

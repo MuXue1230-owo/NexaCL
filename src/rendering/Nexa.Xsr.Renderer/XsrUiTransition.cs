@@ -3,7 +3,7 @@ using Nexa.Xsr;
 namespace Nexa.Xsr.Renderer;
 
 /// <summary>Identifies a presentation change without backend-specific timing.</summary>
-public sealed class XsrUiTransition
+public sealed partial class XsrUiTransition
 {
     public string? Key { get; set; }
     public XsrStateId BoundKey { get; set; }
@@ -12,6 +12,8 @@ public sealed class XsrUiTransition
     public double OffsetY { get; set; }
     public bool MovesSelf { get; set; }
     public bool StaggerEntry { get; set; }
+    /// <summary>Present a replacement without layering the last caption underneath it.</summary>
+    public bool EntryOnly { get; set; }
     public bool IndependentChildren { get; set; }
     public XsrUiEntityId Source { get; set; }
     internal long LastSceneVersion { get; set; }
@@ -35,7 +37,7 @@ public sealed class XsrUiTransition
             bool image = tree.GetComponent<XsrUiImage>(entity) is not null;
             if (!input && !image && tree.GetComponent<XsrUiText>(entity) is null) return true;
             XsrUiTransition? transition = tree.GetComponent<XsrUiTransition>(entity);
-            if (transition?.BoundKey.IsAssigned == true) return true;
+            if (transition is { BoundKey.IsAssigned: true } or { IsConnection: true }) return true;
             if (transition is null)
             {
                 transition = new XsrUiTransition { MovesSelf = true, StaggerEntry = true };

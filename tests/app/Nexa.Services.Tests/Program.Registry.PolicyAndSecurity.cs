@@ -146,6 +146,8 @@ internal static partial class Program
         ("dispatch start observers cannot break handlers", DispatchStartObserversCannotBreakHandlers),
         ("profile skins resolve explicit and session textures without credentials", ProfileSkinsResolveExplicitAndSessionTextures),
         ("removed profiles reject late skin responses", RemovedProfilesRejectLateSkinResponses),
+        ("only the initial empty avatar refresh publishes readiness inline", InitialEmptySkinRefreshPublishesReadiness),
+        ("concurrent initial avatar refreshes publish ordered revisions", ConcurrentInitialSkinRefreshPreservesRevisions),
         ("profile imports validate deduplicate and persist before publication", Sync(ProfileImportIsValidatedDeduplicatedAndDurable)),
         ("legacy import never repairs or writes source data", LegacyImportNeverRepairsOrWritesSource),
         ("account authorization addresses stay on provider origins", Sync(AccountAuthorizationUrlsStayOnProviderOrigins)),

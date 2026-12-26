@@ -10,7 +10,7 @@
         </StackPanel>
       </Button>
       <Button Key="LibraryImport" Content="导入" Label="导入" Command="ui.versions.import" Icon="lucide/package-plus" MaxLines="1" TrimOverflow="true" Class="version-toolbar version-base capsule version-add" />
-      <Button Key="LibraryExport" Content="导出" Label="导出所选版本" Command="ui.versions.export" Icon="lucide/upload" Enabled="{data exportEnabled}" MaxLines="1" TrimOverflow="true" Class="version-toolbar version-base capsule version-add" />
+      <Button Key="LibraryExport" Content="导出" Label="导出所选版本" Command="ui.versions.export" Icon="nexa/upload" Enabled="{data exportEnabled}" MaxLines="1" TrimOverflow="true" Class="version-toolbar version-base capsule version-add" />
       <Button Key="LibraryRefresh" Label="刷新版本" Command="ui.versions.refresh" Icon="pcl/refresh" Class="layout-VersionSelectionPage-LibraryRefresh version-base capsule version-refresh" />
     </StackPanel>
     <StackPanel Key="LibraryVersions" Class="layout-VersionSelectionPage-LibraryVersions version-base" IsVisible="{data !loading}">

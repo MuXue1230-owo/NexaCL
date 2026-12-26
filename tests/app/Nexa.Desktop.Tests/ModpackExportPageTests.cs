@@ -34,8 +34,12 @@ internal static partial class Program
             scene = shell.Render(new(850, 500));
         }
         Click("InstanceListButton");
+        AssertEqual("nexa/upload", FindByKey(shell, scene, "LibraryExport").ImageSource);
         Click("LibraryExport");
-        AssertTrue(HasKey(shell, scene, "LibraryExportDialog"));
+        var panel = FindByKey(shell, scene, "LibraryExportDialog").Rect;
+        var save = FindByKey(shell, scene, "LibraryExportSave").Rect;
+        AssertTrue(save.X >= panel.X + 16 && save.X + save.Width <= panel.X + panel.Width - 16);
+        AssertTrue(save.Y + save.Height <= panel.Y + panel.Height - 16);
         AssertTrue(FindByKey(shell, scene, "LibraryExportCategory.kind:mods").IsChecked is true);
         AssertTrue(FindByKey(shell, scene, "LibraryExportCategory.kind:saves").IsChecked is false);
         string path = Path.Combine(fixture.TemporaryDirectory, "中文包.mrpack");

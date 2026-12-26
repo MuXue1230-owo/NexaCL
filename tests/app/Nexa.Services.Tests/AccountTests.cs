@@ -28,25 +28,27 @@ internal static partial class Program
     internal static async ValueTask AccountLoadSummaryHasOneOwner()
     {
         foreach (bool clientReports in new[] { false, true })
-        foreach (bool failed in new[] { false, true })
-        {
-            XsrStateStoreBuilder builder = new();
-            AccountService.DeclareState(builder);
-            LogService.DeclareState(builder);
-            var store = builder.Build();
-            using var log = new LogService(store);
-            var port = new ThrowingProfilePort { LoadShouldThrow = failed };
-            await using var service = clientReports
-                ? new AccountService(store, port, log, new RegionalPolicy("US"), clientReportsSuccessfulLoad: true)
-                : new AccountService(store, port, log);
-            await service.Initialization;
-            var entries = log.GetSnapshot();
-            AssertEqual(failed, service.LoadError is not null);
-            AssertEqual(failed, entries.Any(e => e.Module == "Account" && e.Level == LogLevel.Warn));
-            AssertEqual(clientReports && !failed ? 0 : 1, entries.Count(e => e.Module == "Account"
-                && e.Level == LogLevel.Info && e.Message == $"Profile load completed count=0 available={!failed}"));
-            if (clientReports && !failed) AssertEqual(0, entries.Count);
-        }
+            foreach (bool failed in new[] { false, true })
+            {
+                XsrStateStoreBuilder builder = new();
+                AccountService.DeclareState(builder);
+                LogService.DeclareState(builder);
+                var store = builder.Build();
+                using var log = new LogService(store) { MaximumLevel = LogLevel.Debug };
+                var port = new ThrowingProfilePort { LoadShouldThrow = failed };
+                await using var service = clientReports
+                    ? new AccountService(store, port, log, new RegionalPolicy("US"), clientReportsLoadProgress: true)
+                    : new AccountService(store, port, log);
+                await service.Initialization;
+                var entries = log.GetSnapshot();
+                AssertEqual(failed, service.LoadError is not null);
+                AssertEqual(clientReports ? 0 : 1, entries.Count(e => e.Module == "Account" && e.Level == LogLevel.Debug
+                    && e.Message == "Loading persisted launch profiles."));
+                AssertEqual(failed, entries.Any(e => e.Module == "Account" && e.Level == LogLevel.Warn));
+                AssertEqual(clientReports && !failed ? 0 : 1, entries.Count(e => e.Module == "Account"
+                    && e.Level == LogLevel.Info && e.Message == $"Profile load completed count=0 available={!failed}"));
+                if (clientReports && !failed) AssertEqual(0, entries.Count);
+            }
     }
 
     internal static ValueTask ProfilePortRoundTripsLegacyJsonShape()

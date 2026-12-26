@@ -54,7 +54,7 @@ public sealed partial class XsrUiRenderer
         XsrUiRect? clip = null, bool accessible = true, double offsetX = 0, double offsetY = 0,
         double opacity = 1, XsrUiOverlayMotionKind overlayMotion = XsrUiOverlayMotionKind.None,
         bool overlayClosing = false, XsrUiRect? overlayAnchor = null, XsrUiSceneTransform? parentTransform = null, IReadOnlyList<XsrUiSceneClip>? clipGeometry = null, string? entryKey = null,
-        bool stable = false)
+        bool stable = false, double entryDistance = 8, bool navigating = false)
     {
         if (!IsVisible(entity))
         {
@@ -83,14 +83,31 @@ public sealed partial class XsrUiRenderer
         {
             if (transition is null)
             {
-                transition = new XsrUiTransition { MovesSelf = true, StaggerEntry = true, IndependentEntry = true, OffsetY = 8 };
+                transition = new XsrUiTransition { MovesSelf = true, StaggerEntry = true, IndependentEntry = true };
                 _tree.SetComponent(entity, transition);
             }
+            // Materializing a chat message, query result or pager neighbour in an
+            // already visible page must not replay its entrance or shift hit areas.
+            if (!navigating && transition.PresentedKey != entryKey)
+            {
+                transition.PresentedKey = entryKey;
+                transition.HasPresentedKey = true;
+                transition.PresentedOffsetX = transition.PresentedOffsetY = 0;
+            }
             transition.Key = entryKey;
+            transition.OffsetY = entryDistance;
         }
         string? transitionKey = transition?.BoundKey.IsAssigned == true
             ? _state.ReadAppliedValue(transition.BoundKey) as string ?? string.Empty : transition?.Key;
-        if (entryGroup) entryKey = transitionKey;
+        if (transition is not null) transitionKey = transition.SceneKey(_tree, transitionKey);
+        if (entryGroup)
+        {
+            entryKey = transitionKey;
+            navigating = !transition!.HasPresentedKey || transition.PresentedKey != entryKey;
+            transition.PresentedKey = entryKey;
+            transition.HasPresentedKey = true;
+            if (transition.OffsetY != 0) entryDistance = transition.OffsetY;
+        }
         rect = rect with { X = rect.X + offsetX, Y = rect.Y + offsetY };
         if (transition is not null && !entryGroup)
         {
@@ -147,7 +164,8 @@ public sealed partial class XsrUiRenderer
             double remaining = Math.Clamp(Math.Max(
                 transition.StartOffsetX == 0 ? 0 : transition.PresentedOffsetX / transition.StartOffsetX,
                 transition.StartOffsetY == 0 ? 0 : transition.PresentedOffsetY / transition.StartOffsetY), 0, 1);
-            opacity *= 1 - remaining;
+            // Keep the first frame readable while short entry offsets settle.
+            opacity *= 1 - remaining * (transition.IndependentEntry ? .2 : 1);
         }
         XsrUiScroll? scrollState = components.Get<XsrUiScroll>();
         XsrUiScrollSnapshot? scrollSnapshot = null;
@@ -294,7 +312,7 @@ public sealed partial class XsrUiRenderer
                 && (pageContainer is null || pageContainer.PageIndex == pageIndex)
                 && (modalIndex < 0 || index >= modalIndex),
                 offsetX, offsetY, opacity, overlayMotion, overlayClosing, overlayAnchor, sceneTransform, clipGeometry, entryKey,
-                stable);
+                stable, entryDistance, navigating);
             pageIndex++;
         }
     }

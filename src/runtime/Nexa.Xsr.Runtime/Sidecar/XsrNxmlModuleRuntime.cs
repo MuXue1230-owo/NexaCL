@@ -9,7 +9,11 @@ namespace Nexa.Xsr.Runtime;
 public sealed record XsrNxmlCompiledDocument(object Artifact, IReadOnlyList<XsrSemanticId> Commands);
 public enum XsrNxmlCommandRoute { Inactive, Host, Sidecar }
 public sealed record XsrNxmlModuleView(Guid Exposure, SidecarNxmlDocument Source, XsrNxmlCompiledDocument Presentation)
-{ public string PackageName { get; init; } = ""; }
+{
+    public string PackageName { get; init; } = "";
+    internal XsrNxmlProjection Projection { get; init; }
+}
+internal readonly record struct XsrNxmlProjection(object Lease, long Version);
 public sealed class XsrNxmlModuleSnapshot
 {
     public IReadOnlyList<XsrNxmlModuleView> Modules { get; }
@@ -23,6 +27,22 @@ public sealed class XsrNxmlControlSnapshot
     public long Revision { get; }
     public IReadOnlyList<XsrNxmlControlDocument> Documents { get; }
     public CancellationToken Retirement { get; }
+    internal XsrNxmlProjection Required { get; init; }
+
+    /// <summary>Checks an admitted open against the actual local presentation, without consulting live state.</summary>
+    public bool IsProjected(XsrNxmlModuleSnapshot? snapshot, int documentIndex)
+    {
+        if (snapshot is null || (uint)documentIndex >= (uint)Documents.Count || Retirement.IsCancellationRequested)
+            return false;
+        var exposure = Documents[documentIndex].Exposure;
+        foreach (var module in snapshot.Modules)
+        {
+            if (module.Exposure != exposure) continue;
+            return ReferenceEquals(module.Projection.Lease, Required.Lease) && module.Projection.Version >= Required.Version;
+        }
+        return false;
+    }
+
     internal XsrNxmlControlSnapshot(long revision, XsrNxmlControlDocument[] documents, CancellationToken retirement)
     { Revision = revision; Documents = Array.AsReadOnly(documents); Retirement = retirement; }
 }
@@ -135,7 +155,8 @@ public sealed class XsrNxmlModuleRuntime
     }
 
     private void QueueLocked() => _pending = new(_leases.SelectMany(lease => lease.Documents.Select((document, index) =>
-        new XsrNxmlModuleView(lease.Exposures[index], document, lease.Compiled[index]) { PackageName = lease.Session.PluginName })).ToArray());
+        new XsrNxmlModuleView(lease.Exposures[index], document, lease.Compiled[index])
+        { PackageName = lease.Session.PluginName, Projection = lease.Projected })).ToArray());
 
     internal void Publish()
     {
@@ -182,7 +203,8 @@ public sealed class XsrNxmlModuleRuntime
                 for (int index = 0; index < lease.Documents.Length; index++)
                     if (lease.Documents[index].Operation == SidecarNxmlOperation.Page && lease.Documents[index].Target == target)
                     {
-                        page = new(lease.Exposures[index], lease.Documents[index], lease.Compiled[index]) { PackageName = lease.Session.PluginName };
+                        page = new(lease.Exposures[index], lease.Documents[index], lease.Compiled[index])
+                        { PackageName = lease.Session.PluginName, Projection = lease.Projected };
                         return true;
                     }
             page = null;
@@ -331,7 +353,11 @@ public sealed class XsrNxmlModuleRuntime
         internal SidecarFeatures Features { get; } = session.NegotiatedFeatures;
         internal CancellationTokenSource Stop { get; } = new();
         private int _retired, _worker;
-        private long _version;
+        // Exposure handles may survive reconciliation. A stamp has its own
+        // identity so a previous lease can never satisfy a new open request.
+        private readonly object _projectionIdentity = new();
+        private long _version, _compiledVersion;
+        internal XsrNxmlProjection Projected => new(_projectionIdentity, _compiledVersion);
         internal bool Retired => Volatile.Read(ref _retired) != 0;
         internal void Attach() { if (Session.Mirror is { } mirror) mirror.Store.Changed += OnChanged; }
         internal void UpdateModels(IReadOnlyDictionary<string, string>[] models, XsrNxmlCompiledDocument[] compiled)
@@ -348,7 +374,8 @@ public sealed class XsrNxmlModuleRuntime
             lock (owner._gate)
             {
                 if (Retired || !owner._leases.Contains(this)) throw new InvalidOperationException("Presentation has retired.");
-                return new(revision, Documents.Select((document, index) => new XsrNxmlControlDocument(index, Exposures[index], document)).ToArray(), Stop.Token);
+                return new(revision, Documents.Select((document, index) => new XsrNxmlControlDocument(index, Exposures[index], document)).ToArray(), Stop.Token)
+                { Required = new(_projectionIdentity, Volatile.Read(ref _version)) };
             }
         }
         private void OnChanged(XsrStateChange change) => RequestRefresh();
@@ -370,7 +397,7 @@ public sealed class XsrNxmlModuleRuntime
                     {
                         if (Retired) return;
                         if (version != Volatile.Read(ref _version)) continue;
-                        Compiled = next; owner.QueueLocked();
+                        Compiled = next; _compiledVersion = version; owner.QueueLocked();
                     }
                     owner.Publish();
                     if (version == Volatile.Read(ref _version)) return;

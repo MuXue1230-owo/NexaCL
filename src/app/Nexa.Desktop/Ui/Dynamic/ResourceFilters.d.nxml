@@ -1,21 +1,23 @@
 <nxml-dynamic>
   <Node Recipe="Element" Kind="ContentOverlay" Key="ResourceFilterDialog" ModalLayer="true" DismissCommand="ui.resources.action" Command="ui.resources.action" Clickable="true" OverlayMotion="DialogScrim" Class="resource-filter-scrim">
     <Button Key="ResourceFilterBackdrop" Label="关闭筛选" Command="ui.resources.action" Class="resource-filter-dismiss" />
-    <StackPanel Key="ResourceFilters" Class="resource-filter-panel">
-      <StackPanel Class="resource-filter-heading">
-        <Text Content="筛选资源" Class="resource-base resource-filter-title" />
-        <Button Key="ResourceFilterClear" Icon="nexa/reset" Label="重置" Command="ui.resources.action" Class="resource-base resource-filter-small" />
-      </StackPanel>
-      <Button Key="ResourceGame" Content="{data game}" Label="{data game}" Localize="false" MaxLines="1" TrimOverflow="true" Icon="lucide/chevron-down" Command="ui.resources.action" Class="resource-filter-choice" />
-      <Button Key="ResourceLoader" Content="{data loader}" Label="{data loader}" Localize="false" MaxLines="1" TrimOverflow="true" IsVisible="{data loaderVisible}" Icon="lucide/chevron-down" Command="ui.resources.action" Class="resource-filter-choice" />
-      <Button Key="ResourceTag" Content="{data tag}" Label="{data tag}" Localize="false" MaxLines="1" TrimOverflow="true" Icon="lucide/chevron-down" Command="ui.resources.action" Class="resource-filter-choice" />
-      <StackPanel Class="resource-filter-checks">
-        <CheckBox Key="ResourceHideInstalled" Width="{data checkWidth}" Checked="{data hideInstalled}" Content="隐藏已有" Label="隐藏已有" Command="ui.resources.action" Class="resource-base resource-check" />
-        <CheckBox Key="ResourceHideLibraries" Width="{data checkWidth}" Checked="{data hideLibraries}" Content="隐藏前置" Label="隐藏前置" Command="ui.resources.action" Class="resource-base resource-check" />
-      </StackPanel>
-      <StackPanel Class="resource-filter-actions">
-        <Button Key="ResourceFilterCancel" Content="取消" Label="取消" Command="ui.resources.action" Class="resource-base resource-button resource-filter-action" />
-        <Button Key="ResourceFilterApply" Content="应用" Label="应用筛选" Command="ui.resources.action" Class="resource-base resource-button resource-filter-action resource-filter-primary" />
+    <StackPanel Key="ResourceFilters" Class="{data panelClass}">
+      <StackPanel Class="resource-filter-content">
+        <StackPanel Class="resource-filter-heading">
+          <Text Content="筛选资源" Class="resource-filter-title" />
+          <Button Key="ResourceFilterClear" Icon="nexa/reset" Label="重置" Command="ui.resources.action" Class="resource-base resource-filter-small" />
+        </StackPanel>
+        <Button Key="ResourceGame" Content="{data game}" Label="{data game}" Localize="false" MaxLines="1" TrimOverflow="true" Icon="lucide/chevron-down" Command="ui.resources.action" Class="resource-filter-choice" />
+        <Button Key="ResourceLoader" Content="{data loader}" Label="{data loader}" Localize="false" MaxLines="1" TrimOverflow="true" IsVisible="{data loaderVisible}" Icon="lucide/chevron-down" Command="ui.resources.action" Class="resource-filter-choice" />
+        <Button Key="ResourceTag" Content="{data tag}" Label="{data tag}" Localize="false" MaxLines="1" TrimOverflow="true" Icon="lucide/chevron-down" Command="ui.resources.action" Class="resource-filter-choice" />
+        <StackPanel Class="resource-filter-checks">
+          <CheckBox Key="ResourceHideInstalled" Width="{data checkWidth}" Checked="{data hideInstalled}" Content="隐藏已有" Label="隐藏已有" Command="ui.resources.action" Class="resource-base resource-check" />
+          <CheckBox Key="ResourceHideLibraries" Width="{data checkWidth}" Checked="{data hideLibraries}" Content="隐藏前置" Label="隐藏前置" Command="ui.resources.action" Class="resource-base resource-check" />
+        </StackPanel>
+        <StackPanel Class="resource-filter-actions">
+          <Button Key="ResourceFilterCancel" Content="取消" Label="取消" Command="ui.resources.action" Class="resource-base resource-button resource-filter-action" />
+          <Button Key="ResourceFilterApply" Content="应用" Label="应用筛选" Command="ui.resources.action" Class="resource-filter-action resource-filter-primary" />
+        </StackPanel>
       </StackPanel>
     </StackPanel>
   </Node>

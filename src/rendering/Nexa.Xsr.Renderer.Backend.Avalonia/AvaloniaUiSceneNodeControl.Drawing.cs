@@ -402,9 +402,11 @@ internal sealed partial class AvaloniaUiSceneNodeControl
             context.DrawText(glyphText, new Point(glyphX, glyphY));
         }
 
-        if (progress > 0.01 && _node.Text is { Length: > 0 } label)
+        // Reveal the caption after the pill has room for a word. On a quick
+        // return to a row this avoids flashing the last glyph beside the icon.
+        if (progress > .55 && _node.Text is { Length: > 0 } label)
         {
-            byte alpha = (byte)Math.Round(255 * progress);
+            byte alpha = (byte)Math.Round(style.Foreground.Alpha * Math.Min(1, (progress - .55) / .40));
             IBrush labelBrush = new SolidColorBrush(Color.FromArgb(
                 alpha,
                 style.Foreground.Red,
@@ -422,9 +424,12 @@ internal sealed partial class AvaloniaUiSceneNodeControl
             double labelX = scrollingCaption ? captionStart - _node.Scroll!.Value.OffsetX
                 : iconX - CapsuleCaptionIconGap - labelText.Width;
             double labelY = Math.Max(0, (rect.Height - labelText.Height) / 2);
-            using (context.PushClip(new Rect(captionStart, rect.Y,
-                Math.Max(0, iconX - CapsuleCaptionIconGap - captionStart), rect.Height)))
-                context.DrawText(labelText, new Point(labelX, labelY));
+            if (scrollingCaption || labelX >= captionStart - 1 || progress >= .95)
+            {
+                using (context.PushClip(new Rect(captionStart, rect.Y,
+                    Math.Max(0, iconX - CapsuleCaptionIconGap - captionStart), rect.Height)))
+                    context.DrawText(labelText, new Point(labelX, labelY));
+            }
         }
 
         if (progress > 0.01 && _node.HorizontalScrollbar is { } horizontal)

@@ -40,6 +40,23 @@ internal static partial class Program
         AssertClose(30, renderer.GetTransitionOffset(thumb));
         renderer.SetTransitionOffset(thumb, 0);
         scene = renderer.Render(); AssertClose(100, scene.Nodes.Single(n => n.Entity == thumb).Rect.X);
+        // A -> B -> A while the selection indicator still covers the old item.
+        // A stationary click must emit exactly one command, not start another drag.
+        AssertTrue(renderer.Activate(segments[0]));
+        tree.MarkDirty(root, XsrUiDirtyKinds.Layout | XsrUiDirtyKinds.Paint);
+        renderer.Render();
+        renderer.SetTransitionOffset(thumb, 100);
+        scene = renderer.Render();
+        AssertClose(100, scene.Nodes.Single(n => n.Entity == thumb).Rect.X);
+        int count = sink.Count;
+        AssertTrue(renderer.PointerPressed(new(150, 20)));
+        AssertTrue(renderer.PointerReleased(new(150, 20)));
+        AssertEqual(count + 1, sink.Count);
+        AssertEqual(segments[1], track.Selected);
+        tree.MarkDirty(root, XsrUiDirtyKinds.Layout | XsrUiDirtyKinds.Paint);
+        renderer.Render();
+        renderer.SetTransitionOffset(thumb, 0);
+        renderer.Render();
         AssertTrue(renderer.PointerPressed(new(140, 20)));
         AssertTrue(renderer.PointerMoved(new(270, 20))); renderer.Render();
         AssertTrue(renderer.CancelPointerGesture());

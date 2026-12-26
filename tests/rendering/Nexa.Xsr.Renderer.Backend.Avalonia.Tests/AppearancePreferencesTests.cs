@@ -106,6 +106,26 @@ internal static partial class Program
                     AssertTrue(HasAppearanceWhiteMark(pixels, new(5, 15, 15, 12)));
                     AssertTrue(AppearancePixelContrast(SKColors.White, fill) >= 4.5);
                 }
+                // Export and account checkboxes inherit their label color without an explicit border.
+                foreach (var foreground in new XsrUiColor[] { new(38, 49, 65), new(52, 61, 74) })
+                    using (var pixels = DrawAppearance(checkbox with
+                    {
+                        VisualStyle = scheme.Project(new XsrUiVisualStyle { Foreground = foreground }.Snapshot()),
+                    }))
+                    {
+                        var fill = pixels.GetPixel(4, 15);
+                        AssertEqual(new SKColor(scheme.AccentFill.Red, scheme.AccentFill.Green, scheme.AccentFill.Blue), fill);
+                        AssertTrue(MaximumAppearanceContrast(pixels, new(5, 15, 15, 12), fill) >= 4.5);
+                    }
+                using (var pixels = DrawAppearance(checkbox with
+                {
+                    VisualStyle = new XsrUiVisualStyle { Border = new(241, 225, 192) }.Snapshot(),
+                }))
+                {
+                    var fill = pixels.GetPixel(4, 15);
+                    AssertEqual(new SKColor(241, 225, 192), fill);
+                    AssertTrue(MaximumAppearanceContrast(pixels, new(5, 15, 15, 12), fill) >= 4.5);
+                }
                 using (var pixels = DrawAppearance(checkbox with { Role = XsrUiSemanticRole.Switch }))
                 {
                     AssertEqual(SKColors.White, pixels.GetPixel(60, 20));

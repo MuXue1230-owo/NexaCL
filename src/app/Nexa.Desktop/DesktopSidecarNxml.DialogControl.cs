@@ -7,7 +7,7 @@ namespace Nexa.Desktop;
 
 internal sealed partial class DesktopSidecarNxml
 {
-    private readonly List<DialogWork> _dialogWork = [];
+    private readonly List<PresentationWork<HostDialogState>> _dialogWork = [];
     internal int PendingDialogControls { get { lock (_controlGate) return _dialogWork.Count; } }
 
     internal ValueTask<HostDialogState> ReadDialogsAsync(SidecarHostSession session, long revision, CancellationToken token)
@@ -24,7 +24,7 @@ internal sealed partial class DesktopSidecarNxml
         var snapshot = session.CapturePresentation(revision);
         if (document is { } index && !snapshot.Documents.Any(item => item.Index == index && item.Source.Operation == SidecarNxmlOperation.Dialog))
             throw new InvalidOperationException("Only a session-owned modal document can be controlled.");
-        DialogWork work;
+        PresentationWork<HostDialogState> work;
         lock (_controlGate)
         {
             token.ThrowIfCancellationRequested();
@@ -51,21 +51,11 @@ internal sealed partial class DesktopSidecarNxml
         finally { lock (_controlGate) _dialogWork.Remove(work); }
     }
 
-    private sealed record DialogWork(SidecarHostSession Owner, XsrNxmlControlSnapshot Snapshot, int? Document, bool Open, Session Attachment, CancellationTokenSource Stop)
-    {
-        internal TaskCompletionSource<HostDialogState> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    }
-
     private sealed partial class Session
     {
         private void ProcessDialogControls()
         {
-            DialogWork[] work;
-            lock (_owner._controlGate)
-            {
-                work = _owner._dialogWork.Where(item => item.Attachment == this).ToArray();
-                foreach (var item in work) _owner._dialogWork.Remove(item);
-            }
+            if (TakeReady(_owner._dialogWork) is not { } work) return;
             foreach (var item in work)
             {
                 if (item.Completion.Task.IsCompleted) continue;

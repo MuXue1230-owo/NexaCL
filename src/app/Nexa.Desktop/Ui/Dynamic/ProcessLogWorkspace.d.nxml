@@ -19,7 +19,7 @@
     </StackPanel>
     <StackPanel Key="ProcessLogOutput" Class="process-log-output">
       <ContentHost Class="process-log-reading">
-        <Dynamic Key="ProcessLogRows" Scroll="true" ScrollGesture="true" ShowsVerticalIndicator="true" Class="process-log-rows" />
+        <Dynamic Key="ProcessLogRows" StableContent="true" Scroll="true" ScrollGesture="true" ShowsVerticalIndicator="true" Class="process-log-rows" />
         <StackPanel IsVisible="{data ProcessLogEmpty.visible}" Class="process-log-blank">
           <Image Source="lucide/inbox" Class="process-log-inbox" />
           <Text Key="ProcessLogEmpty" Content="{data ProcessLogEmpty}" Localize="false" Class="process-log-empty" />

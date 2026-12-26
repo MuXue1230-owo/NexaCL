@@ -26,6 +26,7 @@ public sealed partial class AvaloniaUiSceneSurface
     }
     internal void FlushRetiredThemeResources(long generation)
     {
+        ResetConnections();
         _revokedThemeGenerations.Add(generation);
         foreach (AvaloniaUiSceneNodeControl control in _controls.Values.Concat(_outgoingControls))
             if (control.PresentedThemeGeneration == generation) control.SetThemeResources(null);

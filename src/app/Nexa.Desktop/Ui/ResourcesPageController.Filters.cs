@@ -69,12 +69,15 @@ internal sealed partial class ResourcesPageController
         if (restoreFocus) _shell.Renderer.Focus(_entities["ResourceFilterButton"], showIndicator: false);
     }
 
+    private static string FilterPanelClass(bool loaderVisible) => loaderVisible
+        ? "resource-filter-panel resource-filter-full" : "resource-filter-panel resource-filter-compact";
+
     private void ResetCategoryFilters()
     {
         if (!_entities.ContainsKey("ResourceTag")) return;
-        if (_filter.Kind is not (ResourceKind.Mod or ResourceKind.Modpack or ResourceKind.Shader))
-            _filter = _filter with { Loader = "" };
-        ReloadResource(_filters, ("loaderVisible", Flag(_filter.Kind is ResourceKind.Mod or ResourceKind.Modpack or ResourceKind.Shader)));
+        bool loaderVisible = _filter.Kind is ResourceKind.Mod or ResourceKind.Modpack or ResourceKind.Shader;
+        if (!loaderVisible) _filter = _filter with { Loader = "" };
+        ReloadResource(_filters, ("loaderVisible", Flag(loaderVisible)), ("panelClass", FilterPanelClass(loaderVisible)));
         UpdateFilterCaptions();
         CloseFilter(false);
     }

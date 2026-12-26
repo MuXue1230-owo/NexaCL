@@ -96,6 +96,7 @@ internal static partial class Program
             AppBuilder.Configure<Application>().UseSkia()
                 .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
             SceneCommitAllocationStaysWithinOneSceneNodePerNode();
+            ConnectedNavigationRetainsOnlyVisibleDecorations();
             Console.WriteLine("PASS: scene commit allocation stays within one scene node per node");
             return 0;
         }

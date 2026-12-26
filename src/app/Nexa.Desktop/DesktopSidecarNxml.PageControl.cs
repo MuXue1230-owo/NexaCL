@@ -7,7 +7,7 @@ namespace Nexa.Desktop;
 internal sealed partial class DesktopSidecarNxml
 {
     private readonly object _controlGate = new();
-    private readonly List<PageWork> _pageWork = [];
+    private readonly List<PresentationWork<HostPageState>> _pageWork = [];
     private Session? _attached;
     private long _controlPulse;
 
@@ -27,7 +27,7 @@ internal sealed partial class DesktopSidecarNxml
         var snapshot = session.CapturePresentation(revision);
         if (document is { } index && !snapshot.Documents.Any(item => item.Index == index && item.Source.Operation == SidecarNxmlOperation.Page))
             throw new InvalidOperationException("Only a session-owned ordinary page can be controlled.");
-        PageWork work;
+        PresentationWork<HostPageState> work;
         lock (_controlGate)
         {
             token.ThrowIfCancellationRequested();
@@ -55,23 +55,43 @@ internal sealed partial class DesktopSidecarNxml
         finally { lock (_controlGate) _pageWork.Remove(work); }
     }
 
-    private sealed record PageWork(SidecarHostSession Owner, XsrNxmlControlSnapshot Snapshot, int? Document, bool Open, Session Attachment, CancellationTokenSource Stop)
+    private sealed record PresentationWork<T>(SidecarHostSession Owner, XsrNxmlControlSnapshot Snapshot, int? Document, bool Open, Session Attachment, CancellationTokenSource Stop)
     {
-        internal TaskCompletionSource<HostPageState> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource<T> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     private sealed partial class Session
     {
         internal CancellationToken ControlLifetime { get; private set; }
         internal void Pulse(long value) => _store.Publish(_store.Resolve(SidecarUiPresentationState.ControlPulse), value);
-        private void ProcessPageControls()
+        private List<PresentationWork<T>>? TakeReady<T>(List<PresentationWork<T>> queue)
         {
-            PageWork[] work;
             lock (_owner._controlGate)
             {
-                work = _owner._pageWork.Where(item => item.Attachment == this).ToArray();
-                foreach (var item in work) _owner._pageWork.Remove(item);
+                if (queue.Count == 0) return null;
+                List<PresentationWork<T>>? ready = null;
+                HashSet<SidecarHostSession>? waiting = null;
+                foreach (var item in queue)
+                {
+                    if (item.Attachment != this || waiting?.Contains(item.Owner) == true) continue;
+                    // State updates for the new friend or clone target are compiled asynchronously.
+                    // Keep the open and its subsequent commands in order, even under reduced motion.
+                    if (item.Open && item.Document is { } index && !item.Snapshot.IsProjected(_snapshot, index))
+                    {
+                        (waiting ??= []).Add(item.Owner);
+                        continue;
+                    }
+                    (ready ??= []).Add(item);
+                }
+                if (ready is not null)
+                    foreach (var item in ready) queue.Remove(item);
+                return ready;
             }
+        }
+
+        private void ProcessPageControls()
+        {
+            if (TakeReady(_owner._pageWork) is not { } work) return;
             foreach (var item in work)
             {
                 if (item.Completion.Task.IsCompleted) continue;

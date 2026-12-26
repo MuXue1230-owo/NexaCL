@@ -31,7 +31,7 @@ public sealed class AccountService : IAsyncDisposable, IAccountLaunchAccess
     private readonly XsrStateStore _store;
     private readonly XsrStateId _profilesId;
     private readonly LogService? _log;
-    private readonly bool _clientReportsSuccessfulLoad;
+    private readonly bool _clientReportsLoadProgress;
     private List<LaunchProfile> _profiles;
     private long _credentialGeneration;
     private long _selectionGeneration;
@@ -81,15 +81,15 @@ public sealed class AccountService : IAsyncDisposable, IAccountLaunchAccess
         : this(store, port, log, RegionalPolicy.Current) { }
 
     public AccountService(XsrStateStore store, ILaunchProfilePort port, LogService? log, RegionalPolicy regionalPolicy)
-        : this(store, port, log, regionalPolicy, clientReportsSuccessfulLoad: false) { }
+        : this(store, port, log, regionalPolicy, clientReportsLoadProgress: false) { }
 
     internal AccountService(XsrStateStore store, ILaunchProfilePort port, LogService? log, RegionalPolicy regionalPolicy,
-        bool clientReportsSuccessfulLoad)
+        bool clientReportsLoadProgress)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _port = port ?? throw new ArgumentNullException(nameof(port));
         _log = log;
-        _clientReportsSuccessfulLoad = clientReportsSuccessfulLoad;
+        _clientReportsLoadProgress = clientReportsLoadProgress;
         _regionalPolicy = regionalPolicy ?? throw new ArgumentNullException(nameof(regionalPolicy));
         _profilesId = _store.Resolve(ProfilesKey);
 
@@ -140,7 +140,8 @@ public sealed class AccountService : IAsyncDisposable, IAccountLaunchAccess
     private void LoadProfiles(LaunchProfileSet? initialized = null)
     {
         List<LaunchProfile> loaded;
-        _log?.Debug("Account", "Loading persisted launch profiles.");
+        if (!_clientReportsLoadProgress)
+            _log?.Debug("Account", "Loading persisted launch profiles.");
         try
         {
             loaded = (initialized ?? _port.Load()).Profiles.Select(FreezeProfile).ToList();
@@ -156,7 +157,7 @@ public sealed class AccountService : IAsyncDisposable, IAccountLaunchAccess
         _selectedIndex = _profiles.Count > 0 ? 0 : -1;
         // The native client already receives the validated count. Do not initialize
         // a second set of log matchers in this runtime just to mirror that one fact.
-        if (!_clientReportsSuccessfulLoad || LoadError is not null)
+        if (!_clientReportsLoadProgress || LoadError is not null)
             _log?.Info("Account", $"Profile load completed count={_profiles.Count} available={LoadError is null}");
         lock (_gate)
         {
@@ -269,7 +270,9 @@ public sealed class AccountService : IAsyncDisposable, IAccountLaunchAccess
                 if (_profiles.Any(p => p.Kind == entry.Kind && Guid.TryParse(p.Uuid, out var id) && id == uuid)) continue;
                 additions.Add(new()
                 {
-                    Username = entry.Username, Kind = entry.Kind, Uuid = uuid.ToString("N"),
+                    Username = entry.Username,
+                    Kind = entry.Kind,
+                    Uuid = uuid.ToString("N"),
                     Info = entry.Kind == LaunchProfileKind.Offline ? "离线" : "需要重新登录",
                     OfflineCustomUuid = entry.Kind == LaunchProfileKind.Offline &&
                         !string.Equals(Minecraft.Launch.MinecraftOfflineIdentity.UuidFromName(entry.Username), entry.Uuid, StringComparison.OrdinalIgnoreCase)

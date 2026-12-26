@@ -10,7 +10,7 @@
           <Image Key="TaskCenterEmptyIcon" Source="lucide/inbox" Class="layout-TaskCenterPage-TaskCenterEmptyIcon" />
           <Text Key="TaskCenterEmptyTitle" Localize="false" Content="{data summary}" LiveSetting="Polite" Class="layout-TaskCenterPage-TaskCenterEmptyTitle" />
         </StackPanel>
-        <Dynamic Key="TaskCenterList" IsVisible="{data has-tasks}" Scroll="true" ScrollGesture="true" Class="layout-TaskCenterPage-TaskCenterList" />
+        <Dynamic Key="TaskCenterList" StableContent="true" IsVisible="{data has-tasks}" Scroll="true" ScrollGesture="true" Class="layout-TaskCenterPage-TaskCenterList" />
       </ContentHost>
     </StackPanel>
 </nxml-dynamic>

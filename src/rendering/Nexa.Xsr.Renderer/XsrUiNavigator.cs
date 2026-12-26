@@ -153,6 +153,14 @@ public sealed class XsrUiNavigator
         {
             transition.Key = "navigation-" + (++_presentationRevision).ToString(System.Globalization.CultureInfo.InvariantCulture);
             transition.IndependentChildren = true;
+            // The host remains stationary. Only its automatically registered
+            // leaves inherit a short entry in the direction of travel.
+            transition.OffsetY = args.Kind switch
+            {
+                XsrUiNavigationKind.Push => 8,
+                XsrUiNavigationKind.Pop => -6,
+                _ => 4,
+            };
             _tree.MarkDirty(_host, XsrUiDirtyKinds.Paint);
         }
         _observer?.OnNavigated(args);

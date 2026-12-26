@@ -114,7 +114,7 @@ internal sealed class TaskCenterController : IDisposable
 
         if (e.Intent.Command == OpenCommand)
         {
-            Open();
+            Open(e.Intent.Source);
             return;
         }
 
@@ -172,14 +172,14 @@ internal sealed class TaskCenterController : IDisposable
         return false;
     }
 
-    private void Open()
+    private void Open(XsrUiEntityId source)
     {
         if (_staged || _disposed)
         {
             return;
         }
 
-        _shell.Stage.Navigation.Push(_page);
+        _shell.Stage.Navigation.Push(_page, source);
         _staged = true;
         _bubble.SetPageVisible(true);
         _shell.Renderer.Focus(_entities["TaskCenterClear"]);

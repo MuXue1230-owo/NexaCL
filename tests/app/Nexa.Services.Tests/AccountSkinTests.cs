@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using Nexa.Core.Media;
 using Nexa.Services.Accounts;
+using Nexa.Xsr;
 using Nexa.Xsr.State;
 
 namespace Nexa.Services.Tests;
@@ -75,6 +76,73 @@ internal static partial class Program
         handler.Paused.SetResult(SkinFixture()); await old;
         await drained;
         AssertEqual(0, accounts.StateStore.ReadCollection<AccountSkinSnapshot>(accounts.StateStore.Resolve(AccountSkinService.SkinsKey)).Count);
+    }
+
+    private static async ValueTask InitialEmptySkinRefreshPublishesReadiness()
+    {
+        foreach (var scenario in new[] { "empty", "force", "removed", "unavailable", "previously-empty" })
+        {
+            XsrStateStoreBuilder builder = new();
+            AccountService.DeclareState(builder);
+            AccountSkinService.DeclareState(builder);
+            var store = builder.Build();
+            await using var accounts = new AccountService(store, new ThrowingProfilePort { LoadShouldThrow = scenario == "unavailable" });
+            var id = store.Resolve(AccountSkinService.SkinsKey);
+            if (scenario is "removed" or "previously-empty")
+            {
+                AccountSkinSnapshot[] stale = scenario == "removed" ? [new("removed", null)] : [];
+                AssertTrue(store.PublishDelta(id, new XsrCollectionDelta<AccountSkinSnapshot, string>(0, stale, [])).IsApplied);
+            }
+            long previous = store.ReadCollection<AccountSkinSnapshot>(id).Revision;
+            SkinHttp network = new();
+            using HttpClient client = new(network);
+            using var skins = new AccountSkinService(accounts, client);
+            Task initial = skins.WhenIdle;
+            AssertTrue(skins.Refresh(force: scenario == "force").IsSuccess);
+            AssertEqual(scenario == "empty", ReferenceEquals(initial, skins.WhenIdle));
+            await skins.WhenDrained.WaitAsync(TimeSpan.FromSeconds(5));
+            var ready = store.ReadCollection<AccountSkinSnapshot>(id);
+            AssertEqual(previous + 1, ready.Revision);
+            AssertEqual(XsrStateAvailability.Available, ready.Availability);
+            AssertEqual(0, ready.Count);
+            Task first = skins.WhenIdle;
+            AssertTrue(skins.Refresh().IsSuccess);
+            AssertFalse(ReferenceEquals(first, skins.WhenIdle));
+            await skins.WhenDrained.WaitAsync(TimeSpan.FromSeconds(5));
+            AssertEqual(ready.Revision + 1, store.ReadCollection<AccountSkinSnapshot>(id).Revision);
+            AssertEqual(0, network.Calls);
+        }
+    }
+
+    private static async ValueTask ConcurrentInitialSkinRefreshPreservesRevisions()
+    {
+        XsrStateStoreBuilder builder = new();
+        AccountService.DeclareState(builder);
+        AccountSkinService.DeclareState(builder);
+        var store = builder.Build();
+        await using var accounts = new AccountService(store, new ThrowingProfilePort());
+        var id = store.Resolve(AccountSkinService.SkinsKey);
+        var changes = new System.Collections.Concurrent.ConcurrentQueue<XsrStateChange>();
+        store.Changed += change => { if (change.Id == id) changes.Enqueue(change); };
+        SkinHttp network = new();
+        using HttpClient client = new(network);
+        using var skins = new AccountSkinService(accounts, client);
+        TaskCompletionSource start = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task Request()
+        {
+            await start.Task;
+            AssertTrue(skins.Refresh().IsSuccess);
+        }
+        var callers = Task.WhenAll(Request(), Request());
+        start.SetResult();
+        await callers.WaitAsync(TimeSpan.FromSeconds(5));
+        await skins.WhenDrained.WaitAsync(TimeSpan.FromSeconds(5));
+        AssertTrue(changes.Select(change => change.Revision).SequenceEqual(new long[] { 1, 2 }));
+        AssertTrue(changes.All(change => change.Availability == XsrStateAvailability.Available));
+        var snapshot = store.ReadCollection<AccountSkinSnapshot>(id);
+        AssertEqual(2L, snapshot.Revision);
+        AssertEqual(0, snapshot.Count);
+        AssertEqual(0, network.Calls);
     }
 
     private sealed class SkinHttp : HttpMessageHandler

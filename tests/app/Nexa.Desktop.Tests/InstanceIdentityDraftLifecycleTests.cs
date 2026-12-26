@@ -59,9 +59,11 @@ internal static partial class Program
         Wait(() => !fixture.Shell.Tree.IsAlive(retiredSave)); AssertDraft();
 
         Click("InstanceIdentitySave", "ui.settings.instance-identity.action");
-        Wait(() => Read(instanceA).Fields.DisplayName == "Unsaved A");
-        Wait(() => Find("InstanceNoteInput.0", false).IsAssigned);
+        // The new revision rebuilds the first note page. Avoid repeatedly opening the
+        // instance and scanning the mod inventory while the save is still in flight.
+        Wait(() => Find("InstanceNoteInput.0", false).IsAssigned && Draft("name", required: false) == "Unsaved A");
         var saved = Read(instanceA);
+        AssertEqual("Unsaved A", saved.Fields.DisplayName);
         AssertEqual("Draft description", saved.Fields.Description); AssertTrue(saved.Fields.Starred);
         AssertFalse(saved.Fields.InstanceIsolation); AssertTrue(saved.Fields.Tags.SequenceEqual(["draft-one", "draft-two"]));
         AssertEqual("Unsaved second-page note", saved.Fields.Notes.Split('\n')[32]);
@@ -102,8 +104,13 @@ internal static partial class Program
         }
         void Click(string name, string command)
         { Emit(fixture.Intents, command, Find(name)); fixture.Shell.Render(new(1400, 6000)); }
-        void Wait(Func<bool> condition) => AssertTrue(SpinWait.SpinUntil(() =>
-        { fixture.Shell.Render(new(1400, 6000)); return condition(); }, TimeSpan.FromSeconds(5)));
+        void Wait(Func<bool> condition, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(condition))] string? expectation = null)
+        {
+            if (!SpinWait.SpinUntil(() =>
+            { fixture.Shell.Render(new(1400, 6000)); return condition(); }, TimeSpan.FromSeconds(5)))
+                throw new InvalidOperationException($"Instance editor did not reach {expectation}. " +
+                    string.Join(" | ", fixture.Feedback.Snapshot().Notifications.Select(item => item.Message)));
+        }
         XsrUiEntityId Find(string name, bool required = true)
         {
             XsrUiEntityId found = default;
@@ -123,7 +130,7 @@ internal static partial class Program
             AssertEqual("Unsaved A", Draft("name")); AssertEqual("Draft description", Draft("description"));
             AssertEqual("draft-one, draft-two", Draft("tags"));
             AssertEqual("Unsaved second-page note", fixture.Shell.Tree.GetComponent<XsrUiTextInput>(Find("InstanceNoteInput.32"))!.ReadDraft());
-            AssertTrue(HasText("已收藏 · 点击取消")); AssertTrue(HasText("游戏目录：共享根目录（点击改为隔离）"));
+            AssertTrue(HasText("已收藏 · 点击取消")); AssertTrue(HasText("共享目录 · 切换为独立"));
             AssertEqual("Original A", Read(instanceA).Fields.DisplayName);
         }
     }

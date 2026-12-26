@@ -125,7 +125,8 @@ internal static partial class Program
             { ChineseDescription = "来自目录的简介", Sources = [new(provider, "ABC123")] };
             var version = new ResourceVersion("V1", "Version", "1", "正式版", [], [], "", project.Website)
             {
-                ProjectId = project.Id, Provider = provider,
+                ProjectId = project.Id,
+                Provider = provider,
                 File = provider == ResourceProvider.CurseForge
                     ? new("a.jar", "https://edge.forgecdn.net/files/1234/567/a.jar", 3, new string('b', 40), null)
                     : new("a.jar", "https://cdn.modrinth.com/data/ABC123/versions/V1/a.jar", 3, null, new string('a', 128))
@@ -284,30 +285,45 @@ internal static partial class Program
         var png = Nexa.Core.Media.PngImage.TryCreate(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3ioAAAAASUVORK5CYII="))!;
         AssertEqual(1, reads.Count);
         Complete(0, listIcon);
+        var handedOff = Image(listIcon).Raster!.Image;
         Emit(fixture.Intents, "ui.resources.action", page.Find("ResourceDetails.OwnedIcon"));
         scene = fixture.Shell.Render(new(1000, 650));
         var detailIcon = FindByKey(fixture.Shell, scene, "ResourceDetailIcon").Entity;
         AssertTrue(Image(listIcon).Raster is null);
         AssertTrue(reads[0].Token.IsCancellationRequested);
-        AssertEqual(2, reads.Count);
-        Complete(1, detailIcon);
-        fixture.Shell.Stage.Navigation.Pop();
+        // A visible row hands over its immutable icon, without a second fetch.
+        AssertEqual(1, reads.Count);
+        AssertTrue(ReferenceEquals(handedOff, Image(detailIcon).Raster?.Image));
+        AssertTrue(XsrUiTransition.TryGetConnection(FindByKey(fixture.Shell, scene, "ResourceDetailIcon").TransitionKey, out var origin) && origin == listIcon);
+        var hero = FindByKey(fixture.Shell, scene, "ResourceDetailHeading");
+        AssertTrue(XsrUiTransition.TryGetConnection(hero.TransitionKey, out var card) && card == row);
+        AssertTrue(hero.Rect.Height < FindByKey(fixture.Shell, scene, "ResourceDetailBody").Rect.Height);
+        AssertTrue(fixture.Shell.Stage.Navigation.Pop(out var focus));
+        AssertEqual(page.Find("ResourceDetails.OwnedIcon"), focus);
         scene = fixture.Shell.Render(new(1000, 650));
         AssertTrue(Image(detailIcon).Raster is null);
-        AssertEqual(3, reads.Count);
+        AssertTrue(ReferenceEquals(handedOff, Image(listIcon).Raster?.Image));
+        AssertEqual(1, reads.Count);
+        // After a full departure the next visible row needs a fresh lease.
+        fixture.Shell.Stage.Navigation.Replace(home);
+        fixture.Shell.Render(new(1000, 650));
+        AssertTrue(Image(listIcon).Raster is null);
+        fixture.Shell.Stage.Navigation.Replace(page.Page);
+        scene = fixture.Shell.Render(new(1000, 650));
+        AssertEqual(2, reads.Count);
         AssertEqual(row, FindByKey(fixture.Shell, scene, "ResourceProject.OwnedIcon").Entity);
         AssertEqual(search, FindByKey(fixture.Shell, scene, "ResourceSearch").Entity);
         AssertEqual("kept draft", fixture.Shell.Tree.GetComponent<XsrUiTextInput>(search)!.ReadDraft());
         fixture.Shell.Stage.Navigation.Replace(home);
         fixture.Shell.Render(new(1000, 650));
-        AssertTrue(reads[2].Token.IsCancellationRequested);
-        reads[2].Result.SetResult(new(png));
+        AssertTrue(reads[1].Token.IsCancellationRequested);
+        reads[1].Result.SetResult(new(png));
         fixture.Shell.Render(new(1000, 650));
         AssertTrue(Image(listIcon).Raster is null);
         AssertTrue(Image(detailIcon).Raster is null);
         fixture.Shell.Stage.Navigation.Replace(page.Page);
         scene = fixture.Shell.Render(new(1000, 650));
-        AssertEqual(4, reads.Count); // Only the current list is requested; the old detail remains a placeholder.
+        AssertEqual(3, reads.Count); // Only the current list is requested; the old detail remains a placeholder.
         AssertEqual(1, searches);
         AssertEqual(row, FindByKey(fixture.Shell, scene, "ResourceProject.OwnedIcon").Entity);
         AssertTrue(Image(listIcon).Raster is null);
@@ -315,15 +331,15 @@ internal static partial class Program
         scene = fixture.Shell.Render(new(1000, 650));
         var replacement = FindByKey(fixture.Shell, scene, "ResourceProjectIcon").Entity;
         AssertFalse(fixture.Shell.Tree.IsAlive(listIcon));
-        AssertTrue(reads[3].Token.IsCancellationRequested);
-        AssertEqual(5, reads.Count); // No dead row or hidden detail is requested during replacement.
-        reads[3].Result.SetResult(new(png));
+        AssertTrue(reads[2].Token.IsCancellationRequested);
+        AssertEqual(4, reads.Count); // No dead row or hidden detail is requested during replacement.
+        reads[2].Result.SetResult(new(png));
         fixture.Shell.Render(new(1000, 650));
         AssertTrue(Image(replacement).Raster is null);
-        Complete(4, replacement);
+        Complete(3, replacement);
         page.Dispose();
         AssertTrue(Image(replacement).Raster is null);
-        AssertTrue(reads[4].Token.IsCancellationRequested);
+        AssertTrue(reads[3].Token.IsCancellationRequested);
 
         XsrUiImage Image(XsrUiEntityId entity) => fixture.Shell.Tree.GetComponent<XsrUiImage>(entity)!;
         void Complete(int index, XsrUiEntityId entity)

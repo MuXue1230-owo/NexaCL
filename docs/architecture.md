@@ -2,6 +2,36 @@
 
 English | [简体中文](architecture.zh-CN.md)
 
+## Navigation continuity
+
+Before opening a Sidecar page or dialog, the Host waits for the requesting
+session's data at admission, or a later projection from the same lease,
+to reach its local presentation. Opens retain their place in the bounded
+queue, with the same cancellation, ownership and deadline checks. Other
+sessions proceed independently. These stamps are local and do not change
+the page or dialog control protocols or expose mirror values.
+
+The bundled Market has a retained product page. While the selected product and
+the published product link disagree, the Host can present a read-only heading
+from the clicked tile in that same session. It exposes no actions from a prior
+product. Only a matching published link and a ready page can restore the
+product controls. The Sidecar still owns eligibility, signing and acquisition.
+
+The Host owns page history, focus and the live destination. A controller may link
+a decorative destination to a specific, still-live source entity in that tree.
+The renderer uses the existing scene transition key for this presentation hint.
+The key carries only the generation-checked local handle. It never includes
+product or profile names, URLs, session data, or Sidecar payloads. Markup cannot
+create a link by supplying an arbitrary transition name. No business operation
+or change to the service or Sidecar wire contract is involved.
+
+Presentation can interpolate a card, its image and its title, or a matching
+texture crop and projected face. Only visible endpoints from adjacent pages
+participate. A reversal continues from the displayed frame. A different route,
+identity mismatch, missing image, revoked theme, hidden window or reduced motion
+must not leave an outgoing overlay, an input target or a live bitmap lease.
+Repeated content, progress and chat updates do not start page motion.
+
 ## Source revision identity
 
 Launcher build provenance and acceptance evidence bind to a complete Git object ID
@@ -227,13 +257,22 @@ Native account failures report type, status and stack through the existing log b
 raw exception messages and credentials do not enter diagnostic state. Failed native
 retirement keeps callbacks retained and reports its cause once.
 
-After the account owner flushes the initial public roster, the native client
-logs its successful load once using only the replicated count and availability.
+At the first profile load, the native client logs the fixed debug message just
+before sending the initialization request. After the account owner flushes
+the initial public roster, the client logs its successful load once using
+only the replicated count and availability.
 The existing client log service applies the configured level and redaction.
 This avoids constructing a second set of redaction matchers in an otherwise
-idle account runtime. The managed service still reports its own successful
-loads. Errors, warnings, repairs and debug details remain with the owner.
+idle account runtime. The managed service still logs the start and success
+of its own loads. Errors, warnings, repairs and all other diagnostics remain
+with the owner.
 No additional profile data or messages cross the native boundary.
+
+The first ordinary avatar refresh can complete inline when the account
+roster is available and empty and no avatar snapshot has been published.
+The owner still publishes the empty collection at its first available
+revision. Forced refreshes, later requests and removal of stale entries
+continue through the cancellable resolver.
 
 ## Windows memory cleanup
 

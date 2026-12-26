@@ -83,6 +83,10 @@ internal sealed partial class DesktopSidecarNxml
         }
         private void Frame(object? sender, EventArgs args)
         {
+            // Releasing a popped document must not erase the source scene:
+            // reverse navigation reads the previous immutable presentation.
+            if (_productSelection is { } selected && (!_pages.TryGetValue(selected.Destination, out var page) ||
+                !_shell.Stage.Navigation.Contains(page.Root))) ForgetProduct();
             var read = _store.Read<XsrNxmlModuleSnapshot>(_owner.State);
             if (read.IsAvailable && read.HasValue && !ReferenceEquals(_snapshot, read.Value))
             {
@@ -125,7 +129,7 @@ internal sealed partial class DesktopSidecarNxml
             if (GuideIntent(intent)) return true;
             if (!_coordinator.TryGetExposure(intent.Source, out var exposure) && !TryGetPageExposure(intent.Source, out exposure)
                 && !TryGetDialogExposure(intent.Source, out exposure)) return false;
-            if (!ModalInputAllowed(intent.Source)) return true;
+            if (!ModalInputAllowed(intent.Source) || IsPendingProductAction(exposure, intent.Source)) return true;
             var route = _owner.Runtime.ReadCommandRoute(exposure, intent.Command);
             if (route == XsrNxmlCommandRoute.Inactive) return true;
             if (PageIntent(exposure, intent)) return true;

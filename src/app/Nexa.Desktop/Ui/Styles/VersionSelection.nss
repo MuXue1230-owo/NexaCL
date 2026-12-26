@@ -21,10 +21,11 @@
 .version-popup-metrics { MinHeight: 96; Margin: 0,0,0,160; }
 
 /* Menus and naming/export dialogs share the surface and retained keyboard focus. */
-.version-dialog-scrim { Background: #550b182c; }
-.version-dialog { Orientation: Vertical; Width: 396; HorizontalAlignment: Center; VerticalAlignment: Center; Spacing: 10; Padding: 18; Background: #ffffff; Border: #dfe8f3; BorderWidth: 1; CornerRadius: 16; }
-.version-import-dialog { Height: 240; }
-.version-name-dialog { Height: 204; }
+.version-dialog-scrim { Background: #141C285C; }
+.version-dialog { Orientation: Vertical; Width: 396; HorizontalAlignment: Center; VerticalAlignment: Center; Background: #ffffff; Border: #E3E9F2; BorderWidth: 1; CornerRadius: 16; }
+.version-dialog-content { Orientation: Vertical; Margin: 18; Weight: 1; Spacing: 10; }
+.version-import-dialog { Height: 234; }
+.version-name-dialog { Height: 180; }
 .version-export-dialog { Width: 506; Height: 370; }
 .version-dialog-title { Weight: 1; FontSize: 17; FontWeight: 600; VerticalAlignment: Center; }
 .version-dialog-line { Orientation: Horizontal; Height: 36; Spacing: 8; }
@@ -35,6 +36,6 @@
 .version-dialog-save { Height: 36; }
 .version-dialog-option { Height: 44; Background: #F0F4FA; Hover: #E8F0FC; Padding: 14,0,14,0; TextAlignment: Start; }
 .version-dialog-format { Weight: 1; Height: 34; Background: #F0F4FA; Hover: #E8F0FC; FontSize: 12; TextAlignment: Center; }
-.version-dialog-format-active { Background: #DDEAFF; Foreground: #0B5BCB; }
+.version-dialog-format-active { Background: #E7F0FF; Foreground: #0B5BCB; }
 .version-dialog-categories { Orientation: Vertical; Weight: 1; Spacing: 4; }
 .version-dialog-category { Height: 32; }

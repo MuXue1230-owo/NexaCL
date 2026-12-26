@@ -89,7 +89,9 @@ public sealed partial class NativeAccountService : IAccountLaunchAccess, IAsyncD
         using var writer = AccountProtocol.Request(0);
         writer.String(_profiles.NativeProfilePath); writer.LaunchProfileSet(_profiles.NativeInitialProfiles);
         writer.String(_policy.CountryCode); writer.String(AppContext.BaseDirectory); writer.Int32((int)(_log?.MaximumLevel ?? LogLevel.Info));
-        var response = await Endpoint.InvokeAsync(writer.Finish()).ConfigureAwait(false);
+        var request = writer.Finish();
+        _log?.Debug("Account", "Loading persisted launch profiles.");
+        var response = await Endpoint.InvokeAsync(request).ConfigureAwait(false);
         using var reader = new ServiceWireReader(response); reader.End();
         // The owner flushes the initial public roster before replying. Failures and
         // repair diagnostics still arrive through the owner's normal log bridge.

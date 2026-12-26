@@ -88,6 +88,17 @@ internal static partial class Program
         foreach (string key in new[] { "ResourceGame", "ResourceLoader", "ResourceTag" })
             AssertTrue(FindByKey(f.Fixture.Shell, f.Scene, key).IsClickable);
         AssertTrue(f.Fixture.Shell.Tree.GetComponent<XsrUiOverlayLayer>(f.Page.Find("ResourceFilterDialog"))!.IsModal);
+        var panel = FindByKey(f.Fixture.Shell, f.Scene, "ResourceFilters").Rect;
+        AssertClose(FindByKey(f.Fixture.Shell, f.Scene, "ResourceFilterCancel").Rect.X,
+            FindByKey(f.Fixture.Shell, f.Scene, "ResourceGame").Rect.X);
+        foreach (string key in new[] { "ResourceGame", "ResourceTag", "ResourceFilterClear", "ResourceHideInstalled",
+            "ResourceHideLibraries", "ResourceFilterCancel", "ResourceFilterApply" })
+        {
+            var item = FindByKey(f.Fixture.Shell, f.Scene, key).Rect;
+            AssertTrue(item.X >= panel.X + 16 && item.Y >= panel.Y + 16);
+            AssertTrue(item.X + item.Width <= panel.X + panel.Width - 16);
+            AssertTrue(item.Y + item.Height <= panel.Y + panel.Height - 16);
+        }
         f.Click("ResourceLoader"); f.RenderFrames(1);
         f.Click("ResourceFilterOption.fabric"); f.RenderFrames(1);
         f.Click("ResourceFilterCancel"); f.RenderFrames(1);

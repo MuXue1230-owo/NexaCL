@@ -3,8 +3,8 @@
 <Text Key="privacy.dismiss" Content="知道了" />
 <Text Key="privacy.scope" Content="必要遥测记录启动、运行故障、更新与灰度检查。每条记录只含时间、事件类型、版本、系统、架构和结果。&#10;&#10;诊断信息还包含脱敏错误堆栈、耗时、资源占用、功能使用、模组清单、加载器版本和游戏设置变化。正式版可随时关闭，CI、Alpha 和 Beta 必须开启。&#10;&#10;两档均不上传账户、文件路径或日志正文。" />
 <Text Key="identity.generated" Content="首次保存时生成" />
-<Text Key="identity.isolated" Content="游戏目录：此实例（点击改为共享）" />
-<Text Key="identity.shared" Content="游戏目录：共享根目录（点击改为隔离）" />
+<Text Key="identity.isolated" Content="独立目录 · 切换为共享" />
+<Text Key="identity.shared" Content="共享目录 · 切换为独立" />
 <Text Key="identity.starred" Content="已收藏 · 点击取消" />
 <Text Key="identity.unstarred" Content="收藏此实例" />
 <Text Key="identity.notLaunched" Content="本次启动器尚未启动此实例" />

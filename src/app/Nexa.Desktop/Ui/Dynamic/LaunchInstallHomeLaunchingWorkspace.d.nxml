@@ -4,7 +4,7 @@
       <ProgressRing Key="LaunchProgressFill" Value="{state launch.launching.fraction}" Label="启动进度" Indeterminate="{data indeterminate}" Width="40" Height="40" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,24,0,0" />
       <Text Key="LaunchingTitle" Localize="false" Content="{state launch.launching.title}" Class="layout-LaunchingPage-LaunchingTitle" />
       <Text Key="LaunchingName" Localize="false" Content="{state launch.launching.name}" Class="layout-LaunchingPage-LaunchingName" />
-      <StackPanel Key="LaunchingBody" Class="layout-LaunchingPage-LaunchingBody">
+      <StackPanel Key="LaunchingBody" StableContent="true" Class="layout-LaunchingPage-LaunchingBody">
         <ContentHost Key="LaunchProgressTrack" Class="layout-LaunchingPage-LaunchProgressTrack" Height="40" IsVisible="false">
           </ContentHost>
         <StackPanel Key="LaunchingStageRow" Class="layout-LaunchingPage-LaunchingStageRow">

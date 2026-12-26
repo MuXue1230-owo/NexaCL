@@ -169,10 +169,13 @@ internal sealed partial class AvaloniaUiSceneNodeControl
         _textActions?.SetValue(_node.Entity, value);
     }
 
-    private FormattedText FormatInput(string text, IBrush? foreground = null) => new(
+    internal static XsrUiColor InputForeground(XsrUiColor foreground, XsrUiColorScheme scheme) =>
+        foreground.Alpha == 0 ? scheme.Foreground(new(43, 51, 64)) : foreground;
+
+    private FormattedText FormatInput(string text, IBrush foreground) => new(
         text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
         ThemeTypeface((FontWeight)(int)(_node.VisualStyle.FontWeight > 0 ? _node.VisualStyle.FontWeight : 400)), _node.VisualStyle.FontSize > 0 ? _node.VisualStyle.FontSize : 14,
-        foreground ?? (IBrush?)Brush(_node.VisualStyle.Foreground) ?? Brushes.Black);
+        foreground);
 
     private double[] InputCaretPositions(string text)
     {
@@ -214,8 +217,9 @@ internal sealed partial class AvaloniaUiSceneNodeControl
         double available = Math.Max(1, rect.Width - 24);
         _textOffset = Math.Clamp(_textOffset, Math.Max(0, cursor - available), Math.Max(0, cursor));
         double x = 12 - _textOffset;
+        IBrush ink = Brush(InputForeground(style.Foreground, _node.ColorScheme))!;
         FormattedText formatted = FormatInput(presented.Length == 0 ? input.Placeholder : presented,
-            presented.Length == 0 ? Brush(_node.ColorScheme.Foreground(new(96, 108, 124))) : null);
+            presented.Length == 0 ? Brush(_node.ColorScheme.Foreground(new(96, 108, 124)))! : ink);
         double y = (rect.Height - formatted.Height) / 2;
         Rect cursorRect = new(x + cursor, Math.Max(4, y), 1, Math.Min(22, rect.Height - 8));
         if (cursorRect != TextCursorRectangle) { TextCursorRectangle = cursorRect; _inputMethod?.NotifyCursorChanged(); }
@@ -238,7 +242,7 @@ internal sealed partial class AvaloniaUiSceneNodeControl
                 if (input.Preedit.Length > 0)
                 {
                     double from = presentedCarets[caret];
-                    context.DrawLine(new Pen(Brush(style.Foreground), 1), new Point(x + from, rect.Height - 7), new Point(x + cursor, rect.Height - 7));
+                    context.DrawLine(new Pen(ink, 1), new Point(x + from, rect.Height - 7), new Point(x + cursor, rect.Height - 7));
                 }
             }
         }

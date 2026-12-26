@@ -58,7 +58,9 @@ internal sealed partial class AvaloniaUiSceneNodeControl
             using (context.PushOpacity(progress))
             {
                 context.DrawRectangle(ThemeGradient(_node.BackgroundGradient) ?? Brush(accent), null, new RoundedRect(box, new CornerRadius(5)));
-                var pen = new Pen(Brush(new(255, 255, 255)), 2);
+                // Honor a theme's explicit pale fill while keeping the mark visible.
+                bool lightFill = 299 * accent.Red + 587 * accent.Green + 114 * accent.Blue >= 150000;
+                var pen = new Pen(Brush(lightFill ? new XsrUiColor(24, 29, 37) : new XsrUiColor(255, 255, 255)), 2);
                 context.DrawLine(pen, new(box.X + 5, box.Y + 10), new(box.X + 9, box.Y + 14));
                 context.DrawLine(pen, new(box.X + 9, box.Y + 14), new(box.X + 16, box.Y + 6));
             }

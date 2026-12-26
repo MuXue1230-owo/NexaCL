@@ -35,6 +35,7 @@ internal sealed partial class WardrobePageController : IDisposable
     private readonly Dictionary<string, string> _presentation = DesktopWardrobeText.Defaults(library: false);
     private Dictionary<string, string> _applied = [];
     private string _copyStamp = "";
+    private double _measuredContentHeight, _measuredRailHeight;
     private double _trackHeight = Required(DesktopWardrobeText.Metric("track").MinHeight);
     private readonly XsrUiShell _shell;
     private readonly DesktopUiIntentSink _intents;
@@ -153,62 +154,15 @@ internal sealed partial class WardrobePageController : IDisposable
             trackWidth = capeTrack.ViewportWidth;
         if (_viewport != _shell.Renderer.Viewport || _skinOffset != skinOffset || _capeOffset != capeOffset || _trackWidth != trackWidth) _dirty = true;
         _trackWidth = trackWidth;
-        // Budget both tracks from their parent viewport, never from card-driven content extent.
-        // This keeps measurement stable while status rows appear and disappear.
-        if (_viewport == _shell.Renderer.Viewport &&
-            _shell.Renderer.TryGetScrollSnapshot(_nodes["WardrobeContent"], out var contentViewport))
+        if (_visible && _viewport == _shell.Renderer.Viewport &&
+            _shell.Renderer.TryGetScrollSnapshot(_nodes["WardrobeContent"], out var contentViewport) &&
+            _shell.Renderer.TryGetScrollSnapshot(_nodes["WardrobeProfileRail"], out var railViewport))
         {
-            var content = _shell.Tree.GetComponent<XsrUiElement>(_nodes["WardrobeContent"])!;
-            double fixedHeight = content.Padding.Vertical;
-            int visibleChildren = 0;
-            foreach (var child in _shell.Tree.Children(_nodes["WardrobeContent"]))
-            {
-                var element = _shell.Tree.GetComponent<XsrUiElement>(child)!;
-                if (!element.IsVisible) continue;
-                visibleChildren++;
-                if (child != _nodes["WardrobeSkinTrack"] && child != _nodes["WardrobeCapeTrack"])
-                    fixedHeight += (element.Height ?? 0) + element.Padding.Vertical + element.Margin.Vertical;
-            }
-            fixedHeight += Math.Max(0, visibleChildren - 1) *
-                _shell.Tree.GetComponent<XsrUiStackPanel>(_nodes["WardrobeContent"])!.Spacing;
-            var metric = DesktopWardrobeText.Metric("track");
-            double trackHeight = Math.Max(Required(metric.MinHeight), (contentViewport.ViewportHeight - fixedHeight) / 2);
-            double height = Math.Clamp(trackHeight - metric.Margin.Top, Required(metric.MinHeight), Required(metric.MaxHeight));
-            if (_trackHeight != trackHeight)
-            {
-                _trackHeight = trackHeight;
-                foreach (string track in new[] { "WardrobeSkinTrack", "WardrobeCapeTrack" }) _presentation[track + "_height"] = Number(trackHeight);
-                _dirty = true;
-            }
-            if (Math.Abs(height - _cardHeight) > .5)
-            {
-                _cardHeight = height;
-                _cardWidth = CardWidth(height);
-                SetCardMetrics();
-                _dirty = true;
-            }
+            _measuredContentHeight = contentViewport.ViewportHeight;
+            _measuredRailHeight = railViewport.ViewportHeight;
+            _dirty |= SizePanels(_measuredContentHeight, _measuredRailHeight);
         }
-        if (_shell.Renderer.TryGetScrollSnapshot(_nodes["WardrobeProfileRail"], out var railViewport))
-        {
-            var rail = _shell.Tree.GetComponent<XsrUiElement>(_nodes["WardrobeProfileRail"])!;
-            double reserved = rail.Padding.Vertical;
-            int count = 0;
-            foreach (var child in _shell.Tree.Children(_nodes["WardrobeProfileRail"]))
-            {
-                var element = _shell.Tree.GetComponent<XsrUiElement>(child)!;
-                if (!element.IsVisible) continue;
-                count++;
-                if (child != _nodes["WardrobeCurrentCard"])
-                    reserved += (element.Height ?? 0) + element.Padding.Vertical + element.Margin.Vertical;
-            }
-            reserved += Math.Max(0, count - 1) * DesktopWardrobeText.Metric("rail").Spacing;
-            var card = _shell.Tree.GetComponent<XsrUiElement>(_nodes["WardrobeCurrentCard"])!;
-            double height = Math.Max(Required(DesktopWardrobeText.Metric("current-card").MinHeight), railViewport.ViewportHeight - reserved - card.Padding.Vertical);
-            if (card.Height != height)
-            {
-                _presentation["WardrobeCurrentCard_height"] = Number(height); _dirty = true;
-            }
-        }
+        else _measuredContentHeight = _measuredRailHeight = 0;
         long selections = Volatile.Read(ref _selectionEvents), rosters = Volatile.Read(ref _rosterEvents);
         if (_visible && (_loaded || _observedIdentity is null) && !_dirty && _pending.IsEmpty
             && selections == _seenSelectionEvents && rosters == _seenRosterEvents
@@ -511,6 +465,7 @@ internal sealed partial class WardrobePageController : IDisposable
             ProjectCard(card);
         }
         ReloadWorkspace();
+        PreparePanelGeometry();
         _shell.Tree.MarkDirty(Page, XsrUiDirtyKinds.Paint);
         _skinOffset = Scroll("WardrobeSkins").OffsetX; _capeOffset = Scroll("WardrobeCapes").OffsetX;
     }
@@ -625,6 +580,85 @@ internal sealed partial class WardrobePageController : IDisposable
         if (!Same(data, card.Projection)) { _dynamic.Reload(card.Container, DesktopMarkup.Dynamic("WardrobeCard.d.nxml", data)); card.Projection = data; }
         if (card.Apply.IsAssigned) _dynamic.Reload(card.Apply, DesktopMarkup.Dynamic("WardrobeCardApply.d.nxml", ApplyProjection(card.Card)));
     }
+    private bool SizePanels(double contentHeight, double railHeight)
+    {
+        bool changed = false;
+        // Budget both tracks from their parent viewport, never from card-driven content extent.
+        // This keeps measurement stable while status rows appear and disappear.
+        if (contentHeight > 0)
+        {
+            var content = _shell.Tree.GetComponent<XsrUiElement>(_nodes["WardrobeContent"])!;
+            double fixedHeight = content.Padding.Vertical;
+            int visibleChildren = 0;
+            foreach (var child in _shell.Tree.Children(_nodes["WardrobeContent"]))
+            {
+                var element = _shell.Tree.GetComponent<XsrUiElement>(child)!;
+                if (!element.IsVisible) continue;
+                visibleChildren++;
+                if (child != _nodes["WardrobeSkinTrack"] && child != _nodes["WardrobeCapeTrack"])
+                    fixedHeight += (element.Height ?? 0) + element.Padding.Vertical + element.Margin.Vertical;
+            }
+            fixedHeight += Math.Max(0, visibleChildren - 1) *
+                _shell.Tree.GetComponent<XsrUiStackPanel>(_nodes["WardrobeContent"])!.Spacing;
+            var metric = DesktopWardrobeText.Metric("track");
+            double trackHeight = Math.Max(Required(metric.MinHeight), (contentHeight - fixedHeight) / 2);
+            double height = Math.Clamp(trackHeight - metric.Margin.Top, Required(metric.MinHeight), Required(metric.MaxHeight));
+            if (_trackHeight != trackHeight)
+            {
+                _trackHeight = trackHeight;
+                foreach (string track in new[] { "WardrobeSkinTrack", "WardrobeCapeTrack" }) _presentation[track + "_height"] = Number(trackHeight);
+                changed = true;
+            }
+            if (Math.Abs(height - _cardHeight) > .5)
+            {
+                _cardHeight = height;
+                _cardWidth = CardWidth(height);
+                SetCardMetrics();
+                changed = true;
+            }
+        }
+        if (railHeight > 0)
+        {
+            var rail = _shell.Tree.GetComponent<XsrUiElement>(_nodes["WardrobeProfileRail"])!;
+            double reserved = rail.Padding.Vertical;
+            int count = 0;
+            foreach (var child in _shell.Tree.Children(_nodes["WardrobeProfileRail"]))
+            {
+                var element = _shell.Tree.GetComponent<XsrUiElement>(child)!;
+                if (!element.IsVisible) continue;
+                count++;
+                if (child != _nodes["WardrobeCurrentCard"])
+                    reserved += (element.Height ?? 0) + element.Padding.Vertical + element.Margin.Vertical;
+            }
+            reserved += Math.Max(0, count - 1) * DesktopWardrobeText.Metric("rail").Spacing;
+            var card = _shell.Tree.GetComponent<XsrUiElement>(_nodes["WardrobeCurrentCard"])!;
+            double height = Math.Max(Required(DesktopWardrobeText.Metric("current-card").MinHeight), railHeight - reserved - card.Padding.Vertical);
+            if (card.Height != height)
+            {
+                _presentation["WardrobeCurrentCard_height"] = Number(height); changed = true;
+            }
+        }
+        return changed;
+    }
+
+    // The first scene has no scroll snapshots yet. Derive the same content boxes
+    // from the current shell and the newly applied header, rail and button facts.
+    // This also avoids measuring a resized viewport with the previous frame's height.
+    private void PreparePanelGeometry()
+    {
+        if (_measuredContentHeight > 0 && _measuredRailHeight > 0)
+        {
+            if (SizePanels(_measuredContentHeight, _measuredRailHeight)) ReloadWorkspace();
+            return;
+        }
+        if (!_shell.Renderer.TryGetLayoutFacts(_shell.Content, out var host) ||
+            !_shell.Renderer.TryGetLayoutFacts(_shell.TitleBar, out var title)) return;
+        double available = _viewport.Height - (title.Height ?? 0) - title.Padding.Vertical -
+            title.Margin.Vertical - host.Padding.Vertical - host.Margin.Vertical;
+        double Height(string key) => available - _shell.Tree.GetComponent<XsrUiElement>(_nodes[key])!.Padding.Vertical;
+        if (SizePanels(Height("WardrobeContent"), Height("WardrobeProfileRail"))) ReloadWorkspace();
+    }
+
     private void ApplyResponsiveLayout()
     {
         if (_viewport == _shell.Renderer.Viewport) return;

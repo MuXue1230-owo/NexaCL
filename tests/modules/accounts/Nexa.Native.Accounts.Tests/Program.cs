@@ -22,11 +22,13 @@ Console.WriteLine("PASS: native base storage initialized");
 var rosterId = store.Resolve(AccountStateContract.ProfilesKey);
 var profiles = store.ReadCollection<LaunchProfileView>(rosterId);
 Check(profiles.Items.Count == 2 && profiles.Revision > 0, "Initial roster was not replicated.");
-Check(logging.GetSnapshot().Count(entry => entry.Module == "Account" && entry.Level == LogLevel.Info
-    && entry.Message == "Profile load completed count=2 available=True") == 1,
-    "The initial profile count must reach the client log exactly once.");
-Check(logging.GetSnapshot().Any(entry => entry.Level == LogLevel.Debug
-    && entry.Message == "Loading persisted launch profiles."), "The owner lost its debug diagnostics.");
+var loadEvents = logging.GetSnapshot().Where(entry => entry.Module == "Account"
+    && entry.Message is "Loading persisted launch profiles." or "Profile load completed count=2 available=True");
+Check(loadEvents.Select(entry => (entry.Level, entry.Message)).SequenceEqual(new[]
+    {
+        (LogLevel.Debug, "Loading persisted launch profiles."),
+        (LogLevel.Info, "Profile load completed count=2 available=True")
+    }), "Expected a single start and success summary in that order.");
 Check(accounts.SelectedIndex == 0, "Initial selection was not replicated.");
 Check(!string.Join('\n', store.CaptureSnapshot().Entries.Select(entry => entry.Value)).Contains(secret, StringComparison.Ordinal), "Credentials entered public state.");
 var privateProfile = await accounts.GetProfileAsync(1);
@@ -135,7 +137,7 @@ static XsrStateStore UpgradeStore()
 }
 static async Task VerifyEmptyRosterDiagnosticsAsync()
 {
-    foreach (var level in new[] { LogLevel.Info, LogLevel.Warn })
+    foreach (var level in new[] { LogLevel.Debug, LogLevel.Info, LogLevel.Warn })
     {
         var state = UpgradeStore();
         using var log = new LogService(state) { MaximumLevel = level };
@@ -143,21 +145,28 @@ static async Task VerifyEmptyRosterDiagnosticsAsync()
         client.AttachHttp(new HttpClient(new NetworkPolicy()));
         await client.Initialization.WaitAsync(TimeSpan.FromSeconds(10));
         Check(client.GetViews().Count == 0 && client.SelectedIndex == -1, "Empty roster changed during initialization.");
-        Check(log.GetSnapshot().Count(entry => entry.Module == "Account" && entry.Level == LogLevel.Info
-            && entry.Message == "Profile load completed count=0 available=True") == (level == LogLevel.Info ? 1 : 0),
+        var entries = log.GetSnapshot();
+        Check(entries.Count(entry => entry.Module == "Account" && entry.Level == LogLevel.Debug
+            && entry.Message == "Loading persisted launch profiles.") == (level == LogLevel.Debug ? 1 : 0),
+            "The initial diagnostic must respect the caller's log level.");
+        Check(entries.Count(entry => entry.Module == "Account" && entry.Level == LogLevel.Info
+            && entry.Message == "Profile load completed count=0 available=True") == (level == LogLevel.Warn ? 0 : 1),
             "Empty account startup must follow the caller's log level.");
     }
     Console.WriteLine("PASS: empty roster summary follows the configured level and is logged once");
 }
 static async Task VerifyFailureDiagnosticsAsync()
 {
-    var state = UpgradeStore(); using var log = new LogService(state);
+    var state = UpgradeStore(); using var log = new LogService(state) { MaximumLevel = LogLevel.Debug };
     await using var client = new NativeAccountService(state, new InvalidStore(), log);
     client.AttachHttp(new HttpClient(new NetworkPolicy()));
     bool rejected = false;
     try { await client.Initialization.WaitAsync(TimeSpan.FromSeconds(10)); }
     catch (InvalidOperationException) { rejected = true; }
     Check(rejected, "Invalid profile path was accepted.");
+    var first = log.GetSnapshot().First(entry => entry.Module == "Account");
+    Check(first.Level == LogLevel.Debug && first.Message == "Loading persisted launch profiles.",
+        "The initial request must be logged before the owner's rejection.");
     Check(!log.GetSnapshot().Any(entry => entry.Message.StartsWith("Profile load completed", StringComparison.Ordinal)),
         "A rejected initialization produced a successful load summary.");
     Check(log.GetSnapshot().Any(entry => entry.Module == "Account" && entry.Level == LogLevel.Error
