@@ -58,7 +58,7 @@ internal static class ResourceCases
         {
             byte[] jar = second ? SecondJar : FirstJar;
             string n = second ? "2" : "1";
-            return FormattableString.Invariant($"""
+            return FormattableString.Invariant($$"""
                 {"source":"modrinth","id":"NativeV{{n}}","projectId":"Native01","number":"{{n}}.0",
                 "channel":"release","name":"Native fixture","published":"2026-01-0{{n}}T00:00:00Z",
                 "games":["1.20.1"],"loaders":["fabric"],"dependencies":[],"changelog":"native changelog",
@@ -97,11 +97,11 @@ internal static class ResourceCases
         string favorites = Path.Combine(directory, "native-resource-favorites.json");
         await client.ConfigureResourcesAsync(favorites, token: token);
         var search = await client.QueryResourceSearchQueryAsync(new(Text: "native") { Provider = ResourceProvider.Modrinth }, token);
-        if (!search.IsSuccess) throw new InvalidDataException("Native catalog search failed: " + search.Error?.Code);
+        if (!search.IsSuccess) throw new InvalidDataException("Native catalog search failed: " + search.Error?.Code.Value);
         var project = search.Value!.Projects.Single();
         if (project.Title != "Native Fixture" || project.Id != ProjectId) throw new InvalidDataException("Native provider search lost parsed metadata.");
         var detail = await client.QueryResourceDetailQueryAsync(new(ProjectId, "1.20.1", "fabric") { Sources = [new(ResourceProvider.Modrinth, ProjectId)] }, token);
-        if (!detail.IsSuccess) throw new InvalidDataException("Native catalog detail failed: " + detail.Error?.Code);
+        if (!detail.IsSuccess) throw new InvalidDataException("Native catalog detail failed: " + detail.Error?.Code.Value);
         var changes = await client.QueryResourceChangelogQueryAsync(new(new(ResourceProvider.Modrinth, ProjectId), "NativeV2"), token);
         if (detail.Value!.Versions.Count != 2 || !changes.IsSuccess || changes.Value!.Text != "native changelog")
             throw new InvalidDataException("Native provider detail/changelog did not use typed metadata.");
@@ -125,7 +125,7 @@ internal static class ResourceCases
         var mod = new ResourceModInstallCommand(new(ResourceProvider.Modrinth, ProjectId), "NativeV1", new(root, "native-fabric"));
         var plan = await client.QueryResourceModPlanQueryAsync(new(mod), token);
         if ((await client.DispatchResourceModInstallCommandAsync(mod with { ExpectedPlanFingerprint = "stale" }, token)).IsSuccess) throw new InvalidDataException("Native install accepted a stale dependency plan.");
-        if (!plan.IsSuccess) throw new InvalidDataException("Native resource plan failed: " + plan.Error?.Code);
+        if (!plan.IsSuccess) throw new InvalidDataException("Native resource plan failed: " + plan.Error?.Code.Value);
         mod = mod with { ExpectedPlanFingerprint = ResourceInstallPlanIdentity.Fingerprint(plan.Value!.Versions) };
         if (plan.Value!.Versions.Single().Id != "NativeV1" || !(await client.DispatchResourceModInstallCommandAsync(mod, token)).IsSuccess)
             throw new InvalidDataException("Native dependency plan/install lost its admitted version.");
