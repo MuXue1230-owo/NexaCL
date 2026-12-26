@@ -14,6 +14,7 @@ from manifest import release_channel, unique_object
 from metadata import LAUNCHER_REPOSITORY as REPOSITORY, UPDATE_REPOSITORY
 from sign import FINGERPRINT, gpg, import_public, keyring
 from verify import expected_names
+from release_archive import fetch_recovery
 
 REPOSITORIES = (REPOSITORY, UPDATE_REPOSITORY, "Nexa-MC/NexaCL", "Nexa-MC/PCL-N")
 ROOT = Path(__file__).resolve().parents[2]
@@ -143,10 +144,11 @@ def fetch(history, version):
         imported = set()
         catalogs = []
         for number, repository in enumerate(REPOSITORIES):
+            # Recovery drafts must not consume the bounded public history window.
             listing = work / f"releases-{number}"
             try:
                 download(f"https://api.github.com/repos/{repository}/releases?per_page={HISTORY_LIST_LIMIT}&page=1",
-                         listing, HISTORY_LIST_BYTES, authenticated=True)
+                         listing, HISTORY_LIST_BYTES, authenticated=repository not in (REPOSITORY, UPDATE_REPOSITORY))
             except urllib.error.HTTPError as error:
                 if error.code == 404:
                     continue
@@ -181,7 +183,14 @@ def fetch(history, version):
             for rid in RIDS:
                 name = package_name(value, rid)
                 path = destination / name
-                download(base + name, path, assets[name]["size"])
+                try:
+                    download(base + name, path, assets[name]["size"])
+                except urllib.error.HTTPError as error:
+                    if error.code != 404 or repository != REPOSITORY:
+                        raise
+                    # Only a pinned, already authenticated release may use recovery.
+                    # Draft bytes are verified against the signed public manifest.
+                    fetch_recovery(repository, value, path, assets)
                 if path.stat().st_size != assets[name]["size"] or digest(path) != assets[name]["sha256"]:
                     raise ValueError("Historical package did not match authenticated bytes")
             accepted += 1

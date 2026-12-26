@@ -10,7 +10,7 @@ from manifest import release_channel
 from metadata import LAUNCHER_REPOSITORY as SOURCE, UPDATE_REPOSITORY as DESTINATION
 from release_notes import get_release, require_notes
 from sign import verify_signatures
-from delta import INDEX_NAME, digest, validate_index
+from delta import INDEX_NAME, canonical_order, digest, validate_index
 from delta_history import uses_archived_publisher
 from verify import expected_names
 from refresh_sidecars import refreshable, upload_order
@@ -232,7 +232,9 @@ def recent_tags():
             _, channel = identity(release.get("tag_name"))
         except (ValueError, TypeError):
             continue
-        selected.setdefault(channel, release["tag_name"])
+        tag = release["tag_name"]
+        if channel not in selected or canonical_order(tag.removeprefix("v")) > canonical_order(selected[channel].removeprefix("v")):
+            selected[channel] = tag
     return list(selected.values())
 
 

@@ -136,7 +136,10 @@ class HistoryFetchTests(unittest.TestCase):
         self.calls.append(url)
         if url == self.listing_url or url in self.extra_catalogs:
             response = self.extra_catalogs[url] if url in self.extra_catalogs else (self.raw_listing if self.raw_listing is not None else json.dumps(self.records).encode())
-            self.assertEqual("Bearer fixture-token", request.get_header("Authorization"))
+            if any(url.startswith(f"https://api.github.com/repos/{repo}/") for repo in (history.REPOSITORY, history.UPDATE_REPOSITORY)):
+                self.assertIsNone(request.get_header("Authorization"))
+            else:
+                self.assertEqual("Bearer fixture-token", request.get_header("Authorization"))
         else:
             self.assertIsNone(request.get_header("Authorization"))
             if url == self.manifest_url and url not in self.responses:
@@ -300,6 +303,27 @@ class HistoryFetchTests(unittest.TestCase):
             self.fetch()
         self.assertEqual([self.listing_url, self.manifest_url, self.signature_url], self.calls)
         self.assertEqual([], list(self.output.iterdir()))
+
+    def test_retired_package_is_restored_only_against_authenticated_manifest(self):
+        target = self.asset_base + package_name(PREVIOUS, RIDS[0])
+        payload = self.responses[target]
+        self.responses[target] = urllib.error.HTTPError(target, 404, "retired", {}, None)
+
+        def recovered(repo, version, destination, signed):
+            self.assertEqual((history.REPOSITORY, PREVIOUS), (repo, version))
+            self.assertEqual(expected_names(PREVIOUS), set(signed))
+            destination.write_bytes(payload)
+
+        with patch.object(history, "fetch_recovery", side_effect=recovered) as archive:
+            self.fetch()
+            archive.assert_called_once()
+
+    def test_recovery_cannot_replace_publisher_hash(self):
+        target = self.asset_base + package_name(PREVIOUS, RIDS[0])
+        self.responses[target] = urllib.error.HTTPError(target, 404, "retired", {}, None)
+        with patch.object(history, "fetch_recovery", side_effect=lambda repo, value, path, signed: path.write_bytes(b"wrong")):
+            with self.assertRaisesRegex(ValueError, "authenticated bytes"):
+                self.fetch()
 
     def test_downloaded_package_size_and_hash_are_still_checked(self):
         target = self.asset_base + package_name(PREVIOUS, RIDS[0])

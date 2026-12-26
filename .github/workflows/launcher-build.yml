@@ -171,4 +171,9 @@ jobs:
           python3 eng/release/release_notes.py publish --repository "$GITHUB_REPOSITORY" \
             --tag "$GITHUB_REF_NAME" --version "$PRODUCT_VERSION" --channel "$VERSION_CHANNEL" \
             --notes-file release-metadata/RELEASE.md --assets-directory artifacts
-
+      # GITHUB_TOKEN publications do not trigger a subsequent release workflow.
+      - name: Preserve verified recovery drafts and retire older full packages
+        if: needs.metadata.outputs.release == 'true' && needs.metadata.outputs.channel != 'ci'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 eng/release/retire_packages.py --repository "$GITHUB_REPOSITORY" --apply

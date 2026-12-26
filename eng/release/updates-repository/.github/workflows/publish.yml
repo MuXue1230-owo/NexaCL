@@ -17,7 +17,7 @@ jobs:
   publish:
     if: github.repository == 'MuXue1230-owo/NexaCL-Update'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,3 +39,7 @@ jobs:
           python publisher/eng/release/publish_updates.py \
             --destination "$GITHUB_REPOSITORY" --tag "$RELEASE_TAG" \
             --public-key "$GITHUB_WORKSPACE/GPG-PUBLIC-KEY.asc"
+      - name: Verify and retire superseded full packages in this mirror
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python publisher/eng/release/retire_packages.py --repository "$GITHUB_REPOSITORY" --apply

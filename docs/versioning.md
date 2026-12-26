@@ -26,3 +26,20 @@ commit identifiers and checks both identities.
 `eng/xsr/Xsr.Version.props` defines the source default, independently of GitHub Release publication status. The official entry point supplies the product version to Host and UI, whose native image versions are fixed independently. Engine image versions, the Sidecar version, and shared NuGet versions are managed separately from Alpha sequence numbers.
 
 Each public version identifies immutable bytes. Source changes require a new release version. [Release metadata](../eng/release/metadata.py) derives the channel and product identity from Git refs. [UpdateVersion](../src/modules/updates/Nexa.Services.Updates.Contracts/Updates/UpdateVersion.cs) defines version ordering.
+
+### Channel downloads and differential history
+
+The website and each distribution repository offer the highest canonical public
+version in each of the alpha, beta and stable channels. Drafts, CI builds and
+publication order do not affect version ordering. A release with a missing or
+unverified replacement must not cause the previous packages to be retired.
+
+After publication, CI verifies the publisher signatures and signed manifest of
+the replacement and the superseded packages, archives the exact eighteen full
+packages in an unpublished recovery draft in the same repository and checks the
+uploaded bytes before removing just those eighteen public assets. Deltas, update
+indexes, signed manifests, signatures, checksums, independent Sidecars, release
+notes and tags remain public. No release or tag is deleted or rewritten.
+If an upload is interrupted a retry can reuse only identical bytes. The signed
+manifest remains authoritative when building future deltas from a recovery draft.
+The updater only accepts the existing pinned publishers.

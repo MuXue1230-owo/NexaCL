@@ -211,9 +211,10 @@ class UpdateRepositoryPublicationTests(unittest.TestCase):
     def test_schedule_selects_one_public_release_per_channel(self):
         rows = [{"tag_name": tag, "draft": draft} for tag, draft in [
             ("v2.0.0.ci.abcdef", False), ("v2.0.0.beta.3", True), ("v2.0.0.beta.2", False),
-            ("v2.0.0.alpha.34", False), ("v2.0.0.alpha.35", False), ("v2.0.0.beta.1", False), ("v2.0.0", False)]]
+            ("v2.0.0.alpha.34", False), ("v2.0.0.alpha.35", False), ("v2.0.0.beta.1", False),
+            ("v2.0.0.alpha.100", False), ("v2.0.0", False)]]
         with patch.object(publish_updates, "api", return_value=rows):
-            self.assertEqual(["v2.0.0.beta.2", "v2.0.0.alpha.35", "v2.0.0"], publish_updates.recent_tags())
+            self.assertEqual(["v2.0.0.beta.2", "v2.0.0.alpha.100", "v2.0.0"], publish_updates.recent_tags())
 
 
 if __name__ == "__main__":

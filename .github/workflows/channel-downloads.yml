@@ -1,0 +1,52 @@
+name: Verify channel downloads
+on:
+  push:
+    branches: ['codex/release-retention*']
+    paths:
+      - 'eng/release/**'
+      - '.github/workflows/channel-downloads.yml'
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Retire superseded full packages after publisher checks and recovery readback
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: channel-downloads
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'MuXue1230-owo/NexaCL'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event_name == 'release' && 'main' || github.sha }}
+      - run: python3 -m unittest discover -s eng/release -p 'test_*.py'
+      - name: Verify channel replacements and retirement candidates
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.apply)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 eng/release/retire_packages.py --repository "$GITHUB_REPOSITORY"
+  retain:
+    needs: verify
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.apply && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Verify, archive and retire superseded full packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 eng/release/retire_packages.py --repository "$GITHUB_REPOSITORY" --apply
