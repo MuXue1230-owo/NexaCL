@@ -33,6 +33,9 @@ internal static partial class Program
                 AssertEqual("api.github.com", request.RequestUri.Host);
                 if (launcherMissing && path == "/repos" + launcher + "/releases") return null;
                 AssertEqual("/repos" + repository + "/releases", path);
+                if (launcherMissing && request.RequestUri.Query == "?per_page=10&page=1")
+                    return "[{\"draft\":true}]"u8.ToArray();
+                AssertEqual(launcherMissing ? "?per_page=10&page=2" : "?per_page=10&page=1", request.RequestUri.Query);
                 return Encoding.UTF8.GetBytes($$"""[{"draft":false,"tag_name":"v{{version}}","assets":[{"name":"Nexa-Sidecars-linux-x64.json"}]}]""");
             }
             AssertEqual("github.com", request.RequestUri.Host);
@@ -105,9 +108,12 @@ internal static partial class Program
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
-            return Task.FromResult(reply(request) is { } content
+            var response = reply(request) is { } content
                 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content) }
-                : new HttpResponseMessage(HttpStatusCode.NotFound));
+                : new HttpResponseMessage(HttpStatusCode.NotFound);
+            if (request.RequestUri!.PathAndQuery == "/repos/MuXue1230-owo/NexaCL-Update/releases?per_page=10&page=1")
+                response.Headers.TryAddWithoutValidation("Link", "<https://untrusted.invalid/>; rel=\"next\"");
+            return Task.FromResult(response);
         }
     }
     private sealed class SidecarTestVerifier(Func<bool> reject) : IUpdateSignatureVerifier

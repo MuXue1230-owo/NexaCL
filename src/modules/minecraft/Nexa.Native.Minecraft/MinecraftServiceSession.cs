@@ -140,10 +140,10 @@ internal sealed partial class MinecraftServiceSession : IAsyncDisposable
             return [];
         }
         if (_instances is null) throw new InvalidOperationException("Minecraft service has not initialized.");
-        if (operation is >= MinecraftServiceProtocol.ManageInstanceExportOptionsSave and <= MinecraftServiceProtocol.ManageInstanceWorldDataPackOrderCommand or MinecraftServiceProtocol.LanDiscover or MinecraftServiceProtocol.ContentInspect or MinecraftServiceProtocol.ScriptExport or MinecraftServiceProtocol.ResourcePackSet or MinecraftServiceProtocol.ClearContentTrash)
+        if (operation is >= MinecraftServiceProtocol.ManageInstanceExportOptionsSave and <= MinecraftServiceProtocol.ManageInstanceRoomServerCommand or MinecraftServiceProtocol.LanDiscover or MinecraftServiceProtocol.ContentInspect or MinecraftServiceProtocol.ScriptExport or MinecraftServiceProtocol.ResourcePackSet or MinecraftServiceProtocol.ClearContentTrash)
             return await ExecuteManagementAsync(operation, reader, token).ConfigureAwait(false);
         if (operation == MinecraftServiceProtocol.ResourceConfigure) return await ConfigureResourcesAsync(reader, token).ConfigureAwait(false);
-        if (operation is >= MinecraftServiceProtocol.ResourceResourceNetworkPolicyQuery and <= MinecraftServiceProtocol.ResourceResourceModpackUpdateCommand or MinecraftServiceProtocol.ResourceInspectModpack)
+        if (operation is >= MinecraftServiceProtocol.ResourceResourceNetworkPolicyQuery and <= MinecraftServiceProtocol.ResourceRestoreFavorites or MinecraftServiceProtocol.ResourceInspectModpack)
             return await ExecuteResourceOperationAsync(operation, reader, token).ConfigureAwait(false);
         if (operation is >= MinecraftServiceProtocol.LibraryConfigure and <= MinecraftServiceProtocol.LibraryRememberRenamed or MinecraftServiceProtocol.LibraryClone) return await ExecuteLibraryAsync(operation, reader, token).ConfigureAwait(false);
         if (operation == MinecraftServiceProtocol.EnvironmentFacts) return await ReadEnvironmentFactsAsync(reader, token).ConfigureAwait(false);

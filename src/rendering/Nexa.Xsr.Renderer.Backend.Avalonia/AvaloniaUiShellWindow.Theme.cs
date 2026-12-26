@@ -37,15 +37,9 @@ public sealed partial class AvaloniaUiShellWindow
         _nativeWindowIcons = nativeIcons.Window; _nativeTrayIcons = nativeIcons.Tray;
         if (previous is not null) previous.ReturnNativeIcons(previousWindowIcons, previousTrayIcons);
         else { previousWindowIcons?.Dispose(); previousTrayIcons?.Dispose(); }
-        AvaloniaUiBrandImages? brand = prepared.TakeBrand();
-        if (brand is not null)
-        {
-            AvaloniaUiBrandImages? retired = SwapOwnedBrandImages(brand);
-            if (previous is not null) previous.ReturnBrand(retired);
-            else retired?.Dispose();
-        }
-        _presentedBrandDark = null;
-        ApplyBrandTheme(_committedBrandDark ?? false);
+        AvaloniaUiBrandImages? retired = SwapOwnedBrandImages(prepared.TakeBrand() ?? _builtinBrandImages);
+        if (previous is not null) previous.ReturnBrand(retired);
+        else retired?.Dispose();
         _surface.ApplyThemeResources(prepared);
         PresentedThemeMaterial = prepared.Appearance.WindowMaterial;
         // Window decoration/layer ownership remains unchanged. Never recreate the window to change material.

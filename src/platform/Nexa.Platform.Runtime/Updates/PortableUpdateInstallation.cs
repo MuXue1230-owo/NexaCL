@@ -22,6 +22,18 @@ public static partial class PortableUpdateInstallation
     public static string? Root => IsElevated ? null : ResolveRoot(Environment.ProcessPath,
         Environment.GetEnvironmentVariable("APPIMAGE"));
 
+    // Unlike the update capability this is only a location, never authority to
+    // launch a helper. An AppImage stores user files beside its original image.
+    public static string? DataRoot => ResolveDataRoot(Environment.ProcessPath,
+        OperatingSystem.IsLinux() ? Environment.GetEnvironmentVariable("APPIMAGE") : null);
+
+    internal static string? ResolveDataRoot(string? executable, string? appImage)
+    {
+        if (OperatingSystem.IsLinux() && !string.IsNullOrWhiteSpace(appImage) && Path.IsPathFullyQualified(appImage))
+            return Path.GetDirectoryName(Path.GetFullPath(appImage));
+        return ResolveRoot(executable);
+    }
+
     internal static string? ResolveRoot(string? executable, string? appImage = null)
     {
         if (string.IsNullOrEmpty(executable) || !string.IsNullOrEmpty(appImage)) return null;
@@ -41,7 +53,27 @@ public static partial class PortableUpdateInstallation
             if (!IsSlot(leaf)) return null;
             root = System.IO.Path.GetDirectoryName(root)!;
         }
-        return IsSystemPath(root) ? null : root;
+        return IsSystemPath(root) || HasInstallerMarker(root) ? null : root;
+    }
+
+    // Both Windows installers allow custom directories. The marker can only
+    // deny portable handling. AutomaticUpdateHost owns system authorization.
+    internal static bool HasInstallerMarker(string path)
+    {
+        string root = System.IO.Path.TrimEndingDirectorySeparator(path);
+        if (Marked(root)) return true;
+        return IsSlot(System.IO.Path.GetFileName(root)) && System.IO.Path.GetDirectoryName(root) is { } owner && Marked(owner);
+
+        static bool Marked(string directory)
+        {
+            try
+            {
+                _ = File.GetAttributes(System.IO.Path.Combine(directory, "NexaCL.install"));
+                return true;
+            }
+            catch (Exception missing) when (missing is FileNotFoundException or DirectoryNotFoundException) { return false; }
+            catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException) { return true; }
+        }
     }
 
     internal static bool IsSystemPath(string path)

@@ -33,6 +33,8 @@ Console.WriteLine("PASS: native provider runtime configured");
 var offline = await accounts.GetProfileAsync(0);
 var identity = await accounts.ResolveAsync(0, offline.Value);
 Check(identity.IsSuccess && identity.Value.PlayerName == "FixturePlayer" && identity.Value.PlayerUuid == Nexa.Services.Minecraft.Launch.MinecraftOfflineIdentity.LegacyMismatchedUuid("FixturePlayer") && identity.Value.OfflineSkinPng.Length == 65536 && identity.Value.OfflineSkinPng[0] == 42, "Offline launch resolution or its bounded binary texture payload changed.");
+await VerifyLocalWardrobeAsync(accounts);
+profiles = store.ReadCollection<LaunchProfileView>(rosterId);
 var selected = await accounts.SelectAsync(new(1, profiles.Revision));
 Check(selected.IsSuccess && accounts.SelectedIndex == 1, "Selection completed before its state became visible.");
 var missing = await accounts.SelectAsync(new(99, profiles.Revision));
@@ -90,6 +92,33 @@ await accounts.DisposeAsync();
 await VerifyFailureDiagnosticsAsync();
 if (OperatingSystem.IsWindows()) await VerifyLegacyProfileUpgradeAsync();
 Console.WriteLine("Independent native account runtimes passed storage, privileged identity, typed queries, revisions, HTTP policy, cancellation and drained shutdown.");
+
+static async Task VerifyLocalWardrobeAsync(NativeAccountService client)
+{
+    var root = Directory.CreateTempSubdirectory("nexa-wardrobe-");
+    try
+    {
+        // Synthetic solid blue 64×32 RGBA texture, unrelated to any actual player.
+        byte[] cape = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAAAQklEQVR42u3QQREAAAQAMHcq6ygWPdhjBRZZPZ+FAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQcD9gAV6e6QB3Wr+8AAAAAElFTkSuQmCC");
+        string path = Path.Combine(root.FullName, "本地 披风.png");
+        await File.WriteAllBytesAsync(path, cape);
+        var before = await client.QueryAccountWardrobeQueryAsync(new());
+        Check(before.IsSuccess && before.Value.Identity.Kind == LaunchProfileKind.Offline, "Offline wardrobe was not available.");
+        var preview = await client.QueryAccountWardrobeOfflineQueryAsync(new(before.Value.Identity, path, AccountWardrobeTextureKind.Cape, false));
+        Check(preview.IsSuccess && preview.Value.Image.Bytes.Span.SequenceEqual(cape), "Native preview lost local PNG bytes.");
+        File.Delete(path);
+        var command = new AccountWardrobeSetOfflineCommand(before.Value.Identity, AccountWardrobeTextureKind.Cape, preview.Value.Image.Bytes.ToArray(), false);
+        Check((await client.DispatchAccountWardrobeSetOfflineCommandAsync(command)).IsSuccess, "Native offline command failed.");
+        var after = await client.QueryAccountWardrobeQueryAsync(new());
+        Check(after.IsSuccess && after.Value.Current?.Cape is { } image && image.Bytes.Span.SequenceEqual(cape), "The updated offline cape was not projected.");
+        var profile = await client.GetProfileAsync(0);
+        Check(profile.IsSuccess && profile.Value.OfflineSkinPng.Length == 65536 && profile.Value.OfflineCapePng.SequenceEqual(cape),
+            "Offline edits changed another slot.");
+        Check(!(await client.DispatchAccountWardrobeSetOfflineCommandAsync(command)).IsSuccess, "Stale wardrobe admission was accepted.");
+        Console.WriteLine("PASS: native private wardrobe preview, isolated write and stale replay protection");
+    }
+    finally { root.Delete(recursive: true); }
+}
 
 static XsrStateStore UpgradeStore()
 {

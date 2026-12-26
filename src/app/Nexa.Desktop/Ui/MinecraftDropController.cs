@@ -16,6 +16,7 @@ internal sealed class MinecraftDropController : IDisposable
     private readonly XsrCommandRouter _library;
     private readonly XsrStateStore _store;
     private readonly DesktopFeedbackService _feedback;
+    internal Func<bool>? IsInteractionBlocked { get; init; }
     private readonly CancellationTokenSource _lifetime = new();
     private int _busy;
     private bool _disposed;
@@ -32,16 +33,26 @@ internal sealed class MinecraftDropController : IDisposable
 
     private void OnDrop(IReadOnlyList<string> paths)
     {
-        if (_disposed) return;
+        if (_disposed || IsInteractionBlocked?.Invoke() == true) return;
         if (paths.Count != 1) { _feedback.Error(ProductPresentationText.Raw("native.drop.single-item")); return; }
         if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0) return;
         var snapshot = (MinecraftLibrarySnapshot?)_store.ReadAppliedValue(_store.Resolve(MinecraftLibraryContract.StateKey));
         _ = InspectAsync(paths[0], snapshot?.RootDirectory, snapshot?.SelectedInstanceId ?? "");
     }
 
+    internal void OpenVersionFolder(string path)
+    {
+        _platform.PostToWindow(() =>
+        {
+            if (_disposed || Interlocked.CompareExchange(ref _busy, 1, 0) != 0) return;
+            var library = (MinecraftLibrarySnapshot?)_store.ReadAppliedValue(_store.Resolve(MinecraftLibraryContract.StateKey));
+            _ = InspectAsync(path, library?.RootDirectory, library?.SelectedInstanceId ?? "", requireVersion: true);
+        });
+    }
+
     internal void OpenFile(string file)
     {
-        if (_disposed) return;
+        if (_disposed || IsInteractionBlocked?.Invoke() == true) return;
         if (!DesktopActivation.TryFile(file, out string admitted)) { _feedback.Error(ProductPresentationText.Raw("native.drop.invalid-path")); return; }
         lock (_activationGate)
         {
@@ -68,7 +79,7 @@ internal sealed class MinecraftDropController : IDisposable
         PumpFileActivations();
     }
 
-    private async Task InspectAsync(string path, string? target, string instanceId)
+    private async Task InspectAsync(string path, string? target, string instanceId, bool requireVersion = false)
     {
         bool awaitingChoice = false;
         try
@@ -78,6 +89,8 @@ internal sealed class MinecraftDropController : IDisposable
             if (_disposed) return;
             if (!result.IsSuccess) { _feedback.Error(result.Error?.Message ?? ProductPresentationText.Raw("native.drop.read-folder")); return; }
             var item = result.Value!;
+            if (requireVersion && item.Kind != MinecraftFolderKind.Version)
+            { _feedback.Error(ProductPresentationText.Raw("native.drop.read-folder")); return; }
             if (item.Kind is MinecraftFolderKind.Modpack or MinecraftFolderKind.Jar && target is null)
             { _feedback.Error(ProductPresentationText.Raw("native.drop.select-root")); return; }
             if (item.Modpack is { } pack && target is not null)

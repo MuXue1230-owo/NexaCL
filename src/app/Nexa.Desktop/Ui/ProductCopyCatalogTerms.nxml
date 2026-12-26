@@ -139,7 +139,7 @@
     <Text Key="catalog.copy.d9363eeb833c6cfc" Content="每行一个参数，应用后用于下次启动。" Localize="false" />
     <Text Key="catalog.copy.daa6d02a55bc3de9" Content="资源" Localize="false" />
     <Text Key="catalog.copy.db913a6827ebd709" Content="官方优先" Localize="false" />
-    <Text Key="catalog.copy.dd29c4ef967a202e" Content="诊断信息 · 用户体验改进计划" Localize="false" />
+    <Text Key="catalog.copy.dd29c4ef967a202e" Content="额外共享诊断信息" Localize="false" />
     <Text Key="catalog.copy.de6811e73d403172" Content="更新日志" Localize="false" />
     <Text Key="catalog.copy.df3d58c7d84b85f2" Content="设置" Localize="false" />
     <Text Key="catalog.copy.dfbad24e7f4a9cb8" Content="较高" Localize="false" />

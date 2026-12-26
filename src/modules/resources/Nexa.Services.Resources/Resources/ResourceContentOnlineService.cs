@@ -110,7 +110,7 @@ public sealed class ResourceContentOnlineService(ResourceInstanceService instanc
             var project = detail.Project with { Kind = kind };
             string? translationNotice = null;
             // List batches only project name/version/update facts. Translate descriptions when the detail consumes them.
-            if (preloaded is null && translations is not null && string.IsNullOrWhiteSpace(project.ChineseDescription))
+            if (preloaded is null && catalog is not WorkerResourceCatalog && translations is not null && string.IsNullOrWhiteSpace(project.ChineseDescription))
             {
                 var translated = await translations.ReadAsync(new(sources[0], project.Description), token).ConfigureAwait(false);
                 project = project with { ChineseDescription = translated.Description };

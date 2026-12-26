@@ -572,6 +572,8 @@ internal static partial class Program
             await startup.InvokeAsync(() =>
             {
                 Capture("resources");
+                Emit(f.Intents, "ui.resources.action", resources!.Find("ResourceFilterButton"));
+                surface!.CommitScene(); Capture("resources-filters");
                 Emit(f.Intents, "ui.resources.action", resources!.Find("ResourceLoader"));
                 surface!.CommitScene(); Capture("resources-loader");
                 Emit(f.Intents, "ui.navigation.launch"); surface.CommitScene();

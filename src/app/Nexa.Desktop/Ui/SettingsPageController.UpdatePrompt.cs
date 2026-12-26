@@ -26,7 +26,7 @@ internal sealed partial class SettingsPageController
     /// <summary>The launcher update the user deferred to closing that is not installed yet; the
     /// host installs it after the window has closed.</summary>
     internal (string Version, string Channel)? PendingCloseUpdate =>
-        _updateOnClose && !UpdateNeedsRestart && _updateOffer is { } offer && _updateOfferChannel is ("alpha" or "beta" or "stable")
+        _updateOnClose && !UpdateNeedsRestart && _updateOffer is { IsRequired: false } offer && _updateOfferChannel is ("alpha" or "beta" or "stable")
             ? (offer.Version, _updateOfferChannel) : null;
 
     internal void ConfigureBackgroundUpdates(bool needsAuthorization, Action restartInTray)
@@ -46,6 +46,7 @@ internal sealed partial class SettingsPageController
 
     private void AdvanceBackgroundUpdate()
     {
+        if (_requiredTarget is not null) { PresentRequiredUpdate(); return; }
         if (!_backgroundUpdates || _automaticUpdates is null || _instanceDirectory is not null) return;
         if (_backgroundOfferPending && _automaticStatus is not null && _automaticReading is null)
         {
@@ -74,7 +75,7 @@ internal sealed partial class SettingsPageController
     {
         if (_automaticUpdates is null || AutomaticUpdateInProgress) return;
         _automaticRecoveryAttempted = true;
-        _automaticInstalling = _automaticUpdates.InstallAsync(version, channel, _updateStop.Token);
+        _automaticInstalling = InstallQueuedLauncherAsync(_automaticUpdates, version, channel, _updateStop.Token);
         WakeOnPlatformCompletion(_automaticInstalling);
         _updateStatus = CustomCopy("update.installing");
         if (_selected == "advanced") RefreshUpdateCard();
@@ -86,6 +87,11 @@ internal sealed partial class SettingsPageController
         bool background = _backgroundInstall;
         _afterLauncherInstall = AfterLauncherInstall.None;
         _backgroundInstall = false;
+        if (_requiredTarget is not null)
+        {
+            _requiredInstallFailed = !succeeded || !RequiredUpdateReady;
+            return;
+        }
         if (!succeeded)
         {
             if (after != AfterLauncherInstall.None) _feedback.Error(CustomCopy("update.incomplete"));
@@ -106,7 +112,8 @@ internal sealed partial class SettingsPageController
         // Never displace another decision; retry on a later frame once it is answered.
         if (!_feedback.TryShowDecisionDialog("launcher.update.prompt", title, message, CustomCopy("update.prompt.now"),
             CustomCopy("update.prompt.on-close"), accepted => { if (accepted) UpdateLauncherNow(); else DeferUpdateToClose(); },
-            out _, localizeMessage: false, localizeTitle: false))
+            out _, localizeMessage: false, localizeTitle: false,
+            icon: ready ? DesktopDialogIcon.Complete : DesktopDialogIcon.Download))
         {
             _pendingUpdatePrompt = ready;
             return;

@@ -491,6 +491,7 @@ public sealed partial class AvaloniaUiShellWindow : Window
         // UpdateChromeForState re-reads RenderScaling at call time anyway.
         if (e.Property == BoundsProperty || e.Property == Window.WindowStateProperty || e.Property == ActualTransparencyLevelProperty)
             UpdateChromeForState(WindowState is WindowState.Maximized or WindowState.FullScreen);
+        if (e.Property == BoundsProperty && IsVisible && !_closeAnimationStarted) RememberNormalPlacement();
         if (e.Property == Window.WindowStateProperty)
         {
             if (WindowState != WindowState.Minimized) _lastNonMinimizedState = WindowState;

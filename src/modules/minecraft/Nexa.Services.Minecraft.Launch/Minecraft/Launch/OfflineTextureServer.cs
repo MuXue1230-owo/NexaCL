@@ -21,6 +21,10 @@ internal sealed class OfflineTextureServer : IDisposable
     private readonly string _prefix = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(24));
     internal (string Server, string Metadata) Register(MinecraftLaunchIdentity identity)
     {
+        if (identity.Mode != MinecraftLaunchIdentityMode.Offline || identity.AccessToken != "0"
+            || identity.AuthServer is not null || identity.Nide8ServerId is not null
+            || identity.OfflineSkinPng.Length == 0 && identity.OfflineCapePng.Length == 0)
+            throw new InvalidDataException("Only explicitly customized offline identities can register local textures.");
         if (identity.OfflineSkinPng.Length > 1_048_576 || identity.OfflineCapePng.Length > 1_048_576) throw new InvalidDataException("Offline texture byte budget exceeded.");
         identity = identity with { OfflineSkinPng = identity.OfflineSkinPng.ToArray(), OfflineCapePng = identity.OfflineCapePng.ToArray() };
         string identityKey = identity.PlayerUuid + ":" + identity.PlayerName + ":" + identity.OfflineSlim + ":"
@@ -79,13 +83,13 @@ internal sealed class OfflineTextureServer : IDisposable
                 var image = PngImage.TryCreate(bytes);
                 if (image is null || image.Width is < 64 or > 512 || image.Width % 64 != 0 || (kind == "SKIN" ? image.Height != image.Width && image.Height * 2 != image.Width : image.Height * 2 != image.Width)) throw new InvalidDataException("离线材质尺寸无效。");
                 string hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
-                string texturePath = "/" + _prefix + "/textures/" + hash;
+                string texturePath = "/" + _prefix + "/" + session + "textures/" + hash;
                 if (!_responses.ContainsKey(texturePath) && !pendingTextures.ContainsKey(texturePath))
                 {
                     if (_textureBytes + pendingBytes + bytes.Length > 32 * 1024 * 1024) throw new InvalidDataException("离线材质缓存已达到 32 MiB，请重启启动器。");
                     pendingBytes += bytes.Length; pendingTextures.Add(texturePath, bytes);
                 }
-                var texture = new JsonObject { ["url"] = root + "textures/" + hash };
+                var texture = new JsonObject { ["url"] = server + "textures/" + hash };
                 if (kind == "SKIN" && slim) texture["metadata"] = new JsonObject { ["model"] = "slim" };
                 textures[kind] = texture;
             }

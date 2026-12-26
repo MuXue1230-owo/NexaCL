@@ -46,6 +46,22 @@ internal static partial class Program
         AvaloniaUiRasterPool undersized = new(511, 10);
         AssertTrue(undersized.Acquire(blue, false, 8, out full, out _) is null && full);
         AssertEqual(0L, undersized.Retained.DecodeAttempts);
+        // Keep one idle bitmap independently of active admission. Reacquiring
+        // an idle image moves its bytes back to the active side of the budget.
+        AvaloniaUiRasterPool idle = new(2048, 4, idleByteBudget: 512);
+        using (var visible = AssertNotNull(idle.Acquire(blue, false, 8, out _, out _)))
+        {
+            using (AssertNotNull(idle.Acquire(red, false, 8, out _, out _))) { }
+            using (AssertNotNull(idle.Acquire(red, false, 8, out _, out _))) { }
+            AssertEqual(2L, idle.Retained.DecodeAttempts);
+            using (AssertNotNull(idle.Acquire(green, false, 8, out _, out _))) { }
+            AssertEqual(2, idle.Retained.Entries);
+            AssertEqual(1, idle.Retained.Leases);
+            AssertEqual(1L, idle.Retained.DisposedBitmaps);
+        }
+        AssertEqual(512L, idle.Retained.Bytes);
+        idle.TrimIdle();
+        AssertEqual(3L, idle.Retained.DisposedBitmaps);
         VerifyRasterVisibilityAndRetry(blue, red);
         Console.WriteLine("PASS: shared raster leases, byte/count budgets, LRU, visibility, decode failure and capacity retry");
     }

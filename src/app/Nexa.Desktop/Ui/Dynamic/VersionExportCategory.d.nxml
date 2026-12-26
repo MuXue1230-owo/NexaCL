@@ -1,0 +1,3 @@
+<nxml-dynamic>
+  <CheckBox Key="{data key}" Label="{data label}" Content="{data label}" Checked="{data selected}" Localize="false" Command="ui.versions.export-category" Class="version-base version-dialog-category" />
+</nxml-dynamic>

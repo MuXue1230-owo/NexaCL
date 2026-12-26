@@ -1,9 +1,48 @@
+using System.Text;
 using Nexa.Xsr.Renderer;
 
 namespace Nexa.Xsr.Renderer.Nxml.Tests;
 
 internal static partial class Program
 {
+    private static void ExternalAssetsUseBoundedRightSizedReads()
+    {
+        const int characterLimit = 1024 * 1024;
+        string file = Path.GetTempFileName();
+        try
+        {
+            AssertEqual("", NxmlComponentLibrary.ReadFile(file));
+            const string sample = """<Node Content="启动 🎮" />""";
+            foreach (Encoding encoding in new Encoding[] { Encoding.UTF8, Encoding.Unicode, Encoding.BigEndianUnicode, Encoding.UTF32 })
+            {
+                File.WriteAllText(file, sample, encoding);
+                AssertEqual(sample, NxmlComponentLibrary.ReadFile(file));
+            }
+
+            // Small startup assets must not reserve the full character budget for every read.
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int index = 0; index < 16; index++) AssertEqual(sample, NxmlComponentLibrary.ReadFile(file));
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            AssertTrue(allocated < 1024 * 1024);
+
+            string maximum = new('a', characterLimit);
+            File.WriteAllText(file, maximum);
+            AssertEqual(maximum, NxmlComponentLibrary.ReadFile(file));
+            File.AppendAllText(file, "b");
+            AssertThrows<NxmlCompileException>(() => NxmlComponentLibrary.ReadFile(file));
+
+            // The UTF-32 preamble also counts toward the independent four MiB file limit.
+            File.WriteAllText(file, maximum[..^1], Encoding.UTF32);
+            AssertEqual(characterLimit - 1, NxmlComponentLibrary.ReadFile(file).Length);
+            File.WriteAllText(file, maximum, Encoding.UTF32);
+            AssertThrows<NxmlCompileException>(() => NxmlComponentLibrary.ReadFile(file));
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
     private static void ExternalComponentsComposeWithoutGeneratedTypes()
     {
         var library = new NxmlComponentLibrary(new Dictionary<string, string>

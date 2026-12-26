@@ -15,12 +15,16 @@ internal interface IVersionDirectoryEffects
     void ArmDirectoryDoubleClick(Action openDirectory) { }
     void CancelDirectoryDoubleClick() { }
     Task OpenDirectoryAsync(string directory) => Task.CompletedTask;
+    bool CanImportVersion => false;
+    void ImportVersion(string folder) { }
     bool CanImportModpack => false;
     Task<string?> PickModpackFileAsync() => Task.FromResult<string?>(null);
     void ImportModpack(string file) { }
 }
-internal sealed class NativeVersionDirectoryEffects(AvaloniaUiPlatformActions actions, Action<string>? importModpack = null) : IVersionDirectoryEffects
+internal sealed class NativeVersionDirectoryEffects(AvaloniaUiPlatformActions actions, Action<string>? importModpack = null, Action<string>? importVersion = null) : IVersionDirectoryEffects
 {
+    public bool CanImportVersion => importVersion is not null;
+    public void ImportVersion(string folder) => importVersion?.Invoke(folder);
     public bool CanImportModpack => importModpack is not null;
     public Task<string?> PickModpackFileAsync() => actions.PickModpackFileAsync();
     public void ImportModpack(string file) => importModpack?.Invoke(file);
@@ -85,8 +89,9 @@ internal sealed partial class VersionSelectionController : IDisposable
         Page = NxmlUiLoader.LoadDetached(DesktopMarkup.Load("VersionSelectionPage.nxml"), shell.Tree, store);
         var slots = Nodes(Page);
         _workspace = Append(slots["VersionSelectionWorkspace"], "VersionSelectionWorkspace.d.nxml", new()
-        { ["loading"] = "false", ["path"] = "", ["name"] = "", ["named"] = "false", ["count"] = "", ["status"] = "", ["empty"] = "false", ["importModpack"] = Flag(effects?.CanImportModpack == true) });
+        { ["loading"] = "false", ["path"] = "", ["name"] = "", ["named"] = "false", ["count"] = "", ["status"] = "", ["empty"] = "false", ["exportEnabled"] = "false" });
         _dropdown = Append(slots["VersionDirectoryWorkspace"], "VersionDirectoryDropdown.d.nxml", PopupData());
+        _dialog = Append(slots["VersionDialogWorkspace"], "VersionSelectionDialog.d.nxml", DialogData());
         foreach (var pair in Nodes(Page)) _entities[pair.Key] = pair.Value;
         shell.Tree.SetComponent(_entities["LibraryVersionRows"], new XsrUiFocusNavigation(NavigateVersionFocus));
         Publish("list.visible", true);
@@ -142,19 +147,18 @@ internal sealed partial class VersionSelectionController : IDisposable
             return;
         }
         if (command == "ui.page.back" || command.StartsWith("ui.navigation.", StringComparison.Ordinal))
-        { Interlocked.Increment(ref _viewEpoch); CloseDropdown(false); return; }
+        { Interlocked.Increment(ref _viewEpoch); CloseDialog(false); CloseDropdown(false); return; }
+        if (HandleLibraryDialog(command, e.Intent.Source)) return;
         if (command == "ui.versions.directories")
         {
             if (_chooseDirectories) CloseDropdown();
             else OpenDropdown(IsKeyboard(e.Intent.Source));
         }
         else if (command == "ui.versions.dismiss") CloseDropdown();
-        else if (command == "ui.versions.browse" && !_picking) _pending = BrowseAsync();
-        else if (command == "ui.versions.import-modpack" && !_picking) _pending = ImportModpackAsync();
         else if (command == "ui.versions.add-path")
         {
             string path = _shell.Tree.GetComponent<XsrUiTextInput>(_entities["LibraryDirectoryInput"])!.ReadDraft().Trim();
-            _pending = Dispatch(MinecraftLibraryRoutes.Directory, new MinecraftLibraryDirectoryCommand(path, true), closeChooser: true);
+            if (path.Length > 0) BeginNaming(path, adding: true);
         }
         else if (command == "ui.versions.refresh") _pending = Dispatch(MinecraftLibraryRoutes.Refresh, new MinecraftLibraryRefreshCommand());
         else if (command == "ui.versions.select" && _versions.TryGetValue(e.Intent.Source, out var version))
@@ -179,16 +183,8 @@ internal sealed partial class VersionSelectionController : IDisposable
         {
             MinecraftLibraryDirectory directory = Snapshot.Directories.First(item => item.Path == edited);
             if (directory.IsOfficial) return;
-            _editingRoot = edited;
-            Publish("rename.visible", true); ProjectPopup();
-            _shell.Renderer.SetTextInputValue(_entities["LibraryNameInput"], directory.Name);
-            _shell.Renderer.Focus(_entities["LibraryNameInput"], IsKeyboard(e.Intent.Source));
+            BeginNaming(edited, adding: false);
         }
-        else if (command == "ui.versions.rename-save" && _editingRoot is { } renamed)
-            _pending = Dispatch(MinecraftLibraryRoutes.Rename, new MinecraftLibraryRenameCommand(renamed,
-                _shell.Tree.GetComponent<XsrUiTextInput>(_entities["LibraryNameInput"])!.ReadDraft()), closeChooser: true);
-        else if (command == "ui.versions.rename-cancel")
-        { _editingRoot = null; Publish("rename.visible", false); ProjectPopup(); FocusDirectory(); }
     }
 
     private async Task OpenVersionDirectoryAsync(string directory)
@@ -196,36 +192,6 @@ internal sealed partial class VersionSelectionController : IDisposable
         try { await _effects!.OpenDirectoryAsync(directory).ConfigureAwait(false); }
         catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
         { if (!_disposed) _feedback.Error(Format("FolderFailure", new() { ["error"] = error.Message }), localizeMessage: false); }
-    }
-
-    private async Task ImportModpackAsync()
-    {
-        if (_effects is not { CanImportModpack: true } effects) return;
-        _picking = true;
-        try
-        {
-            if (await effects.PickModpackFileAsync().ConfigureAwait(false) is { Length: > 0 } file && !_disposed)
-                effects.ImportModpack(file);
-        }
-        catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
-        { if (!_disposed) _feedback.Error(error.Message, localizeMessage: false); }
-        finally { _picking = false; }
-    }
-
-    private async Task BrowseAsync()
-    {
-        if (_effects is null) { OpenDropdown(false, manualAdd: true); return; }
-        _picking = true;
-        long epoch = _viewEpoch;
-        try
-        {
-            string? path = await _effects.PickDirectoryAsync().ConfigureAwait(false);
-            if (!_disposed && epoch == Interlocked.Read(ref _viewEpoch) && path is not null)
-                await Dispatch(MinecraftLibraryRoutes.Directory, new MinecraftLibraryDirectoryCommand(path, true), closeChooser: true).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException and not AccessViolationException)
-        { if (!_disposed) _feedback.Error(Copy("folder.failed")); }
-        finally { _picking = false; }
     }
 
     private async Task Dispatch<T>(XsrSemanticId route, T command, bool closeChooser = false, bool returnHome = false) where T : notnull
@@ -257,10 +223,12 @@ internal sealed partial class VersionSelectionController : IDisposable
         bool visible = _shell.Stage.Navigation.Current == Page;
         if (_wasVisible && !visible) { Interlocked.Increment(ref _viewEpoch); ClearTransferSelection(); }
         _wasVisible = visible;
-        if (!visible) { CloseDropdown(false); Interlocked.Exchange(ref _pendingCloseChooser, 0); return; }
+        if (!visible) { CloseDialog(false); CloseDropdown(false); Interlocked.Exchange(ref _pendingCloseChooser, 0); return; }
+        UpdateLibraryDialog();
         int pending = Interlocked.Exchange(ref _pendingCloseChooser, 0);
         if (pending != 0 && Interlocked.Read(ref _pendingEpoch) == Interlocked.Read(ref _viewEpoch))
         {
+            CloseDialog();
             CloseDropdown();
             if (pending == 2)
             {
@@ -307,7 +275,7 @@ internal sealed partial class VersionSelectionController : IDisposable
             ["status"] = status,
             ["loading"] = Flag(snapshot.IsLoading),
             ["empty"] = Flag(shown.Count == 0),
-            ["importModpack"] = Flag(_effects?.CanImportModpack == true)
+            ["exportEnabled"] = Flag(CanExport && snapshot.Instances.Any(item => item.Id == snapshot.SelectedInstanceId))
         });
         Publish("directory.name", name); Publish("directory.path", current.Path); Publish("directory.named", current.HasName);
         Publish("list.count", count); Publish("list.empty", shown.Count == 0); Publish("list.status", status);
@@ -365,6 +333,7 @@ internal sealed partial class VersionSelectionController : IDisposable
         if (_shell.Tree.IsAlive(_entities["LibraryVersionRows"]))
             _shell.Tree.SetComponent<XsrUiFocusNavigation>(_entities["LibraryVersionRows"], null);
         CloseDropdown(false);
+        CloseDialog(false); _dynamic.Remove(_dialog);
         _dynamic.Remove(_dropdown); _dynamic.Remove(_workspace); _views.Clear();
         _disposed = true; Interlocked.Increment(ref _viewEpoch); _lifetime.Cancel();
         _intents.IntentEmitted -= OnIntent; _shell.Renderer.FramePreparing -= OnFrame; _lifetime.Dispose();

@@ -27,6 +27,12 @@ public sealed record AccountWardrobeSnapshot(AccountWardrobeIdentity Identity, L
 public sealed record AccountWardrobeQuery;
 public sealed record AccountWardrobeSkinQuery(AccountWardrobeIdentity Identity, string Path, bool IsSlim);
 public sealed record AccountWardrobeSkinPreview(PngImage Image, bool IsSlim, string FileName);
+/// <summary>Private launcher-only preview of a user-selected offline PNG.</summary>
+public sealed record AccountWardrobeOfflineQuery(AccountWardrobeIdentity Identity, string Path,
+    AccountWardrobeTextureKind Kind, bool IsSlim);
+/// <summary>Replaces one offline texture. Empty bytes explicitly reset that slot.</summary>
+public sealed record AccountWardrobeSetOfflineCommand(AccountWardrobeIdentity Identity, AccountWardrobeTextureKind Kind,
+    byte[] PngBytes, bool IsSlim);
 public sealed record AccountWardrobeUploadSkinCommand(AccountWardrobeIdentity Identity, byte[] PngBytes,
     string FileName, bool IsSlim);
 /// <summary>A null cape ID removes the current cape.</summary>
@@ -58,4 +64,6 @@ public static class AccountWardrobeContract
     public static readonly XsrSemanticId ApplyCard = XsrSemanticId.Parse("accounts.wardrobe.apply_card");
     public static readonly XsrSemanticId ApplyPublic = XsrSemanticId.Parse("accounts.wardrobe.apply_public");
     public static readonly XsrSemanticId ReadTexture = XsrSemanticId.Parse("accounts.wardrobe.read_texture");
+    public static readonly XsrSemanticId PreviewOffline = XsrSemanticId.Parse("accounts.wardrobe.preview_offline");
+    public static readonly XsrSemanticId SetOffline = XsrSemanticId.Parse("accounts.wardrobe.set_offline");
 }

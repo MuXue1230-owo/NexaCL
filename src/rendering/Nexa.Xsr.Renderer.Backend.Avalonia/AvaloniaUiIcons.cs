@@ -37,6 +37,9 @@ internal static class AvaloniaUiIcons
         ["nexa/copy"] = ["M8 8h12v13H8zM4 16H3V3h12v1"],
         ["nexa/send"] = ["M3 4l18 8-18 8 3-8Z", "M6 12h7"],
         ["nexa/chat"] = ["M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H9l-6 3V7a3 3 0 0 1 3-3ZM8 9h8m-8 4h5"],
+        ["nexa/headphones"] = ["M3 15v-3a9 9 0 0 1 18 0v3", "M8 13H5a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h3ZM16 13h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3Z"],
+        ["nexa/mic"] = ["M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0Z", "M5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6"],
+        ["nexa/mic-off"] = ["M3 3l18 18", "M9.6 3.2A3 3 0 0 1 15 5v6M9 9v2a3 3 0 0 0 4.6 2.5", "M5 10v1a7 7 0 0 0 11.8 5.1M19 10v1q0 1-.3 2M12 18v4M9 22h6"],
         ["nexa/players"] = ["M12 8a4 4 0 1 0-8 0 4 4 0 1 0 8 0M2 20v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1", "M16 4a4 4 0 0 1 0 8m2 3a5 5 0 0 1 4 5"],
         ["nexa/shield"] = ["M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z", "M8 11l3 3 5-5"],
         ["nexa/network"] = ["M3 8a14 14 0 0 1 18 0M6 12a9 9 0 0 1 12 0M9 16a5 5 0 0 1 6 0M12 20h.1"],
@@ -45,6 +48,7 @@ internal static class AvaloniaUiIcons
         ["nexa/bookmark"] = ["M6 3h12v18l-6-4-6 4Z"],
         ["nexa/folder-open"] = ["M3 18V5h6l2 2h8v3", "M3 19l3-8h16l-3 8Z"],
         ["lucide/download"] = ["M12 3v12", "m7 10 5 5 5-5", "M5 16v4h14v-4"],
+        ["lucide/cloud"] = ["M6.5 19h11a4.5 4.5 0 0 0 .3-9 6.5 6.5 0 0 0-12.5-.5A4.8 4.8 0 0 0 6.5 19Z"],
         ["lucide/star"] = ["m12 3 2.8 5.7 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9Z"],
         // https://github.com/lucide-icons/lucide/blob/main/icons/store.svg (ISC).
         ["lucide/store"] =

@@ -83,9 +83,11 @@ internal static partial class Program
         using var http = new HttpClient(new ResourceHttp(request =>
         {
             calls++;
-            AssertEqual("/translate/modrinth", request.RequestUri!.AbsolutePath);
-            AssertEqual("?project_id=ABC123", request.RequestUri.Query);
-            return new(HttpStatusCode.OK) { Content = new StringContent("{\"original\":\"Renderer\",\"translated\":\"渲染优化\"}") };
+            AssertEqual("/v2/launcher/resources/translation", request.RequestUri!.AbsolutePath);
+            AssertEqual("api.pcln.top", request.RequestUri.Host);
+            AssertTrue(request.RequestUri.Query.Contains("id=ABC123&originalHash=", StringComparison.Ordinal));
+            AssertFalse(request.RequestUri.Query.Contains("Renderer", StringComparison.Ordinal));
+            return WorkerReply("translation", "\"original\":\"Renderer\",\"translatedDescription\":\"渲染优化\"");
         }));
         using var cache = new ResourceOnlineInformationCache();
         var query = new ResourceTranslationQuery(new(ResourceProvider.Modrinth, "ABC123"), "Renderer");
@@ -151,36 +153,47 @@ internal static partial class Program
 
     private static async ValueTask ResourceIconsCannotBypassDisabledProvidersThroughMirrorAvatars()
     {
-        int actual = 0;
+        List<string> hosts = [];
         var preferences = new NetworkPreferences { CurseForgeProviderEnabled = false };
-        using var pool = new NetworkHttpClientPool(() => preferences, (_, _) => new ResourceHttp(_ =>
+        using var pool = new NetworkHttpClientPool(() => preferences, (_, _) => new ResourceHttp(request =>
         {
-            actual++;
+            string host = request.RequestUri!.IdnHost;
+            hosts.Add(host);
+            if (host == "media.forgecdn.net") AssertTrue(request.Headers.CacheControl?.NoStore == true);
             return new(HttpStatusCode.OK) { Content = new ByteArrayContent(BudgetIcon) };
         }));
         using var http = pool.CreateClient(allowAutoRedirect: false);
         using var icons = new ResourceIconService(http) { CountryPolicy = new("CN"), SourcePriority = () => "mirrors-first" };
-        AssertTrue((await icons.ReadAsync(new("https://media.forgecdn.net/avatars/1/2/icon.png"), default)).Image is null);
-        AssertEqual(0, actual);
+        const string avatar = "https://media.forgecdn.net/avatars/1/2/icon.png";
+        const string icon = "https://cdn.modrinth.com/data/ABC/icon.png";
+        foreach (string host in new[] { "media.forgecdn.net", "mediafilez.forgecdn.net", "mod.mcimirror.top", "mcim-files.pysio.online" })
+            AssertTrue((await icons.ReadAsync(new($"https://{host}/avatars/1/2/icon.png"), default)).Image is null);
+        AssertEqual(0, hosts.Count);
         preferences = preferences with { CurseForgeProviderEnabled = true, MirrorProviderEnabled = false };
-        AssertTrue((await icons.ReadAsync(new("https://media.forgecdn.net/avatars/1/2/icon.png?token=temp"), default)).Image is null);
-        AssertEqual(0, actual);
-        AssertTrue((await icons.ReadAsync(new("https://media.forgecdn.net/avatars/1/2/icon.png"), default)).Image is null);
-        AssertEqual(0, actual);
-        AssertTrue((await icons.ReadAsync(new("https://cdn.modrinth.com/data/ABC/icon.png"), default)).Image is not null);
-        AssertEqual(1, actual);
+        AssertTrue((await icons.ReadAsync(new(avatar + "?token=temp"), default)).Image is null);
+        AssertEqual(0, hosts.Count);
+        // The direct avatar is not a mirror and must not be served from a cache after opt-out.
+        AssertTrue((await icons.ReadAsync(new(avatar), default)).Image is not null);
+        AssertEqual("media.forgecdn.net", hosts.Single());
+        preferences = preferences with { CurseForgeProviderEnabled = false, ModrinthProviderEnabled = false, MirrorProviderEnabled = true };
+        AssertTrue((await icons.ReadAsync(new(avatar), default)).Image is null);
+        AssertTrue((await icons.ReadAsync(new(icon), default)).Image is null);
+        AssertEqual(1, hosts.Count);
+        preferences = preferences with { ModrinthProviderEnabled = true, MirrorProviderEnabled = false };
+        AssertTrue((await icons.ReadAsync(new(icon), default)).Image is not null);
+        AssertEqual("media.forgecdn.net,cdn.modrinth.com", string.Join(',', hosts));
     }
 
     private static async ValueTask ResourceLiveDownloadsStayOnProvider()
     {
-        const string official = "https://mediafilez.forgecdn.net/files/1/17/a.jar";
+        const string official = "https://mediafilez.forgecdn.net/files/0/17/a.jar";
         string directory = CreateTempDirectory();
         try
         {
             foreach (string location in new[]
             {
-                "https://mod.mcimirror.top/files/1/17/a.jar", "https://cdn.modrinth.com/files/1/17/a.jar",
-                "https://media.forgecdn.net/files/1/18/a.jar", official + "?expires=1", official
+                "https://mod.mcimirror.top/files/0/17/a.jar", "https://cdn.modrinth.com/files/0/17/a.jar",
+                "https://media.forgecdn.net/files/0/18/a.jar", official + "?expires=1", official
             })
             {
                 int reads = 0, downloads = 0;

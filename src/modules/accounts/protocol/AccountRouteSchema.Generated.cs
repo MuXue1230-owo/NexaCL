@@ -2,5 +2,5 @@
 namespace Nexa.Native.Accounts.Wire;
 internal static class AccountRouteSchema
 {
-    internal const string Fingerprint = "174C6971404F3784811DF3683A284CCDA0A5652DEE405109F6AAF8D894ED7FCE";
+    internal const string Fingerprint = "D96939D6AD2F246CE29D5C6D5C907318DDF0031048475043A985E6791675E591";
 }

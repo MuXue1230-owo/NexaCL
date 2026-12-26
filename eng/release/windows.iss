@@ -15,20 +15,25 @@ ArchitecturesAllowed={#InstallArch}
 ArchitecturesInstallIn64BitMode={#InstallArch}
 OutputDir={#OutputDir}
 OutputBaseFilename={#OutputName}
-SetupIconFile={#IconPath}
-UninstallDisplayIcon={app}\Nexa.Desktop.exe
+SetupIconFile={#InstallerAssets}\installer.ico
+WizardImageFile={#InstallerAssets}\inno-dialog.bmp
+WizardSmallImageFile={#InstallerAssets}\inno-banner.bmp
+UninstallDisplayIcon={uninstallexe}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 DisableWelcomePage=no
+DisableDirPage=no
 DisableFinishedPage=no
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
-Name: "explorerintegration"; Description: "Enable Windows 11 context menu (trusts the NexaCL signing certificate for all users)"; Flags: unchecked
+Name: "explorerintegration"; Description: "Trust the NexaCL signing certificate for all users"; GroupDescription: "Windows 11 context menu (Trusted People, clear to skip)"; Check: OfferExplorer
 [Files]
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+[INI]
+Filename: "{app}\NexaCL.install"; Section: "Setup"; Key: "Scope"; String: "machine"; Flags: uninsdeleteentry uninsdeletesectionifempty
 [Icons]
 Name: "{commonprograms}\NexaCL"; Filename: "{app}\Nexa.Desktop.exe"; WorkingDir: "{app}"
 Name: "{commondesktop}\NexaCL"; Filename: "{app}\Nexa.Desktop.exe"; WorkingDir: "{app}"; Tasks: desktopicon
@@ -64,6 +69,7 @@ Root: HKLM; Subkey: "Software\Microsoft\Active Setup\Installed Components\{{522C
 Root: HKLM; Subkey: "Software\Microsoft\Active Setup\Installed Components\{{522C4ED3-0A1F-47E8-B018-961652D63816}"; ValueType: string; ValueName: "StubPath"; ValueData: """{app}\ShellIntegration\Nexa.ShellRegistration.exe"" --register"; Tasks: explorerintegration
 
 [Run]
+Filename: "{app}\Nexa.Desktop.exe"; Parameters: "--configure-storage"; StatusMsg: "Choose settings, cache and Minecraft folders"; WorkingDir: "{app}"; Flags: waituntilterminated skipifsilent runasoriginaluser
 Filename: "{app}\Nexa.Desktop.exe"; Description: "Open NexaCL"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent runasoriginaluser
 
 [UninstallRun]
@@ -71,12 +77,29 @@ Filename: "{app}\ShellIntegration\Nexa.ShellRegistration.exe"; Parameters: "--un
 Filename: "{app}\ShellIntegration\Nexa.ShellRegistration.exe"; Parameters: "--remove-trust"; Flags: runhidden waituntilterminated; RunOnceId: "NexaCL.ExplorerTrust"
 
 [Code]
+// The visible default must not grant machine trust during an unattended install.
+// Keep explicit /TASKS selection available to managed installations.
+function OfferExplorer: Boolean;
+var
+  I: Integer;
+  Arg: String;
+begin
+  Result := not WizardSilent;
+  if Result then Exit;
+  for I := 1 to ParamCount do
+  begin
+    Arg := Lowercase(ParamStr(I));
+    if Pos('/tasks=', Arg) = 1 then
+      Result := Pos(',explorerintegration,', ',' + Copy(Arg, 8, Length(Arg)) + ',') > 0;
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Helper: String;
   Code: Integer;
 begin
-  if (CurStep <> ssPostInstall) or not WizardIsTaskSelected('explorerintegration') then Exit;
+  if (CurStep <> ssPostInstall) or not OfferExplorer or not WizardIsTaskSelected('explorerintegration') then Exit;
   Helper := ExpandConstant('{app}\ShellIntegration\Nexa.ShellRegistration.exe');
   if not Exec(Helper, '--install-trust', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
   begin

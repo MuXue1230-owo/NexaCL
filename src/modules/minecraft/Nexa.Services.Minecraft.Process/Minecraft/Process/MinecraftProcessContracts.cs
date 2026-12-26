@@ -323,12 +323,14 @@ public sealed partial class MinecraftProcessService : IAsyncDisposable
                 startInfo.ArgumentList.Add(wrappedExecutable);
                 foreach (string argument in wrappedArguments) startInfo.ArgumentList.Add(argument);
             }
+            using var classpathLease = bootstrap is null ? null : JvmClasspathLease.Reserve(startInfo, plan);
             operation?.Stage("os_start", $"executable={startInfo.FileName} working_directory={startInfo.WorkingDirectory} argument_count={startInfo.ArgumentList.Count}");
             System.Diagnostics.Process process = await _port.StartAsync(startInfo, cancellationToken).ConfigureAwait(false);
             Guid sessionId = Guid.NewGuid();
             MinecraftProcessSession session = new(process, instanceId, sessionId, DateTimeOffset.UtcNow, plan.InstanceDirectory, plan.GameDirectory,
                 plan.WindowTitle, plan.LauncherVisibility);
             startedSession = session;
+            classpathLease?.Bind(process);
             session.Changed += OnSessionChanged;
             _sessions[sessionId] = session;
             // Publish the Created observation even if the child exited between Process.Start and

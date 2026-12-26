@@ -1,14 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../../eng/build/LauncherIcons.props" />
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <RootNamespace>Nexa.Bootstrap</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
     <OptimizationPreference>Size</OptimizationPreference>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <ApplicationIcon>../Nexa.Desktop/Assets/icon.ico</ApplicationIcon>
     <Description>Native bootstrap for the Nexa Host module.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <Content Include="$(NexaLauncherIcons)icon.png" Link="Assets/icon.png" CopyToPublishDirectory="Always" />
     <ProjectReference Include="../../foundation/Nexa.Core/Nexa.Core.csproj" />
   </ItemGroup>
 </Project>

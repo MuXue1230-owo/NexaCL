@@ -6,6 +6,56 @@ namespace Nexa.Services.Tests;
 
 internal static partial class Program
 {
+    private static async ValueTask FirstRunSeparatesOwnedRoots()
+    {
+        string temp = Directory.CreateTempSubdirectory("nexa-install-folders-").FullName;
+        try
+        {
+            string initial = Path.Combine(temp, "before"), data = Path.Combine(temp, "config"),
+                cache = Path.Combine(temp, "缓存 files"), minecraft = Path.Combine(temp, "games"),
+                locator = Path.Combine(temp, "bootstrap", "storage.json");
+            Directory.CreateDirectory(minecraft);
+            string save = Path.Combine(minecraft, "existing-save");
+            await File.WriteAllTextAsync(save, "keep");
+            var setup = new FirstRunService(initial, locator);
+            foreach (var rejected in new[]
+            {
+                new FirstRunCompleteCommand(data, false) { CacheDirectory = "relative" },
+                new FirstRunCompleteCommand(data, false) { CacheDirectory = Path.GetPathRoot(temp) },
+                new FirstRunCompleteCommand(data, false) { CacheDirectory = minecraft, MinecraftRootDirectory = minecraft },
+                new FirstRunCompleteCommand(data, false) { CacheDirectory = Path.Combine(minecraft, "cache"), MinecraftRootDirectory = minecraft },
+                new FirstRunCompleteCommand(data, false) { MinecraftRootDirectory = save },
+                new FirstRunCompleteCommand(data, false) { MinecraftRootDirectory = Path.Combine(data, "profiles") },
+            })
+            {
+                AssertFalse((await setup.CompleteAsync(rejected)).IsSuccess);
+                AssertFalse(File.Exists(locator));
+                AssertFalse(Directory.Exists(data));
+            }
+            AssertTrue((await setup.CompleteAsync(new(data, false)
+                { CacheDirectory = cache, MinecraftRootDirectory = minecraft })).IsSuccess);
+            var folders = LauncherStorageLocation.ReadFolders(locator)!;
+            AssertEqual(data, folders.Root);
+            AssertEqual(cache, folders.CacheDirectory);
+            AssertEqual(minecraft, folders.MinecraftRootDirectory);
+            AssertEqual("keep", await File.ReadAllTextAsync(save));
+            AssertFalse(Directory.Exists(cache));
+            LauncherStorageLocation.Save(locator, initial);
+            folders = LauncherStorageLocation.ReadFolders(locator)!;
+            AssertEqual(initial, folders.Root);
+            AssertEqual(cache, folders.CacheDirectory);
+            AssertEqual(minecraft, folders.MinecraftRootDirectory);
+            string legacy = Path.Combine(temp, "legacy.json");
+            LauncherStorageLocation.Save(legacy, data);
+            LauncherStorageLocation.Save(legacy, initial);
+            folders = LauncherStorageLocation.ReadFolders(legacy)!;
+            AssertEqual(Path.Combine(initial, "cache"), folders.CacheDirectory);
+            AssertEqual(Path.Combine(initial, ".minecraft"), folders.MinecraftRootDirectory);
+            AssertFalse(folders.IsPortable);
+        }
+        finally { Directory.Delete(temp, recursive: true); }
+    }
+
     private static async ValueTask FirstRunPersistsChoiceAndPreservesExistingData()
     {
         string temp = Path.Combine(Path.GetTempPath(), "nexa-setup-" + Guid.NewGuid().ToString("N"));

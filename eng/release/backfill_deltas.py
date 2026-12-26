@@ -9,6 +9,7 @@ from delta import INDEX_NAME, digest, generate, validate_index
 from delta_history import fetch
 from publish_updates import SOURCE, api, append_deltas, assets_for, gh, identity
 from sign import sign_delta_extension, verify_signatures
+from manifest import policy_names
 from verify import expected_names
 
 
@@ -33,7 +34,7 @@ def backfill(tag, public_key, private_key, passphrase):
             return False
         # A previous interrupted upload may have left undiscoverable bundle files.
         # Isolate the original signed distribution before generating any extension.
-        base = expected_names(version) | {"SHA256SUMS", "Nexa-Release.json"}
+        base = expected_names(version) | {"SHA256SUMS", "Nexa-Release.json"} | policy_names(downloaded)
         base |= {name + ".asc" for name in base}
         if not base <= sizes.keys():
             raise ValueError("Source full distribution is incomplete")

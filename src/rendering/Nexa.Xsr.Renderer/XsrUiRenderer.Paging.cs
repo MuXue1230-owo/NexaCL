@@ -67,8 +67,9 @@ public sealed partial class XsrUiRenderer
         bool rangeGesture = EndRangeGesture(null);
         bool scrollHandled = EndScrollGesture(cancelled: true);
         bool graphHandled = EndGraphGesture(null);
+        bool orbitHandled = EndOrbitGesture(null);
         bool segmentHandled = EndSegmentDrag();
-        bool handled = rangeGesture || graphHandled || segmentHandled || scrollHandled || _gesturePager.IsAssigned || _pressed.IsAssigned;
+        bool handled = rangeGesture || graphHandled || orbitHandled || segmentHandled || scrollHandled || _gesturePager.IsAssigned || _pressed.IsAssigned;
         if (_gesturePager.IsAssigned && _tree.IsAlive(_gesturePager)
             && _tree.GetComponent<XsrUiPager>(_gesturePager) is { } pager)
         {

@@ -37,6 +37,8 @@ public sealed partial class NativeAccountService
         CommandAsync(22, writer => writer.AccountRemoveProfileCommand(command), token);
     public ValueTask<XsrResult> DispatchAccountSignOutCommandAsync(AccountSignOutCommand command, CancellationToken token = default) =>
         CommandAsync(23, writer => writer.AccountSignOutCommand(command), token);
+    public ValueTask<XsrResult> DispatchAccountWardrobeSetOfflineCommandAsync(AccountWardrobeSetOfflineCommand command, CancellationToken token = default) =>
+        CommandAsync(24, writer => writer.AccountWardrobeSetOfflineCommand(command), token);
     public ValueTask<XsrResult<AccountWardrobeSnapshot>> QueryAccountWardrobeQueryAsync(AccountWardrobeQuery query, CancellationToken token = default) =>
         QueryAsync(100, writer => writer.AccountWardrobeQuery(query), reader => reader.AccountWardrobeSnapshot()!, token);
     public ValueTask<XsrResult<AccountWardrobeSkinPreview>> QueryAccountWardrobeSkinQueryAsync(AccountWardrobeSkinQuery query, CancellationToken token = default) =>
@@ -51,4 +53,6 @@ public sealed partial class NativeAccountService
         QueryAsync(105, writer => writer.WardrobeCatalogResolveQuery(query), reader => reader.WardrobeCatalogItem()!, token);
     public ValueTask<XsrResult<AccountWardrobeResolvedTextures>> QueryWardrobeCatalogPreviewQueryAsync(WardrobeCatalogPreviewQuery query, CancellationToken token = default) =>
         QueryAsync(106, writer => writer.WardrobeCatalogPreviewQuery(query), reader => reader.AccountWardrobeResolvedTextures()!, token);
+    public ValueTask<XsrResult<AccountWardrobeSkinPreview>> QueryAccountWardrobeOfflineQueryAsync(AccountWardrobeOfflineQuery query, CancellationToken token = default) =>
+        QueryAsync(107, writer => writer.AccountWardrobeOfflineQuery(query), reader => reader.AccountWardrobeSkinPreview()!, token);
 }

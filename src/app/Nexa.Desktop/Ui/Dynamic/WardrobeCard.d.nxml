@@ -8,7 +8,7 @@
         <Dynamic Key="{data apply_slot}" />
       </StackPanel>
       <Node Recipe="Element" Key="{data view_layer}" ModalLayer="false" Class="wardrobe-card-view-layer">
-        <Button Key="{data view}" Content="" Label="{data view_label}" Localize="false" Icon="pcl/refresh" Command="ui.wardrobe.view.card" Class="wardrobe-base wardrobe-button wardrobe-card-view" />
+        <Button Key="{data view}" Content="" Label="{data view_label}" Localize="false" Icon="lucide/rotate-cw" Command="ui.wardrobe.view.card" Class="wardrobe-base wardrobe-button wardrobe-card-view" />
       </Node>
     </StackPanel>
   </StackPanel>

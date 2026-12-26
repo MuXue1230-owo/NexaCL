@@ -20,21 +20,37 @@
         <Text Key="SetupDescription" Content="{data description}" TransitionKey="{state setup.presentation.step}" Localize="false" MaxLines="0" TrimOverflow="true" Class="setup-base setup-description" />
         <Button Key="SetupStart" Icon="lucide/arrow-right" Label="开始配置" Content="开始配置" Command="ui.setup.next" Class="layout-FirstRunPage-SetupStart setup-base setup-button setup-primary" Enabled="{data enabled}" IsVisible="{data welcome}" MaxLines="0" TrimOverflow="true" />
         <StackPanel Key="SetupDirectory" IsVisible="{data directoryVisible}" Class="layout-FirstRunPage-SetupDirectory setup-base">
-          <Text Key="SetupDirectoryLabel" Content="启动器数据位置" Class="layout-FirstRunPage-SetupDirectoryLabel setup-base" MaxLines="0" TrimOverflow="true" />
           <StackPanel Class="layout-FirstRunPage-12 setup-base">
-            <ContentHost Key="SetupPathSurface" Class="layout-FirstRunPage-SetupPathSurface setup-base setup-surface">
-              <Text Key="SetupPath" Content="{data directory}" Class="layout-FirstRunPage-SetupPath setup-base" Localize="false" MaxLines="0" TrimOverflow="true" />
-            </ContentHost>
-            <Button Key="SetupBrowse" Icon="nexa/folder-open" Label="选择文件夹" Content="浏览" Command="ui.setup.browse" Class="layout-FirstRunPage-SetupBrowse setup-base setup-button" Enabled="{data enabled}" IsVisible="{data browseVisible}" MaxLines="0" TrimOverflow="true" />
+            <Text Key="SetupDirectoryLabel" Content="启动器数据位置" Class="layout-FirstRunPage-SetupDirectoryLabel setup-base" MaxLines="2" TrimOverflow="true" />
+            <StackPanel Key="SetupPathSurface" Class="layout-FirstRunPage-SetupPathSurface setup-base setup-surface">
+              <Text Key="SetupPath" Content="{data directoryLabel}" Label="{data directory}" Class="layout-FirstRunPage-SetupPath setup-base" Localize="false" MaxLines="1" TrimOverflow="true" />
+            </StackPanel>
+            <Button Key="SetupBrowse" Icon="nexa/folder-open" Label="{data browseDirectoryLabel}" Localize="false" Command="ui.setup.browse" Class="layout-FirstRunPage-SetupBrowse setup-base setup-button" Enabled="{data enabled}" IsVisible="{data browseVisible}" />
+          </StackPanel>
+          <StackPanel Class="layout-FirstRunPage-12 setup-base">
+            <Text Key="SetupCacheDirectoryLabel" Content="下载缓存" Class="layout-FirstRunPage-SetupDirectoryLabel setup-base" MaxLines="2" TrimOverflow="true" />
+            <StackPanel Key="SetupCachePathSurface" Class="layout-FirstRunPage-SetupPathSurface setup-base setup-surface">
+              <Text Key="SetupCachePath" Content="{data cacheLabel}" Label="{data cache}" Class="layout-FirstRunPage-SetupPath setup-base" Localize="false" MaxLines="1" TrimOverflow="true" />
+            </StackPanel>
+            <Button Key="SetupBrowseCache" Icon="nexa/folder-open" Label="{data browseCacheLabel}" Localize="false" Command="ui.setup.browse.cache" Class="layout-FirstRunPage-SetupBrowse setup-base setup-button" Enabled="{data enabled}" IsVisible="{data browseVisible}" />
+            <Button Key="SetupResetCache" Icon="lucide/rotate-cw" Label="恢复默认" Command="ui.setup.reset.cache" Class="layout-FirstRunPage-SetupBrowse setup-base setup-button" Enabled="{data enabled}" IsVisible="{data resetCache}" />
+          </StackPanel>
+          <StackPanel Class="layout-FirstRunPage-12 setup-base">
+            <Text Key="SetupMinecraftDirectoryLabel" Content="默认实例位置" Class="layout-FirstRunPage-SetupDirectoryLabel setup-base" MaxLines="2" TrimOverflow="true" />
+            <StackPanel Key="SetupMinecraftPathSurface" Class="layout-FirstRunPage-SetupPathSurface setup-base setup-surface">
+              <Text Key="SetupMinecraftPath" Content="{data minecraftLabel}" Label="{data minecraft}" Class="layout-FirstRunPage-SetupPath setup-base" Localize="false" MaxLines="1" TrimOverflow="true" />
+            </StackPanel>
+            <Button Key="SetupBrowseMinecraft" Icon="nexa/folder-open" Label="{data browseMinecraftLabel}" Localize="false" Command="ui.setup.browse.minecraft" Class="layout-FirstRunPage-SetupBrowse setup-base setup-button" Enabled="{data enabled}" IsVisible="{data browseVisible}" />
+            <Button Key="SetupResetMinecraft" Icon="lucide/rotate-cw" Label="恢复默认" Command="ui.setup.reset.minecraft" Class="layout-FirstRunPage-SetupBrowse setup-base setup-button" Enabled="{data enabled}" IsVisible="{data resetMinecraft}" />
           </StackPanel>
         </StackPanel>
         <SettingsChoiceTrack Key="SetupConsent" Label="{data title}" Localize="false" IsVisible="{data consentVisible}" Class="layout-FirstRunPage-SetupConsent setup-base">
           <SettingsChoice Key="SetupPrivate" Selected="{data privateSelected}" Icon="{data privateIcon}" Label="{data privateText}" Content="{data privateText}" Command="ui.setup.private" Class="{data privateStyle}" Enabled="{data enabled}" IsVisible="{data privateVisible}" Localize="false" />
           <SettingsChoice Key="SetupShare" Selected="{data shareSelected}" Icon="{data shareIcon}" Label="{data shareText}" Content="{data shareText}" Command="ui.setup.share" Class="{data shareStyle}" Enabled="{data shareEnabled}" Localize="false" />
         </SettingsChoiceTrack>
-        <ContentHost Key="SetupSummarySurface" IsVisible="{data summaryVisible}" Class="layout-FirstRunPage-SetupSummarySurface setup-base setup-surface">
-          <Text Key="SetupSummary" Content="{data summary}" IsVisible="{data summaryVisible}" Class="layout-FirstRunPage-SetupSummary setup-base" Localize="false" MaxLines="0" TrimOverflow="true" />
-        </ContentHost>
+        <StackPanel Key="SetupSummarySurface" IsVisible="{data summaryVisible}" Class="layout-FirstRunPage-SetupSummarySurface setup-base setup-surface">
+          <Text Key="SetupSummary" Content="{data summary}" Label="{data summaryLabel}" IsVisible="{data summaryVisible}" Class="layout-FirstRunPage-SetupSummary setup-base" Localize="false" MaxLines="0" TrimOverflow="true" />
+        </StackPanel>
         <Text Key="SetupError" Content="{data error}" IsVisible="{data errorVisible}" Localize="false" MaxLines="0" TrimOverflow="true" Class="setup-base setup-error" />
       </StackPanel>
     </StackPanel>

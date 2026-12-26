@@ -157,8 +157,14 @@ public sealed partial class LittleSkinOAuthService
             foreach (JsonElement entry in data.EnumerateArray())
             {
                 if (result.Count >= 1024) throw new InvalidDataException("LittleSkin 衣柜数量超过读取限制。");
-                if (!TryReadInt64(entry, "tid", out long textureId))
+                if (!TryReadInt64(entry, "tid", out long textureId) || textureId <= 0)
                     continue;
+                string model = ReadString(entry, "type");
+                if (model.Length > 0 && (kind == LittleSkinTextureKind.Cape
+                    ? !model.Equals("cape", StringComparison.OrdinalIgnoreCase)
+                    : !model.Equals("steve", StringComparison.OrdinalIgnoreCase)
+                        && !model.Equals("alex", StringComparison.OrdinalIgnoreCase)
+                        && !model.Equals("skin", StringComparison.OrdinalIgnoreCase))) continue;
                 string hash = ReadString(entry, "hash");
                 if (!IsTextureHash(hash))
                     continue;
@@ -167,7 +173,7 @@ public sealed partial class LittleSkinOAuthService
                 result.Add(new LittleSkinClosetItem(
                     textureId,
                     string.IsNullOrWhiteSpace(name) ? "Texture " + textureId : name,
-                    ReadString(entry, "type"),
+                    model,
                     "https://littleskin.cn/textures/" + hash.ToLowerInvariant(),
                     kind));
             }

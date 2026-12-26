@@ -16,7 +16,7 @@ internal static partial class Program
 {
     private static readonly string[] UpdatePreviewPhases = ["downloading", "failed", "restart"];
     private static readonly string[] OnboardingPreviewPages = ["SidecarOnboardingStart", "SidecarOnboardingEnd"];
-    private static async Task UpdateOnboardingPreview(string output)
+    private static async Task UpdateOnboardingPreview(string output, bool requiredUpdate = false, bool privacy = false)
     {
         Directory.CreateDirectory(output);
         await using var startup = await AvaloniaUiStartupSession.StartWithAppearanceAsync([], true,
@@ -31,16 +31,59 @@ internal static partial class Program
             var queries = new XsrQueryRouterBuilder();
             queries.Register<NexaUpdateQuery, NexaUpdateStatus>(NexaUpdateContract.Check, (_, _) =>
                 new(XsrResult.Success(new NexaUpdateStatus(new("2.0.0.alpha.30", "https://example.com/setup", "https://example.com/zip", "https://example.com/notes")))));
-            settings.ConfigureUpdates(queries.Build(new NoopDispatchObserver()), new("2.0.0.alpha.29", "linux-x64", "alpha"), _ => { }, new QueuedLauncherFixture([]));
+            var required = new RequiredUpdateControl();
+            if (requiredUpdate)
+            {
+                settings.ConfigureUpdates(RequiredUpdateRouter(RequiredOffer), new("2.0.0.alpha.6", "win-x64", "alpha"),
+                    _ => { }, required, () => { }, exit: () => { });
+                settings.ConfigureBackgroundUpdates(true, () => { });
+            }
+            else settings.ConfigureUpdates(queries.Build(new NoopDispatchObserver()), new("2.0.0.alpha.29", "linux-x64", "alpha"), _ => { }, new QueuedLauncherFixture([]));
             var updates = new PreviewSidecarUpdates();
             settings.ConfigureSidecarUpdates(updates, () => { }, () => new Dictionary<string, SidecarUpdateRegistration> { ["Nexa.Cloud.Market.Sidecar"] = new("Nexa Cloud Market", "1.0.0") });
-            Emit(fixture.Intents, "ui.navigation.settings");
-            var scene = shell.Render(new(1040, 760));
-            Emit(fixture.Intents, "ui.settings.section", FindByKey(shell, scene, "SettingsNav.advanced").Entity);
+            if (!requiredUpdate)
+            {
+                Emit(fixture.Intents, "ui.navigation.settings");
+                var scene = shell.Render(new(1040, 760));
+                Emit(fixture.Intents, "ui.settings.section", FindByKey(shell, scene, "SettingsNav.advanced").Entity);
+            }
             var window = new Window { Width = 1040, Height = 760, ShowInTaskbar = false };
             window.Show();
             try
             {
+                if (privacy)
+                {
+                    void Navigate(string section)
+                    {
+                        var current = shell.Render(new(1040, 760));
+                        Emit(fixture.Intents, "ui.settings.section", FindByKey(shell, current, "SettingsNav." + section).Entity);
+                        shell.Render(new(1040, 760));
+                    }
+                    Navigate("privacy");
+                    await Capture("privacy-stable");
+                    Navigate("game");
+                    settings.TelemetryRequired = true;
+                    Navigate("privacy");
+                    await Capture("privacy-preview");
+                    var scene = shell.Render(new(1040, 760));
+                    Emit(fixture.Intents, "ui.settings.management.action", FindByKey(shell, scene, "SettingsPrivacyDetails").Entity);
+                    await Capture("privacy-details");
+                    return;
+                }
+                if (requiredUpdate)
+                {
+                    RequiredDecision(fixture, "立即更新");
+                    await Capture("required");
+                    ClickRequiredAction(fixture, "Accept", "accept");
+                    RequiredDecision(fixture, "重试");
+                    await Capture("required-retry");
+                    ClickRequiredAction(fixture, "Accept", "accept");
+                    await Capture("required-progress");
+                    required.Complete();
+                    RequiredDecision(fixture, "重新启动");
+                    await Capture("required-ready");
+                    return;
+                }
                 await Capture("update-center");
                 foreach (string phase in UpdatePreviewPhases)
                 {

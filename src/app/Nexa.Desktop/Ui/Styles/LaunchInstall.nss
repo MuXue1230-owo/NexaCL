@@ -33,3 +33,4 @@
 #JavaQuiltTab { Width: 104; }
 #JavaLabyModTab { Width: 76; }
 #JavaOptiFineTab { Width: 96; }
+.launch-install-preview-toggle { Width: 36; Height: 36; Background: transparent; Hover: #d9e7fa; Foreground: #0b5bcb; VerticalAlignment: Center; CornerRadius: 8; }

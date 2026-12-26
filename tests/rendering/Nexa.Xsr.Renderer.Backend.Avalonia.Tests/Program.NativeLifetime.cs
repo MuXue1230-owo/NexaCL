@@ -159,6 +159,9 @@ internal static partial class Program
             VerifyTrayCloseAndExplicitExitAdmission(window, shell);
             VerifySessionEndClosesWindow(WindowCloseReason.OSShutdown);
             VerifySessionEndClosesWindow(WindowCloseReason.ApplicationShutdown);
+            // A requested native resize needs the live dispatcher. The remaining
+            // top-level test cases run after this desktop lifetime shuts down.
+            await WindowRestoresBoundsAndDefersCloseAsync(pumpHeadless: false).ConfigureAwait(true);
             await VerifyPreparedWindowEntranceAsync(window).ConfigureAwait(true);
             await VerifyTrayVisibilityAsync(window).ConfigureAwait(true);
             VerifyAccessibleContentAndNativeFocus(window, shell, surface);

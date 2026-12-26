@@ -1,3 +1,3 @@
 <nxml-dynamic>
-  <Text Content="{data author} · {data source}" Localize="false" />
+  <Text Content="{data author}" Localize="false" />
 </nxml-dynamic>

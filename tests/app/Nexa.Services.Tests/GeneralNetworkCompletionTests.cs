@@ -64,6 +64,15 @@ internal static partial class Program
         AssertFalse(NetworkProviderAdmission.IsAllowed(new() { MirrorProviderEnabled = false }, new("https://mod.mcimirror.top/modrinth/v2/search")));
         AssertFalse(NetworkProviderAdmission.IsAllowed(new() { ModrinthProviderEnabled = false }, new("https://mod.mcimirror.top/modrinth/v2/search")));
         AssertFalse(NetworkProviderAdmission.IsAllowed(new() { CurseForgeProviderEnabled = false }, new("https://mod.mcimirror.top/curseforge/v1/mods")));
+        const string mcim = "https://mod.mcimirror.top/curseforge/v1/mods/";
+        foreach (string path in new[] { "search?gameId=432&gameId=1", "search?gameId=432&%67ameId=1",
+            "search?gameId=432&url=external", "search?gameId=432&pageSize=51", "search?gameId=432&classId=99",
+            "306612/files?gameId=1", "306612/files?index=0&index=1", "306612/files?token=test" })
+            AssertFalse(NetworkProviderAdmission.IsAllowed(new(), new(mcim + path)));
+        AssertFalse(NetworkProviderAdmission.IsAllowed(new(), new("https://mcim-files.pysio.online/modrinth/v2/search")));
+        AssertFalse(NetworkProviderAdmission.IsAllowed(new(), new("https://mod.mcimirror.top./curseforge/v1/mods/306612")));
+        AssertTrue(NetworkProviderAdmission.IsAllowed(new(), new(mcim + "306612/files?pageSize=50&gameVersion=1.21.1&modLoaderType=4&index=0")));
+        AssertTrue(NetworkProviderAdmission.IsAllowed(new(), new(mcim + "search?gameId=432&classId=6&pageSize=20&index=0&sortOrder=desc&sortField=6&searchFilter=a%20%26%20b")));
         AssertTrue(NetworkProviderAdmission.IsAllowed(new() { MirrorProviderEnabled = false }, new("https://api.minecraftservices.com/minecraft/profile")));
 
         foreach (string country in new[] { "CN", "US", "HK", "MO", "TW", "" })

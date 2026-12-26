@@ -14,9 +14,9 @@
         </StackPanel>
         <StackPanel Key="ResourceOrder" SegmentThumb="ResourceOrderThumb" Scroll="true" ScrollGesture="true" Class="resource-base resource-track" Width="{data ResourceOrder_width}">
           <ContentHost Key="ResourceOrderThumb" IsVisible="false" TransitionKey="ResourceOrderThumb" Class="resource-thumb" />
+          <Button Key="ResourceOrder.2" Content="更新" Command="ui.resources.action" Selected="{data ResourceOrder.2_selected}" Enabled="{data ResourceOrder.2_enabled}" Width="{data ResourceOrder.2_width}" Class="resource-base resource-option" Label="更新" />
           <Button Key="ResourceOrder.0" Content="相关" Command="ui.resources.action" Selected="{data ResourceOrder.0_selected}" Enabled="{data ResourceOrder.0_enabled}" Width="{data ResourceOrder.0_width}" Class="resource-base resource-option" Label="相关" />
           <Button Key="ResourceOrder.1" Content="热门" Command="ui.resources.action" Selected="{data ResourceOrder.1_selected}" Enabled="{data ResourceOrder.1_enabled}" Width="{data ResourceOrder.1_width}" Class="resource-base resource-option" Label="热门" />
-          <Button Key="ResourceOrder.2" Content="更新" Command="ui.resources.action" Selected="{data ResourceOrder.2_selected}" Enabled="{data ResourceOrder.2_enabled}" Width="{data ResourceOrder.2_width}" Class="resource-base resource-option" Label="更新" />
         </StackPanel>
       </StackPanel>
       <StackPanel Key="ResourceToolbar" Class="layout-ResourcesPage-ResourceToolbar">
@@ -25,10 +25,10 @@
         </StackPanel>
         <Button Key="ResourceSearchButton" Icon="nexa/search" Content="{data searchCaption}" Localize="{data searchLocalize}" Command="ui.resources.action" Class="resource-base resource-button resource-search-button" Label="{data searchCaption}" />
         <Button Key="ResourceCurrentInstance" Content="当前版本" Enabled="{data currentEnabled}" Command="ui.resources.action" Class="resource-base resource-button resource-current" Label="当前版本" />
+        <Button Key="ResourceFilterButton" Icon="nexa/filter" Content="筛选" Label="筛选资源" Selected="{data filterActive}" Command="ui.resources.action" Class="resource-base resource-button resource-filter-trigger" />
         <Button Key="ResourceReset" Icon="nexa/reset" Command="ui.resources.action" Class="resource-base resource-button resource-reset" Label="重置" />
         <Button Key="ResourceImportModpack" Icon="nexa/folder-open" Content="导入整合包" IsVisible="{data importModpackVisible}" Command="ui.resources.action" Class="resource-base resource-button resource-import" Label="导入整合包" />
       </StackPanel>
-      <Dynamic Key="ResourceFilterSlot" />
       <Dynamic Key="ResourceExtensionCard" IsVisible="{data extensionVisible}" Scroll="true" ScrollGesture="true" Class="layout-ResourcesPage-ResourceExtensionCard resource-base resource-extension" />
       <ContentHost Key="ResourceResults" Weight="1">
         <LoadingView Key="ResourceInitialLoading" IsVisible="{data initialLoading}">
@@ -44,16 +44,13 @@
             <Text Content="正在加载更多资源…" Class="loading-hint" LiveSetting="Polite" />
           </StackPanel>
         </ContentHost>
-        <StackPanel Key="ResourceNetwork" IsVisible="{data mirrorEnabled}" SegmentThumb="ResourceNetworkThumb" Scroll="true" ScrollGesture="true" Class="resource-base resource-track" Width="{data ResourceNetwork_width}">
-          <ContentHost Key="ResourceNetworkThumb" IsVisible="false" TransitionKey="ResourceNetworkThumb" Class="resource-thumb" />
-          <Button Key="ResourceNetwork.0" Content="镜像优先" Command="ui.resources.action" Selected="{data ResourceNetwork.0_selected}" Enabled="{data ResourceNetwork.0_enabled}" Width="{data ResourceNetwork.0_width}" Class="resource-base resource-option resource-option-small" Label="镜像优先" />
-          <Button Key="ResourceNetwork.1" Content="官方优先" Command="ui.resources.action" Selected="{data ResourceNetwork.1_selected}" Enabled="{data ResourceNetwork.1_enabled}" Width="{data ResourceNetwork.1_width}" Class="resource-base resource-option resource-option-small" Label="官方优先" />
-        </StackPanel>
+        <Text Key="ResourceSource" Content="NexaUnifiedSource" Label="NexaUnifiedSource" Localize="false" MaxLines="1" Class="resource-base resource-unified-source" />
         <Button Key="ResourcePrevious" Icon="nexa/arrow-up" Command="ui.resources.action" Enabled="{data previousEnabled}" Class="resource-base resource-button resource-top-button" Label="返回顶部" />
         <Button Key="ResourceNext" Content="{data nextCaption}" Localize="false" Command="ui.resources.action" Enabled="{data nextEnabled}" Class="resource-base resource-button resource-page-button" Label="{data nextCaption}" />
       </StackPanel>
     </StackPanel>
     <Dynamic Key="ResourceRowParking" IsVisible="false" />
+    <Dynamic Key="ResourceFilterSlot" IsVisible="{data filterVisible}" />
     <Dynamic Key="ResourceOverlaySlot" IsVisible="{data overlayVisible}" />
   </ContentHost>
 </nxml-dynamic>

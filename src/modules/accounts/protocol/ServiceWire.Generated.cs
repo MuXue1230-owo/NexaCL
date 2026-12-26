@@ -165,6 +165,15 @@ internal sealed partial class ServiceWireWriter
         Int64(value.RosterGeneration);
         Int64(value.SelectionGeneration);
     }
+    internal void AccountWardrobeOfflineQuery(global::Nexa.Services.Accounts.AccountWardrobeOfflineQuery? value)
+    {
+        Boolean(value is not null); if (value is null) return;
+        using var scope = EnterValue();
+        AccountWardrobeIdentity(value.Identity);
+        String(value.Path);
+        AccountWardrobeTextureKind(value.Kind);
+        Boolean(value.IsSlim);
+    }
     internal void AccountWardrobeQuery(global::Nexa.Services.Accounts.AccountWardrobeQuery? value)
     {
         Boolean(value is not null); if (value is null) return;
@@ -186,6 +195,15 @@ internal sealed partial class ServiceWireWriter
         using var scope = EnterValue();
         AccountWardrobeIdentity(value.Identity);
         String(value.CapeId);
+    }
+    internal void AccountWardrobeSetOfflineCommand(global::Nexa.Services.Accounts.AccountWardrobeSetOfflineCommand? value)
+    {
+        Boolean(value is not null); if (value is null) return;
+        using var scope = EnterValue();
+        AccountWardrobeIdentity(value.Identity);
+        AccountWardrobeTextureKind(value.Kind);
+        Array_Byte(value.PngBytes);
+        Boolean(value.IsSlim);
     }
     internal void AccountWardrobeSkinPreview(global::Nexa.Services.Accounts.AccountWardrobeSkinPreview? value)
     {
@@ -602,6 +620,16 @@ internal sealed partial class ServiceWireReader
         var p4 = Int64();
         return new global::Nexa.Services.Accounts.AccountWardrobeIdentity(p0, p1!, p2, p3, p4);
     }
+    internal global::Nexa.Services.Accounts.AccountWardrobeOfflineQuery? AccountWardrobeOfflineQuery()
+    {
+        if (!Boolean()) return null;
+        using var scope = EnterValue();
+        var p0 = AccountWardrobeIdentity() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
+        var p1 = String() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
+        var p2 = AccountWardrobeTextureKind();
+        var p3 = Boolean();
+        return new global::Nexa.Services.Accounts.AccountWardrobeOfflineQuery(p0!, p1!, p2, p3);
+    }
     internal global::Nexa.Services.Accounts.AccountWardrobeQuery? AccountWardrobeQuery()
     {
         if (!Boolean()) return null;
@@ -626,6 +654,16 @@ internal sealed partial class ServiceWireReader
         var p0 = AccountWardrobeIdentity() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
         var p1 = String();
         return new global::Nexa.Services.Accounts.AccountWardrobeSetCapeCommand(p0!, p1!);
+    }
+    internal global::Nexa.Services.Accounts.AccountWardrobeSetOfflineCommand? AccountWardrobeSetOfflineCommand()
+    {
+        if (!Boolean()) return null;
+        using var scope = EnterValue();
+        var p0 = AccountWardrobeIdentity() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
+        var p1 = AccountWardrobeTextureKind();
+        var p2 = Array_Byte() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
+        var p3 = Boolean();
+        return new global::Nexa.Services.Accounts.AccountWardrobeSetOfflineCommand(p0!, p1, p2!, p3);
     }
     internal global::Nexa.Services.Accounts.AccountWardrobeSkinPreview? AccountWardrobeSkinPreview()
     {
@@ -883,5 +921,5 @@ internal sealed partial class ServiceWireReader
 
 internal static class ServiceWireSchema
 {
-    internal const string Fingerprint = "33A9E487050DC7DA9433551B0DE3EB415F615E6FC82F46AEF2EB6ED668405354";
+    internal const string Fingerprint = "80EB80E743AF82AE73C87A0BD92EC9D0B9D7AB0DCC6ED332958F05D6D8A1B872";
 }

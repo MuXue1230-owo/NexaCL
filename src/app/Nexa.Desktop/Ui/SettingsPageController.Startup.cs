@@ -5,10 +5,13 @@ namespace Nexa.Desktop.Ui;
 
 internal sealed partial class SettingsPageController
 {
-    /// <summary>Populates the real retained settings page before native presentation.</summary>
+    private bool _deferredStartupSection;
+
+    /// <summary>Prepare the retained navigation and policy before resolving startup links.</summary>
     internal async Task PrepareStartupAsync(CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        bool newCatalog = _catalog is null;
         if (_catalog is null)
         {
             if (!_queries.TryResolve(SettingsPolicyContract.CatalogQuery, out var route))
@@ -20,10 +23,16 @@ internal sealed partial class SettingsPageController
             _catalogReading = null;
             _catalog = catalog.Value!;
             BuildNavigation();
-            BuildSections();
+            // A hidden page still needs navigation for direct links. Avoid building
+            // the default editors only to discard them when a link selects another section.
+            _deferredStartupSection = _shell.Stage.Navigation.Current != Page;
         }
         string? instance = _instanceDirectory?.Invoke();
-        if (_instanceDirectory is not null && string.IsNullOrWhiteSpace(instance)) return;
+        if (_instanceDirectory is not null && string.IsNullOrWhiteSpace(instance))
+        {
+            if (newCatalog && !_deferredStartupSection) BuildSections();
+            return;
+        }
         _instance = instance;
         if (!_queries.TryResolve(SettingsPolicyContract.EffectiveQuery, out var read))
             throw new InvalidOperationException("Effective settings route is not registered.");
@@ -37,8 +46,7 @@ internal sealed partial class SettingsPageController
             _values = settings.Value!;
             _revision = _values.Revision;
             _developer = _values.Values.Any(item => item.Key == "developer.enabled" && item.Value.Value == "true");
-            BuildSections();
-            UpdateEditors();
+            if (!_deferredStartupSection) BuildSections();
         }
     }
 

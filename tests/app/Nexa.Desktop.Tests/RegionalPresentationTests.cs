@@ -145,15 +145,10 @@ internal static partial class Program
             fixture.Shell.Renderer.ReducedMotion = true;
             fixture.Shell.Stage.Navigation.Replace(page.Page);
             AssertTrue(SpinWait.SpinUntil(() => { fixture.Shell.Render(new(1000, 800)); return searches == 1; }, TimeSpan.FromSeconds(5)));
-            bool mainland = new RegionalPolicy(country).IsMainlandChina;
-            AssertEqual(mainland, RegionalVisible(fixture.Shell, page.Find("ResourceNetwork")));
-            var selected = fixture.Shell.Tree.GetComponent<XsrUiSegmentedTrack>(page.Find("ResourceNetwork"))!.Selected;
-            AssertEqual(page.Find(mainland ? "ResourceNetwork.0" : "ResourceNetwork.1"), selected);
-            int previous = searches;
-            Emit(fixture.Intents, "ui.resources.action", page.Find("ResourceNetwork.0"));
-            fixture.Shell.Render(new(1000, 800));
-            AssertEqual(previous, searches);
-            AssertEqual(selected, fixture.Shell.Tree.GetComponent<XsrUiSegmentedTrack>(page.Find("ResourceNetwork"))!.Selected);
+            var scene = fixture.Shell.Render(new(1000, 800));
+            AssertTrue(scene.Nodes.Any(node => node.Text == "NexaUnifiedSource"));
+            AssertFalse(scene.Nodes.Any(node => fixture.Shell.Tree.Name(node.Entity) is "ResourceNetwork" or "ResourceProvider"));
+            AssertEqual(1, searches);
         }
     }
 

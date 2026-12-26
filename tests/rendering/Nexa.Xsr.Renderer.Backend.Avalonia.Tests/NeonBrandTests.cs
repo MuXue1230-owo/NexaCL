@@ -11,6 +11,10 @@ internal static partial class Program
 {
     private static void NeonThemeSelectionHonorsExplicitAndSystemModes()
     {
+        AssertEqual("alpha.", AvaloniaUiBrandImages.ProductVariant("2.0.0.alpha.37"));
+        AssertEqual("beta.", AvaloniaUiBrandImages.ProductVariant("2.0.0.beta.4"));
+        foreach (string version in new[] { "", "2.0.0", "2.0.0.ci.abcdef", "2.0.0.alpha.0", "../beta", "2.0.0.beta.1x" })
+            AssertEqual("", AvaloniaUiBrandImages.ProductVariant(version));
         AssertFalse(AvaloniaUiBrandImages.ResolveDark(XsrUiThemeMode.Light, ThemeVariant.Dark));
         AssertTrue(AvaloniaUiBrandImages.ResolveDark(XsrUiThemeMode.Dark, ThemeVariant.Light));
         AssertFalse(AvaloniaUiBrandImages.ResolveDark(XsrUiThemeMode.System, ThemeVariant.Light));
@@ -23,6 +27,7 @@ internal static partial class Program
 
     private static async Task VerifyNativeBrandAssetsAndCloseDecoration()
     {
+        VerifyLauncherChannelIcons();
         using Stream light = AssertNotNull(typeof(Program).Assembly.GetManifestResourceStream("Nexa.Brand.Tests.light.png"));
         using Stream dark = AssertNotNull(typeof(Program).Assembly.GetManifestResourceStream("Nexa.Brand.Tests.dark.png"));
         using var images = AvaloniaUiBrandImages.Load(light, dark);
@@ -99,6 +104,46 @@ internal static partial class Program
             }
         }
         Console.WriteLine("PASS: actual neon assets preserve transparency, committed theme updates one window/tray, current close image and ownership");
+    }
+
+    private static void VerifyLauncherChannelIcons()
+    {
+        using var card = new AvaloniaUiStartupCard(static value => value, productVersion: "2.0.0.alpha.37");
+        Image splash = card.Header.Children.OfType<Image>().Single();
+        foreach (string version in new[] { "2.0.0.alpha.37", "2.0.0.beta.4", "2.0.0", "2.0.0.ci.abcdef" })
+        {
+            var shell = new XsrUiShell(new XsrStateStoreBuilder().Build(), new XsrUiShellOptions { Version = version });
+            shell.Renderer.ReducedMotion = true;
+            var window = new AvaloniaUiShellWindow(shell);
+            using var neutral = new AvaloniaUiPreparedThemeAppearance(new(45));
+            var logo = new AvaloniaUiThemeResource("custom", "image/png", ThemeSolidPng(SKColors.Green));
+            using var custom = new AvaloniaUiPreparedThemeAppearance(new(44, logo, logo));
+            try
+            {
+                window.Show();
+                window.Surface.CommitScene();
+                WindowIcon icon = AssertNotNull(window.Icon);
+                AssertTrue(ReferenceEquals(icon, window.ThemeTrayIcon));
+                window.ApplyPreparedThemeAppearance(custom);
+                AssertFalse(ReferenceEquals(icon, window.Icon));
+                window.ApplyPreparedThemeAppearance(neutral, custom);
+                AssertTrue(ReferenceEquals(icon, window.Icon) && ReferenceEquals(icon, window.ThemeTrayIcon));
+                AssertTrue(AssertNotNull(neutral.StartupSnapshot).BrandLightPng.IsEmpty);
+                foreach (bool dark in new[] { false, true })
+                {
+                    card.ApplyAppearance(dark, version);
+                    using var pixels = ReadBrandPixels((Bitmap)AssertNotNull(splash.Source));
+                    SKColor badge = pixels.GetPixel(414, 405);
+                    AssertEqual(version.Contains(".alpha.", StringComparison.Ordinal),
+                        badge.Red > 200 && badge.Green < 120 && badge.Blue < 130);
+                    AssertEqual(version.Contains(".beta.", StringComparison.Ordinal),
+                        badge.Red > 220 && badge.Green > 160 && badge.Blue < 140);
+                    AssertNotNull(card.ProductIcon);
+                }
+            }
+            finally { window.Close(); }
+        }
+        Console.WriteLine("PASS: alpha and beta badges follow host identity, explicit theme overrides retire to window and tray artwork");
     }
 
     private static SKBitmap ReadBrandPixels(Bitmap bitmap)

@@ -5,11 +5,60 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from manifest import MANIFEST_NAME, release_channel, validate_manifest
+from manifest import (MANIFEST_NAME, POLICY_NAME, release_channel, required_update_for,
+                      validate_manifest, validate_update_policy)
 from verify import expected_names, verify
 
 
 class ReleaseManifestTests(unittest.TestCase):
+    def test_required_update_is_an_exact_release_decision(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "update-policy.json"
+            version = "2.0.0.alpha.6"
+            path.write_text('{"requiredVersion":null}')
+            self.assertFalse(required_update_for(path, version))
+            path.write_text(json.dumps(dict(requiredVersion=version)))
+            self.assertTrue(required_update_for(path, version))
+            for other in ("2.0.0.alpha.7", "2.0.0.beta.6", "2.0.0", "2.0.0.ci.abcdef"):
+                self.assertFalse(required_update_for(path, other))
+            for raw in ('{}', '[]', '{"requiredVersion":true}', '{"requiredVersion":"all"}',
+                        '{"requiredVersion":"v2.0.0"}', '{"requiredVersion":"2.0.0.ci.abcdef"}',
+                        '{"requiredVersion":null,"requiredVersion":"2.0.0"}'):
+                path.write_text(raw)
+                with self.assertRaises(ValueError):
+                    required_update_for(path, version)
+
+    def test_signed_policy_binds_unchanged_release_and_signed_checksums(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            version = "2.0.0.alpha.6"
+            self.seed(root, version)
+            manifest = (root / MANIFEST_NAME).read_bytes()
+            self.assertFalse((root / POLICY_NAME).exists())
+            validate_update_policy(root, version)
+            verify(root, version, required_update=True)
+            self.assertEqual(manifest, (root / MANIFEST_NAME).read_bytes())
+            validate_update_policy(root, version)
+            raw = (root / POLICY_NAME).read_bytes()
+            expected = dict(schemaVersion=1, product="nexacl", required=True, channel="alpha",
+                            version=version, manifestSha256=hashlib.sha256(manifest).hexdigest())
+            self.assertEqual(expected, json.loads(raw))
+            with self.assertRaises(ValueError):
+                verify(root, version)
+            for change in (dict(version="2.0.0"), dict(channel="stable"), dict(required=False),
+                           dict(product="other"), dict(extra=1), dict(manifestSha256="a" * 64)):
+                (root / POLICY_NAME).write_text(json.dumps(expected | change))
+                with self.assertRaises(ValueError):
+                    validate_update_policy(root, version)
+            (root / POLICY_NAME).write_bytes(raw)
+            (root / MANIFEST_NAME).write_bytes(manifest + b"\n")
+            with self.assertRaises(ValueError):
+                validate_update_policy(root, version)
+            (root / MANIFEST_NAME).write_bytes(manifest)
+            (root / POLICY_NAME).unlink()
+            with self.assertRaisesRegex(ValueError, "signed checksums"):
+                validate_update_policy(root, version)
+
     def test_runtime_fixture_matches_the_publisher_contract(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

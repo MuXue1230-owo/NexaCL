@@ -83,6 +83,12 @@
       "AccountSignOutCommand",
       "FoundationRouteIds.AccountSignOut",
       "_accounts!.SignOut(command.Index, command.ExpectedRosterRevision)"
+    ],
+    [
+      24,
+      "AccountWardrobeSetOfflineCommand",
+      "AccountWardrobeContract.SetOffline",
+      "_wardrobe!.SetOffline(command, token)"
     ]
   ],
   "queries": [
@@ -134,6 +140,13 @@
       "AccountWardrobeResolvedTextures",
       "WardrobeCatalogContract.Preview",
       "_catalog!.PreviewAsync"
+    ],
+    [
+      107,
+      "AccountWardrobeOfflineQuery",
+      "AccountWardrobeSkinPreview",
+      "AccountWardrobeContract.PreviewOffline",
+      "_wardrobe!.PreviewOfflineAsync"
     ]
   ]
 }

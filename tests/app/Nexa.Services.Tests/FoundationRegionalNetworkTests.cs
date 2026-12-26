@@ -45,5 +45,25 @@ internal static partial class Program
         AssertFalse(host.CaptureNetworkPreferences(new("CN")).MirrorProviderEnabled);
         AssertFalse(host.CaptureNetworkPreferences(new("US")).MirrorProviderEnabled);
         AssertEqual("false", host.SettingsPolicy.Read(new()).Value!.Values.Single(item => item.Key == "network.provider-mirror").Value.Value);
+
+        const string provider = "network.provider-curseforge";
+        AssertEqual(SettingsCapabilityAvailability.Available, SettingsCatalog.Entries.Single(item => item.SettingKey == provider).Availability);
+        AssertTrue(host.SettingsPolicy.Set(new("network.resource-source", SettingsLayer.Global, new(SettingsOverrideMode.Custom, "mirrors-first"))).IsSuccess);
+        foreach (bool enabled in new[] { false, true })
+        {
+            AssertTrue(host.SettingsPolicy.Set(new(provider, SettingsLayer.Global, new(SettingsOverrideMode.Custom, enabled ? "true" : "false"))).IsSuccess);
+            foreach (string country in new[] { "US", "CN" })
+            {
+                var preferences = host.CaptureNetworkPreferences(new(country));
+                AssertEqual(enabled, preferences.CurseForgeProviderEnabled);
+                AssertFalse(preferences.MirrorProviderEnabled);
+                AssertFalse(NetworkProviderAdmission.IsAllowed(preferences, new("https://mod.mcimirror.top/data/project/icon.png")));
+                AssertTrue(NetworkProviderAdmission.IsAllowed(preferences, new("https://cdn.modrinth.com/data/project/icon.png")));
+                foreach (var url in new[] { "https://mod.mcimirror.top/curseforge/v1/mods/306612",
+                    "https://mcim-files.pysio.online/files/1/7/addon.jar", "https://media.forgecdn.net/avatars/1/2/icon.png" })
+                    AssertEqual(enabled, NetworkProviderAdmission.IsAllowed(preferences, new(url)));
+            }
+        }
+        AssertEqual("mirrors-first", host.SettingsPolicy.Read(new()).Value!.Values.Single(item => item.Key == "network.resource-source").Value.Value);
     }
 }

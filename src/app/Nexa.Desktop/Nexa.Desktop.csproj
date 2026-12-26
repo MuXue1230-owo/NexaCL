@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../../eng/build/LauncherIcons.props" />
   <PropertyGroup>
     <OutputType Condition="'$(NexaNativeModule)' == 'true'">Library</OutputType>
     <OutputType Condition="'$(NexaNativeModule)' != 'true'">WinExe</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <ApplicationIcon>Assets/icon.ico</ApplicationIcon>
     <Description>Nexa UI tree, controllers, renderer and desktop runtime; managed development entry.</Description>
   </PropertyGroup>
 
@@ -20,7 +20,7 @@
     <Content Include="Ui/**/*.nxml;Ui/**/*.nss;Ui/Localization/messages.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Themes/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Assets/api-client.pfx" Condition="Exists('Assets/api-client.pfx')" />
-    <Content Include="Assets/icon.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(NexaLauncherIcons)icon.png" Link="Assets/icon.png" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
     <Content Include="Assets/FileTypes/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="../../../GPG-PUBLIC-KEY.asc" LogicalName="Nexa.Desktop.SidecarReleaseKey.asc" />
     <ProjectReference Include="../../rendering/Nexa.Xsr.Renderer.Nxml.Runtime/Nexa.Xsr.Renderer.Nxml.Runtime.csproj" />

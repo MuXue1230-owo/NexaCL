@@ -16,13 +16,20 @@ public sealed class LauncherNetworkRuntime : IDisposable, IAsyncDisposable
     public XsrQueryRouter Queries { get; }
 
     public LauncherNetworkRuntime(FoundationHost host, string settingsFolder, LauncherBuildIdentity build)
+        : this(host, settingsFolder, build, null) { }
+
+    public LauncherNetworkRuntime(FoundationHost host, string settingsFolder, LauncherBuildIdentity build, string? pinnedPublicKey)
     {
         Http = host.CreateHttpClient(allowAutoRedirect: false);
         Http.Timeout = TimeSpan.FromSeconds(20);
         RuntimeId = (OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux") + "-"
             + System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
         Rollouts = new(Http, host.StateStore, Path.Combine(settingsFolder, "rollout-seed"), build.Channel, RuntimeId) { WorkScheduler = host.Work };
-        Updates = new(Http, Rollouts) { WorkScheduler = host.Work };
+        Updates = new(Http, Rollouts)
+        {
+            WorkScheduler = host.Work,
+            ReleaseVerifier = pinnedPublicKey is null ? null : new UpdateGpgVerifier(pinnedPublicKey),
+        };
         Queries = NexaUpdateRuntimeComposer.Compose(Updates);
     }
     public void Dispose() { Rollouts.Dispose(); Http.Dispose(); }

@@ -33,27 +33,27 @@ public sealed class SidecarUpdateService : ISidecarUpdateControl, IDisposable
             Publish("checking");
             var installed = await Inventory(token).ConfigureAwait(false);
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromSeconds(30));
-            var releases = await GitHubUpdateDiscovery.ReadCatalogAsync(_http, deadline.Token).ConfigureAwait(false)
-                ?? throw new InvalidDataException("No public release repository is available.");
-            using var document = JsonDocument.Parse(releases.Bytes);
-            if (document.RootElement.ValueKind != JsonValueKind.Array || document.RootElement.GetArrayLength() > 30) throw new InvalidDataException("Invalid release list.");
             string? version = null; UpdateVersion best = default;
-            foreach (var release in document.RootElement.EnumerateArray())
+            var repository = await GitHubUpdateDiscovery.ReadCatalogAsync(_http, (_, page) =>
             {
-                if (release.GetProperty("draft").GetBoolean()) continue;
-                string tag = release.GetProperty("tag_name").GetString() ?? "";
-                if (!tag.StartsWith('v') || !UpdateVersion.TryParse(tag[1..], out var parsed) || parsed.ToString() != tag[1..]
-                    || parsed.Stage == UpdateVersionStage.Ci || channel == "stable" && parsed.Stage != UpdateVersionStage.Stable
-                    || channel == "beta" && parsed.Stage == UpdateVersionStage.Alpha) continue;
-                if (!release.GetProperty("assets").EnumerateArray().Any(a => a.GetProperty("name").GetString() == "Nexa-Sidecars-" + _rid + ".json")) continue;
-                if (version is null || parsed.CompareTo(best) > 0) { version = tag[1..]; best = parsed; }
-            }
+                foreach (var release in page.EnumerateArray())
+                {
+                    if (release.GetProperty("draft").GetBoolean()) continue;
+                    string tag = release.GetProperty("tag_name").GetString() ?? "";
+                    if (!tag.StartsWith('v') || !UpdateVersion.TryParse(tag[1..], out var parsed) || parsed.ToString() != tag[1..]
+                        || parsed.Stage == UpdateVersionStage.Ci || channel == "stable" && parsed.Stage != UpdateVersionStage.Stable
+                        || channel == "beta" && parsed.Stage == UpdateVersionStage.Alpha) continue;
+                    if (!release.GetProperty("assets").EnumerateArray().Any(a => a.GetProperty("name").GetString() == "Nexa-Sidecars-" + _rid + ".json")) continue;
+                    if (version is null || parsed.CompareTo(best) > 0) { version = tag[1..]; best = parsed; }
+                }
+            }, deadline.Token).ConfigureAwait(false)
+                ?? throw new InvalidDataException("No public release repository is available.");
             if (version is null) { _offers.Clear(); Publish("unpublished", installed.Values.ToArray()); return; }
-            var url = ReleaseUri(releases.Root, version, "Nexa-Sidecars-" + _rid + ".json");
+            var url = ReleaseUri(repository, version, "Nexa-Sidecars-" + _rid + ".json");
             byte[] catalog = await Fetch(url, CatalogLimit, deadline.Token).ConfigureAwait(false);
             byte[] signature = await Fetch(new Uri(url.AbsoluteUri + ".asc"), 16384, deadline.Token).ConfigureAwait(false);
             await Verify(catalog, signature, deadline.Token).ConfigureAwait(false);
-            var candidates = Parse(catalog, signature, version, releases.Root);
+            var candidates = Parse(catalog, signature, version, repository);
             _offers.Clear(); List<SidecarUpdateItem> items = [];
             foreach (var pair in installed)
             {

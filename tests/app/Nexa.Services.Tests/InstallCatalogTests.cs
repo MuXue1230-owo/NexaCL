@@ -65,8 +65,8 @@ internal static partial class Program
             AssertEqual("0.16.0", (await source.GetLoadersAsync(InstallLoader.Fabric, "1.20.1", default)).Single().Id);
             var addon = await source.GetLoadersAsync(InstallLoader.FabricApi, "1.20.1", default);
             AssertEqual(1, addon.Count);
-            AssertFalse(handler.Requests.Any(uri => uri.Host is "mod.mcimirror.top" or "api.pcln.top"));
-            AssertTrue(handler.Requests.Any(uri => uri.Host == "api.modrinth.com"));
+            AssertFalse(handler.Requests.Any(uri => uri.Host is "mod.mcimirror.top" or "api.modrinth.com"));
+            AssertTrue(handler.Requests.Any(uri => uri.Host == "api.pcln.top" && uri.AbsolutePath == "/v2/launcher/resources/detail"));
             AssertTrue(handler.Requests.All(uri => uri.Host != "api.curseforge.com"));
         }
     }
@@ -91,11 +91,23 @@ internal static partial class Program
         {
             Uri uri = request.RequestUri!;
             Requests.Enqueue(uri);
+            if (uri.Host == "api.pcln.top")
+            {
+                AssertLiveRequest(request);
+                bool quilt = uri.Query.Contains("loader=quilt", StringComparison.Ordinal);
+                string id = quilt ? "qvIfYCYJ" : "P7dR8mSH";
+                AssertTrue(uri.Query.Contains("modrinth=" + id, StringComparison.Ordinal));
+                string mr = WorkerVersion(new string('a', 128)).Replace("ABC123", id, StringComparison.Ordinal)
+                    .Replace("1.21.1", "1.20.1", StringComparison.Ordinal).Replace("fabric", quilt ? "quilt" : "fabric", StringComparison.Ordinal)
+                    .Replace("\"number\":\"1.0\"", "\"number\":\"0.92.0\"", StringComparison.Ordinal)
+                    .Replace("a.jar", "fixture.jar", StringComparison.Ordinal).Replace("\"size\":8", "\"size\":3", StringComparison.Ordinal)
+                    .Replace("\"sha1\":null", "\"sha1\":\"a9993e364706816aba3e25717850c26c9cd0d89d\"", StringComparison.Ordinal);
+                return Task.FromResult(WorkerReply("detail", "\"project\":" + WorkerCard.Replace("ABC123", id, StringComparison.Ordinal) + ",\"versions\":[" + mr + "]", "en"));
+            }
             string body = uri.Host switch
             {
                 "optifine.net" => "OptiFine_1.20.1_HD_U_I6.jar",
                 "meta.fabricmc.net" => """[{"loader":{"version":"0.16.0","stable":true}}]""",
-                "api.modrinth.com" => """[{"version_number":"0.92.0","version_type":"release","files":[{"filename":"fixture.jar","url":"https://cdn.modrinth.com/fixture.jar","size":3,"hashes":{"sha1":"a9993e364706816aba3e25717850c26c9cd0d89d"}}]}]""",
                 _ => throw new InvalidOperationException("Unexpected catalog request: " + uri.Host)
             };
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
@@ -194,7 +206,7 @@ internal static partial class Program
     }
     private sealed class OptiFabricFixtureHandler : HttpMessageHandler
     {
-        private static byte[] Bridge()
+        internal static byte[] Bridge()
         {
             using MemoryStream memory = new();
             using (var zip = new System.IO.Compression.ZipArchive(memory, System.IO.Compression.ZipArchiveMode.Create, true))

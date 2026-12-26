@@ -20,7 +20,7 @@
       <TextInput Key="OfflineCape" Label="本地披风 PNG（可选）" Placeholder="披风 PNG 的完整路径" Enabled="{state account.form.submit}" Class="account-base account-input" />
       <Dynamic Key="OfflineModelSlot" />
       </StackPanel>
-      <Text Key="OfflineHelp" Content="1–16 位英文字母、数字或下划线" Class="layout-AccountForm-OfflineHelp account-base account-help" MaxLines="0" TrimOverflow="true" />
+      <Text Key="OfflineHelp" Content="1–16 位中文、字母、数字或下划线" Class="layout-AccountForm-OfflineHelp account-base account-help" MaxLines="0" TrimOverflow="true" />
     </StackPanel>
     <StackPanel Key="ThirdPartyForm" IsVisible="{state account.form.third-party}" Class="layout-AccountForm-ThirdPartyForm account-base">
       <TextInput Key="AuthServer" Label="认证服务器地址" Placeholder="认证服务器 URL / Nide8 服务器 ID" Enabled="{state account.form.submit}" Class="account-base account-input" />

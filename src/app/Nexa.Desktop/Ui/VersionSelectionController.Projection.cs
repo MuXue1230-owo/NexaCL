@@ -51,7 +51,6 @@ internal sealed partial class VersionSelectionController
         double directoryHeight = _chooseDirectories ? Snapshot.Directories.Count * Metrics.Directory.Height!.Value
             + Math.Max(0, Snapshot.Directories.Count - 1) * Metrics.DirectoryRows.Spacing : 0;
         double natural = directoryHeight + Metrics.Popup.Padding.Top + Metrics.Popup.Padding.Bottom
-            + (_editingRoot is null ? 0 : Metrics.Editor.Height!.Value + Metrics.Popup.Spacing)
             + (_manualAdd ? Metrics.Editor.Height!.Value + Metrics.Popup.Spacing : 0);
         double height = Math.Min(natural, Math.Max(Metrics.Popup.MinHeight!.Value,
             _shell.Renderer.Viewport.Height - Metrics.Popup.Margin.Bottom));
@@ -60,7 +59,6 @@ internal sealed partial class VersionSelectionController
             ["visible"] = Flag(_chooseDirectories),
             ["height"] = Number(height),
             ["indicator"] = Flag(natural > height),
-            ["renameVisible"] = Flag(_editingRoot is not null),
             ["addVisible"] = Flag(_manualAdd)
         };
     }
@@ -153,14 +151,16 @@ internal sealed partial class VersionSelectionController
     private bool Admitted(XsrUiEntityId source, XsrSemanticId command)
     {
         if (!_shell.Tree.IsAlive(source)) return false;
-        bool inPage = false, inPopup = false;
+        bool inPage = false, inPopup = false, inDialog = false;
         for (var current = source; current.IsAssigned; current = _shell.Tree.Parent(current))
         {
             if (_shell.Tree.GetComponent<XsrUiElement>(current) is { IsVisible: false }) return false;
+            if (current == _dialog) inDialog = true;
             if (current == _dropdown) inPopup = true;
             if (current == Page) { inPage = true; break; }
         }
-        if (!inPage || _chooseDirectories && !inPopup) return false;
+        if (!inPage || _chooseDirectories && !inPopup || (_modal != LibraryModal.None) != inDialog) return false;
+        if (command.Value == "ui.versions.cancel" && source == _dialog) return true;
         if (command.Value == "ui.versions.dismiss" && source == _dropdown) return _chooseDirectories;
         if (_shell.Tree.GetComponent<XsrUiInput>(source) is not { Enabled: true }) return false;
         if ((_versions.TryGetValue(source, out var version) || _actions.TryGetValue(source, out version))

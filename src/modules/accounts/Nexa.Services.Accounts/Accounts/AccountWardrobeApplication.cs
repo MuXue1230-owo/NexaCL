@@ -65,6 +65,8 @@ public sealed partial class AccountWardrobeService
         try
         {
             var capture = Require(query.Identity);
+            if (capture.Profile.Kind == LaunchProfileKind.Offline)
+                throw new InvalidDataException("离线档案仅可以选择本地 PNG 文件。");
             if (!Enum.IsDefined(query.Kind)) throw new InvalidDataException("材质类型无效。");
             using var operation = new Operation(accounts, capture, cancellationToken);
             AccountWardrobeResolvedTextures appearance;

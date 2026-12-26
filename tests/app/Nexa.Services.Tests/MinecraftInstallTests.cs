@@ -161,7 +161,8 @@ internal static partial class Program
         public InstallFixture(FakeMetadata metadata, IInstallCatalogSource? catalog = null, IMinecraftLoaderInstaller? loaderInstaller = null, HttpClient? http = null,
             Func<string, IDownloadConnection>? connectionFactory = null, Func<bool>? inheritVanilla = null,
             Nexa.Services.Settings.SettingsPolicyService? settingsPolicy = null, RegionalPolicy? countryPolicy = null,
-            bool liveCatalog = false, Nexa.Services.Settings.ISettingsPolicyReader? policyReader = null)
+            bool liveCatalog = false, Nexa.Services.Settings.ISettingsPolicyReader? policyReader = null,
+            Func<bool>? isMcimEnabled = null)
         {
             XsrStateStoreBuilder builder = new();
             TaskCenterStateContract.DeclareState(builder);
@@ -174,7 +175,7 @@ internal static partial class Program
                 Tasks, downloads, catalog, http: http, metadata: metadata,
                 connectionFactory: connectionFactory ?? (source => new ServingConnection(PayloadFor(source))), loaderInstaller: loaderInstaller, inheritVanilla: inheritVanilla,
                 settingsPolicy: settingsPolicy, hostStore: Store)
-            { CountryPolicy = countryPolicy ?? new("US"), LiveCatalog = liveCatalog, SettingsPolicies = policyReader };
+            { CountryPolicy = countryPolicy ?? new("US"), LiveCatalog = liveCatalog, SettingsPolicies = policyReader, IsMcimEnabled = isMcimEnabled };
             Install.Installed += root => InstalledRoots.Add(root);
         }
 

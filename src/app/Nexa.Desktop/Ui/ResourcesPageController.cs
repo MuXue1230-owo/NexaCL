@@ -23,7 +23,6 @@ internal sealed partial class ResourcesPageController : IDisposable
     private readonly DesktopUiIntentSink _intents;
     private readonly XsrQueryRouter _queries;
     private readonly XsrStateStore _store;
-    private readonly Nexa.Services.RegionalPolicy _region;
     private readonly Action<Uri> _open;
     private readonly DesktopFunctionPatches _functionPatches;
     private readonly DesktopSidecarSignals? _sidecarSignals;
@@ -77,7 +76,11 @@ internal sealed partial class ResourcesPageController : IDisposable
     private MinecraftInstallEditQuery? _instanceRequest;
     private XsrQueryRouter? _instanceQueries;
     private Func<MinecraftInstallEditQuery?>? _selectedInstance;
-    private ResourceSearchQuery _filter = new();
+    private ResourceSearchQuery _filter = new() { MirrorFirst = false };
+    private readonly bool _mainland;
+    private readonly bool _inlineTranslations;
+    private readonly Func<bool>? _mirrorEnabled;
+    private bool _preferMirror;
     private ResourceSearchResult? _result;
     private ResourceDetail? _detail;
     private string? _detailId;
@@ -92,10 +95,12 @@ internal sealed partial class ResourcesPageController : IDisposable
     internal ResourcesPageController(XsrUiShell shell, DesktopUiIntentSink intents, XsrQueryRouter queries,
         XsrStateStore store, Action<Uri> open, DesktopFunctionPatches? functionPatches = null,
         DesktopSidecarSignals? sidecarSignals = null, DesktopSidecarUiPatches? sidecarUi = null,
-        Nexa.Services.RegionalPolicy? regionalPolicy = null)
+        Nexa.Services.RegionalPolicy? regionalPolicy = null, Func<bool>? mirrorEnabled = null, bool inlineTranslations = false)
     {
         _shell = shell; _intents = intents; _queries = queries; _store = store; _open = open;
-        _region = regionalPolicy ?? Nexa.Services.RegionalPolicy.Current;
+        _mainland = (regionalPolicy ?? Nexa.Services.RegionalPolicy.Current).IsMainlandChina;
+        _mirrorEnabled = mirrorEnabled;
+        _inlineTranslations = inlineTranslations;
         _functionPatches = functionPatches ?? new();
         _sidecarSignals = sidecarSignals;
         _sidecarUi = sidecarUi;
@@ -105,7 +110,6 @@ internal sealed partial class ResourcesPageController : IDisposable
         var workspaceData = DesktopResourcesText.Defaults();
         workspaceData["initialLoading"] = "false";
         workspaceData["appendLoading"] = "false";
-        workspaceData["mirrorEnabled"] = Flag(_region.IsMainlandChina);
         workspaceData["importModpackVisible"] = "false";
         _workspace = AppendResource(_entities["ResourceWorkspaceSlot"], "ResourceWorkspace.d.nxml", workspaceData);
         InitializeCatalogVirtualMetrics();
@@ -113,7 +117,6 @@ internal sealed partial class ResourcesPageController : IDisposable
         {
             ["game"] = L(DesktopResourcesText.Raw("copy.8be216be7a84")),
             ["loader"] = L(DesktopResourcesText.Raw("copy.7a2bd8b6cb0e")),
-            ["provider"] = nameof(ResourceProvider.Modrinth),
             ["tag"] = L(DesktopResourcesText.Raw("copy.a1054434857f")),
             ["loaderVisible"] = "true",
             ["checkWidth"] = ResourceCheckWidth(),
@@ -122,10 +125,10 @@ internal sealed partial class ResourcesPageController : IDisposable
         });
         _search = _entities["ResourceSearch"]; _game = _entities["ResourceGame"]; _loader = _entities["ResourceLoader"];
         InitializeResourceTrack("ResourceCategory", index =>
-        { _favoriteMode = index == 0; if (!_favoriteMode) _filter = _filter with { Kind = (ResourceKind)(index - 1), Tag = "" }; ResetCategoryFilters(); Search(); });
+        { _favoriteMode = index == 0; if (_favoriteMode) ReadFavorites(); else _filter = _filter with { Kind = (ResourceKind)(index - 1), Tag = "" }; ResetCategoryFilters(); Search(); });
         InitializeResourceTrack("ResourceOrder", index => { _filter = _filter with { Order = (ResourceOrder)index }; Search(); });
-        InitializeResourceTrack("ResourceNetwork", SelectSourceFromPage);
-        foreach (string kind in new[] { "Game", "Loader", "Provider", "Tag" })
+        BindFilterPanel();
+        foreach (string kind in new[] { "Game", "Loader", "Tag" })
         { string captured = kind; BindResource("Resource" + kind, () => OpenFilter(captured)); }
         BindResource("ResourceSearchButton", () => { if (_sidecarSignals?.CatchResourceSearch() != true) Search(); });
         BindResource("ResourceCurrentInstance", UseCurrentInstance);
@@ -136,8 +139,6 @@ internal sealed partial class ResourcesPageController : IDisposable
             _filter = _filter with { GameVersion = "", Loader = "", Tag = "", Provider = null };
             ResetCategoryFilters(); UpdateFilterCaptions(); Search();
         });
-        BindResource("ResourceHideInstalled", () => { _hideInstalled = !_hideInstalled; UpdateResourceChecks(); ReadContext(); if (_result is not null) ShowResults(); });
-        BindResource("ResourceHideLibraries", () => { _hideLibraries = !_hideLibraries; UpdateResourceChecks(); if (_result is not null) ShowResults(); });
         _status = _entities["ResourceStatus"];
         _previous = BindResource("ResourcePrevious", ReturnToListTop);
         _next = BindResource("ResourceNext", RequestNextPage);
@@ -153,12 +154,11 @@ internal sealed partial class ResourcesPageController : IDisposable
 
     private void OnFrame(object? sender, EventArgs args)
     {
-        UpdateSourcePolicyNotice();
         if (_disposed) return;
         bool visible = _shell.Stage.Navigation.Current == Page || _shell.Stage.Navigation.Current == DetailPage;
         if (visible != _visible)
         {
-            if (visible) { _listMediaPaused = false; }
+            if (visible) { _listMediaPaused = false; if (_started) ReadFavorites(); }
             else
             {
                 PauseContinuousList();
@@ -168,7 +168,8 @@ internal sealed partial class ResourcesPageController : IDisposable
         }
         SyncIcons(visible ? _shell.Stage.Navigation.Current : default);
         SyncSidecarSource(_shell.Stage.Navigation.Current == Page);
-        if (!visible) { CloseFilter(false); return; }
+        if (_shell.Stage.Navigation.Current != Page) CloseFilterPanel(false);
+        if (!visible) return;
         UpdateFilter();
         string language = DesktopResourceText.Language(_store);
         // A language session can apply the translated captions after this frame's state change.
@@ -181,7 +182,12 @@ internal sealed partial class ResourcesPageController : IDisposable
             UpdateFilterCaptions(); UpdateResourceChecks(); _captionRevision = -1;
             if (_sidecarUi is null) WorkspaceResource(("searchCaption", L(DesktopResourcesText.Raw("copy.44ce7ae909bb"))));
             if (languageChanged) CancelTranslations();
-            if (_shell.Stage.Navigation.Current == Page && _result is not null)
+            if (languageChanged && _inlineTranslations && !_favoriteMode && !_optionalVisible)
+            {
+                if (_shell.Stage.Navigation.Current == Page) Search();
+                else if (_shell.Stage.Navigation.Current == DetailPage && _detailId is not null) ReadDetail(_detailId);
+            }
+            else if (_shell.Stage.Navigation.Current == Page && _result is not null)
             { if (_favoriteMode) ShowFavorites(); else { ShowResults(); UpdateContinuousStatus(); } }
             else if (_shell.Stage.Navigation.Current == DetailPage && _detail is not null && !_optionalVisible) ShowDetail();
         }
@@ -190,7 +196,7 @@ internal sealed partial class ResourcesPageController : IDisposable
         ProjectSidecarModules();
         UpdateSegmentWidths();
         if (_optionalVisible && _shell.Stage.Navigation.Current != DetailPage)
-        { _optionalVisible = false; ResetModPlans(); }
+        { _optionalVisible = false; CancelModDraft(); }
         SyncModTarget();
         while (_presentation.TryDequeue(out var publish)) publish();
         StartNextMod();
@@ -361,11 +367,39 @@ internal sealed partial class ResourcesPageController : IDisposable
                 ("license", detail.License))
         });
         BindResource("ResourceWebsite", () => _open(new Uri(detail.Project.Website)), _detailActions);
-        AppendResource(_detailBody, "ResourceDetailVersionsTitle.d.nxml", new()
+        bool mirrorAvailable = MirrorAvailable() && detail.Versions.Any(MirrorEligible);
+        _preferMirror &= mirrorAvailable;
+        var sources = AppendResource(_detailBody, "ResourceDetailVersionsTitle.d.nxml", new()
         {
+            ["mirrorAvailable"] = Flag(mirrorAvailable),
+            ["originalCaption"] = OriginalDownloadCaption(detail),
+            ["originalClass"] = SourceClass(false),
+            ["mirrorClass"] = SourceClass(true),
+            ["originalIcon"] = SourceIcon(false),
+            ["mirrorIcon"] = SourceIcon(true),
             ["title"] = ResourceFormat(_filter.GameVersion.Length > 0 ? "VersionsGame" : "Versions",
             ("count", detail.Versions.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("game", _filter.GameVersion))
         });
+        string SourceClass(bool mirror) => "resource-base resource-button resource-source-button " +
+            (mirror ? "resource-source-mirror" : "resource-source-original") +
+            (mirror == _preferMirror ? " resource-source-selected" : "");
+        string SourceIcon(bool mirror) => mirror == _preferMirror ? "lucide/check" : "lucide/download";
+        void SelectSource(bool mirror)
+        {
+            _preferMirror = mirror && mirrorAvailable && MirrorAvailable();
+            ReloadResource(sources, ("originalClass", SourceClass(false)), ("mirrorClass", SourceClass(true)),
+                ("originalIcon", SourceIcon(false)), ("mirrorIcon", SourceIcon(true)));
+        }
+        BindResource("ResourceSourceOriginal", () => SelectSource(false), _detailActions);
+        BindResource("ResourceSourceMirror", () => SelectSource(true), _detailActions);
+        if (detail.Project.Kind == ResourceKind.Mod)
+        {
+            _detailModStatus = AppendResource(_detailBody, "ResourceDetailInstall.d.nxml", new()
+                { ["show"] = "false", ["busy"] = "false", ["failed"] = "false", ["caption"] = "" });
+            var project = _detailProject ?? detail.Project;
+            BindResource("ResourceModProblem", () => ShowModProblem(project), _detailActions);
+            ProjectDetailModStatus(StatusFor(project));
+        }
         if (detail.Versions.Count == 0) AppendResource(_detailBody, "ResourceDetailEmpty.d.nxml", new());
         foreach (var version in detail.Versions.Skip(_detailPage * 20).Take(20))
         {
@@ -435,11 +469,33 @@ internal sealed partial class ResourcesPageController : IDisposable
     }
     internal void ConfigureDownloads(XsrCommandRouter commands, Func<Task<string?>> picker, DesktopFeedbackService feedback)
     { _commands = commands; _pickDownload = picker; _feedback = feedback; }
+    private string OriginalDownloadCaption(ResourceDetail detail)
+    {
+        // File origin is independent of the catalog that provided the metadata.
+        var origins = detail.Versions.Where(v => v.File is not null).Select(v =>
+            v.Provider == ResourceProvider.CurseForge && Uri.TryCreate(v.File!.Url, UriKind.Absolute, out var uri) &&
+                uri.IdnHost is "mod.mcimirror.top" or "mcim-files.pysio.online" ? "MCIM" : v.Provider.ToString())
+            .Distinct(StringComparer.Ordinal).Take(2).ToArray();
+        if (origins.Length == 0) origins = detail.Project.Sources.Select(s => s.Provider.ToString()).Distinct().Take(2).ToArray();
+        return origins.Length == 1 ? origins[0] : L(DesktopResourcesText.Raw("mod.source"));
+    }
+    private bool MirrorAvailable() => _mainland && _mirrorEnabled?.Invoke() != false;
+    private static bool MirrorEligible(ResourceVersion version)
+    {
+        static bool Hash(string? hash, int length) => hash?.Length == length && hash.All(char.IsAsciiHexDigit);
+        return version.Provider == ResourceProvider.Modrinth && version.File is { Size: > 0 } file &&
+            (Hash(file.Sha512, 128) || Hash(file.Sha1, 40)) &&
+            Uri.TryCreate(file.Url, UriKind.Absolute, out var url) && url.Scheme == "https" && url.IsDefaultPort &&
+            url.IdnHost == "cdn.modrinth.com" && url.UserInfo.Length == 0 && url.Query.Length == 0 &&
+            url.Fragment.Length == 0 && url.AbsolutePath.StartsWith("/data/", StringComparison.Ordinal);
+    }
+
     private async Task DownloadAsync(ResourceVersion version, ResourceKind? kind = null)
     {
         if (_picking || _commands is null || _pickDownload is null || !_commands.TryResolve(ResourceCatalogContract.Download, out var route)) return;
+        bool mirror = kind is null && _preferMirror && MirrorAvailable() && MirrorEligible(version);
         if ((kind ?? _detailProject?.Kind ?? _filter.Kind) == ResourceKind.Mod && _commands.TryResolve(ResourceCatalogContract.InstallMod, out var installRoute))
-        { await InstallModAsync(new(version.Provider, version.ProjectId), version.Id, installRoute); return; }
+        { await InstallModAsync(new(version.Provider, version.ProjectId), version.Id, installRoute, mirror); return; }
         if ((kind ?? _detailProject?.Kind ?? _filter.Kind) == ResourceKind.Modpack)
         {
             if (!_commands.TryResolve(ResourceModpackContract.Install, out var packRoute)) return;
@@ -452,7 +508,7 @@ internal sealed partial class ResourcesPageController : IDisposable
                 if (_feedback is not null && _queries.TryResolve(ResourceModpackContract.Inspect, out var inspectRoute))
                 {
                     var inspected = await _queries.QueryAsync<ResourceModpackInspectQuery, MinecraftModpackPreview>(inspectRoute,
-                        new(new(version.Provider, version.ProjectId), version.Id, _filter.MirrorFirst), cancellationToken: _downloadsStop.Token);
+                        new(new(version.Provider, version.ProjectId), version.Id, mirror), cancellationToken: _downloadsStop.Token);
                     if (!inspected.IsSuccess) { _feedback.Error(inspected.Error?.Message ?? DesktopResourcesText.Raw("modpack.failed")); return; }
                     expectedHash = inspected.Value!.Sha256;
                     if (inspected.Value.OptionalEntries.Count > 0)
@@ -462,7 +518,7 @@ internal sealed partial class ResourcesPageController : IDisposable
                         excluded = selected; includeOptional = true;
                     }
                 }
-                var result = await _commands.Dispatch(packRoute, new ResourceModpackInstallCommand(new(version.Provider, version.ProjectId), version.Id, root, _filter.MirrorFirst)
+                var result = await _commands.Dispatch(packRoute, new ResourceModpackInstallCommand(new(version.Provider, version.ProjectId), version.Id, root, mirror)
                 { IncludeOptional = includeOptional, ExcludedOptionalFiles = excluded, ExpectedArchiveSha256 = expectedHash }, cancellationToken: _downloadsStop.Token).Completion;
                 if (!_disposed && !result.IsSuccess && result.Error?.Code != XsrRuntimeErrors.Cancelled().Code)
                     _feedback?.Error(result.Error?.Message ?? DesktopResourcesText.Raw("modpack.failed"));
@@ -479,7 +535,7 @@ internal sealed partial class ResourcesPageController : IDisposable
             string? folder;
             try { folder = await _pickDownload(); } finally { _picking = false; }
             if (folder is null || _disposed) return;
-            var result = await _commands.Dispatch(route, new ResourceDownloadCommand(version.Provider, version.ProjectId, version.Id, folder, _filter.MirrorFirst), cancellationToken: _downloadsStop.Token).Completion.ConfigureAwait(false);
+            var result = await _commands.Dispatch(route, new ResourceDownloadCommand(version.Provider, version.ProjectId, version.Id, folder, mirror), cancellationToken: _downloadsStop.Token).Completion.ConfigureAwait(false);
             if (!_disposed && !result.IsSuccess && result.Error?.Code != XsrRuntimeErrors.Cancelled().Code) _feedback?.Error(result.Error?.Message ?? DesktopResourcesText.Raw("copy.cea8420e2779"));
         }
         catch (OperationCanceledException) { }
@@ -487,7 +543,7 @@ internal sealed partial class ResourcesPageController : IDisposable
     }
     private void Translate(XsrUiEntityId entity, ResourceProject project, CancellationToken lease = default)
     {
-        if (!DesktopResourceText.UsesChinese(_store) || project.Sources.Count == 0 || !_queries.TryResolve(ResourceCatalogContract.Translate, out var route)) return;
+        if (!DesktopResourceText.UsesChinese(_store) || _inlineTranslations || project.Sources.Count == 0 || !_queries.TryResolve(ResourceCatalogContract.Translate, out var route)) return;
         var source = project.Sources[0];
         var token = lease.CanBeCanceled ? lease : _translationStop.Token;
         var read = _queries.QueryAsync<ResourceTranslationQuery, ResourceTranslation>(route, new(source, project.Description), cancellationToken: token).AsTask();
@@ -505,7 +561,7 @@ internal sealed partial class ResourcesPageController : IDisposable
     }
     private void ReadFavorites()
     {
-        if (_queries.TryResolve(ResourceCatalogContract.Favorites, out var route))
+        if (_favoritesReading is null && _queries.TryResolve(ResourceCatalogContract.Favorites, out var route))
         { _favoritesReading = _queries.QueryAsync<ResourceFavoritesQuery, ResourceFavoritesSnapshot>(route, new(), cancellationToken: _downloadsStop.Token).AsTask(); Wake(_favoritesReading); }
     }
     private void ShowFavorites()
@@ -527,12 +583,15 @@ internal sealed partial class ResourcesPageController : IDisposable
     {
         if (_favoritesReading is not null || _commands is null || !_commands.TryResolve(ResourceCatalogContract.Favorite, out var route)) return;
         project = project with { Kind = _detailProject?.Kind ?? project.Kind };
-        _favoritesReading = SaveFavoriteAsync(route, new(project, !IsSaved(project))); Wake(_favoritesReading);
+        _favoritesReading = SaveFavoriteAsync(route, new(project, !IsSaved(project)) { ExpectedRevision = _favorites.Revision }); Wake(_favoritesReading);
     }
     private async Task<XsrResult<ResourceFavoritesSnapshot>> SaveFavoriteAsync(XsrCommandId route, ResourceFavoriteCommand command)
     {
         var result = await _commands!.Dispatch(route, command, cancellationToken: _downloadsStop.Token).Completion.ConfigureAwait(false);
-        if (!result.IsSuccess) return XsrResult.Failure<ResourceFavoritesSnapshot>(result.Error!);
+        if (!result.IsSuccess)
+        {
+            _presentation.Enqueue(() => { if (!_disposed) _feedback?.Error(DesktopResourcesText.Raw("copy.64fd5c67620e")); });
+        }
         if (!_queries.TryResolve(ResourceCatalogContract.Favorites, out var queryRoute)) throw new InvalidOperationException("Favorites route missing.");
         return await _queries.QueryAsync<ResourceFavoritesQuery, ResourceFavoritesSnapshot>(queryRoute, new(), cancellationToken: _downloadsStop.Token).ConfigureAwait(false);
     }
@@ -553,25 +612,28 @@ internal sealed partial class ResourcesPageController : IDisposable
         catch (OperationCanceledException) { }
         catch (Exception e) when (e is not OutOfMemoryException and not AccessViolationException) { if (!_disposed) _feedback?.Error(e.Message); }
     }
-    private Task InstallModAsync(ResourceReference source, string? version, XsrCommandId route)
+    private Task InstallModAsync(ResourceReference source, string? version, XsrCommandId route, bool mirror = false)
     {
         var instance = CurrentInstance();
         if (instance is null) { _feedback?.Error(DesktopResourcesText.Raw("copy.4953eb4500a9")); return Task.CompletedTask; }
         SyncModTarget();
-        var command = new ResourceModInstallCommand(source, version, instance);
+        var command = new ResourceModInstallCommand(source, version, instance with { MirrorFirst = mirror });
         if (_modStatus.TryGetValue(source, out var existing) && existing.Busy)
         {
             if (_shell.Stage.Navigation.Current == DetailPage) _feedback?.Info(DesktopResourcesText.Raw(existing.Term));
             return Task.CompletedTask;
         }
+        QueueMod(command);
+        return Task.CompletedTask;
+    }
+    private void QueueMod(ResourceModInstallCommand command)
+    {
         _modQueue.Enqueue(command);
         SetModStatus(command, new("mod.queued", true));
         StartNextMod();
-        return Task.CompletedTask;
     }
     private void StartInstallPlan(ResourceModInstallCommand command)
     {
-        Cancel();
         _planStop.Cancel(); _planStop.Dispose(); _planStop = new(); _installDraft = command;
         SetModStatus(command, new("mod.planning", true));
         if (_optionalInstall.IsAssigned && _shell.Tree.IsAlive(_optionalInstall))
@@ -581,6 +643,7 @@ internal sealed partial class ResourcesPageController : IDisposable
     }
     private void ShowOptionalDependencies(ResourceInstallPlan plan)
     {
+        Cancel();
         _optionalVisible = true;
         Clear(_detailBody, _detailActions);
         AppendResource(_detailBody, "ResourceOptionalHeading.d.nxml", new()
@@ -692,9 +755,10 @@ internal sealed partial class ResourcesPageController : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        ClearModFeedback();
         _disposed = true; DisposeContinuousList(); RetireSidecarSource(); _moduleSourceStop.Dispose(); _planStop.Cancel(); _planStop.Dispose(); _contextStop.Cancel(); _contextStop.Dispose(); _downloadsStop.Cancel(); _downloadsStop.Dispose();
         _iconStop.Cancel(); _iconStop.Dispose(); _translationStop.Cancel(); _translationStop.Dispose(); ReleaseIcons(); _iconDescriptors.Clear(); _icons.Clear(); _translations.Clear();
-        CloseFilter(false);
+        CloseFilterPanel(false);
         _stop.Cancel(); _stop.Dispose(); _intents.IntentEmitted -= OnIntent; _shell.Renderer.FramePreparing -= OnFrame;
     }
 }

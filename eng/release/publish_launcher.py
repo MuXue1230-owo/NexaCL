@@ -111,6 +111,9 @@ def publish(rid, output, properties):
         native_ui.rename(ui / ("nexa-ui" + Path(module).suffix))
         # Do not merge bootstrap managed dependencies into the Host's resource directory.
         shutil.copytree(ui, output, dirs_exist_ok=True)
+        # The stable UI stamp never determines the distribution's channel.
+        # The public bootstrap carries both its PE icon and a matching PNG.
+        shutil.copy2(bootstrap / "Assets/icon.png", output / "Assets/icon.png")
         shutil.copy2(host / module, output / module)
         shutil.copy2(bootstrap / boot_executable, output / executable)
         for binary, name in engines:

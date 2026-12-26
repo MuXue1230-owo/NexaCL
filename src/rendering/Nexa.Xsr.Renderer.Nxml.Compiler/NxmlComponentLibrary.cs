@@ -68,14 +68,18 @@ public sealed class NxmlComponentLibrary
 
     public static string ReadFile(string path)
     {
+        const int maxCharacters = 1024 * 1024;
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (stream.Length > 4 * 1024 * 1024) throw new NxmlCompileException("NXML asset exceeds its file budget.");
+        long bytes = stream.Length;
+        if (bytes > 4 * 1024 * 1024) throw new NxmlCompileException("NXML asset exceeds its file budget.");
         using var reader = new StreamReader(stream);
-        var buffer = new char[1024 * 1024 + 1];
-        int length = 0, read;
-        while (length < buffer.Length && (read = reader.Read(buffer, length, buffer.Length - length)) > 0) length += read;
-        if (length > 1024 * 1024) throw new NxmlCompileException("NXML asset exceeds its character budget.");
-        return new string(buffer, 0, length);
+        // UTF-8 and the BOM-detected UTF-16/32 encodings yield at most one UTF-16 code
+        // unit per byte. Keep a sentinel for excess input without a 2 MiB buffer per asset.
+        int capacity = (int)Math.Min(bytes, maxCharacters) + 1;
+        Span<char> buffer = capacity <= 1024 ? stackalloc char[capacity] : new char[capacity];
+        int length = reader.ReadBlock(buffer);
+        if (length == capacity) throw new NxmlCompileException("NXML asset exceeds its character budget.");
+        return new string(buffer[..length]);
     }
 
     public NxmlDocument Expand(NxmlDocument document)

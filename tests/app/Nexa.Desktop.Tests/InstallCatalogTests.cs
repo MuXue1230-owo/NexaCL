@@ -40,6 +40,58 @@ internal static partial class Program
             Task.FromResult<IReadOnlyList<InstallCatalogVersion>>([]);
     }
 
+    private sealed class ReleaseFamilySource : IInstallCatalogSource
+    {
+        public Task<IReadOnlyList<InstallCatalogVersion>> GetGamesAsync(CancellationToken token) =>
+            Task.FromResult<IReadOnlyList<InstallCatalogVersion>>([
+                new("26.2-snapshot-2", "snapshot", false), new("26.2-snapshot-1", "snapshot", false),
+                new("26.1", "release"), new("26.1-rc-1", "snapshot", false),
+                new("1.21.1", "release"), new("1.21.1-pre1", "snapshot", false),
+                new("24w12a", "snapshot", false), new("1.20.1", "release")]);
+        public Task<IReadOnlyList<InstallCatalogVersion>> GetLoadersAsync(InstallLoader loader, string game, CancellationToken token) =>
+            Task.FromResult<IReadOnlyList<InstallCatalogVersion>>([]);
+    }
+
+    private static void InstallCatalogFamiliesKeepSelectionAndDisclosureSeparate()
+    {
+        using LaunchPageFixture fixture = new(new ImmediateInstanceSource([]), installSource: new ReleaseFamilySource());
+        var shell = fixture.Shell;
+        shell.Renderer.ReducedMotion = true;
+        Emit(fixture.Intents, "ui.navigation.download"); Emit(fixture.Intents, "ui.install.java");
+        XsrUiScene Render()
+        {
+            fixture.Controller.WaitUntilIdle().GetAwaiter().GetResult();
+            shell.Render(new(1024, 700));
+            return shell.Render(new(1024, 700));
+        }
+        var scene = Render();
+        void Activate(string name)
+        {
+            var node = FindByKey(shell, scene, name);
+            XsrUiPoint point = new(node.Rect.X + node.Rect.Width / 2, node.Rect.Y + node.Rect.Height / 2);
+            AssertTrue(shell.Renderer.PointerPressed(point));
+            shell.Renderer.PointerReleased(point);
+            scene = Render();
+        }
+        string Draft() => shell.Tree.GetComponent<XsrUiTextInput>(FindEntity(shell, "JavaInstallVersionInput"))!.ReadDraft();
+        AssertFalse(HasKey(shell, scene, "CatalogRow:game:26.1-rc-1"));
+        Activate("CatalogRow:game:26.1");
+        AssertEqual("26.1", Draft());
+        Activate("CatalogPreviews:game:26.1");
+        AssertEqual("26.1", Draft());
+        AssertTrue(HasKey(shell, scene, "CatalogRow:game:26.1-rc-1"));
+        Activate("CatalogPreviews:game:26.1");
+        AssertFalse(HasKey(shell, scene, "CatalogRow:game:26.1-rc-1"));
+        Activate("CatalogRow:game:26.2");
+        AssertEqual("26.2-snapshot-2", Draft());
+        Activate("CatalogPreviews:game:26.2");
+        Activate("CatalogRow:game:26.2-snapshot-1");
+        AssertEqual("26.2-snapshot-1", Draft());
+        Activate("CatalogPreviews:game:1.21.1");
+        AssertTrue(HasKey(shell, scene, "CatalogRow:game:1.21.1-pre1"));
+        AssertTrue(HasKey(shell, scene, "CatalogRow:game:24w12a"));
+    }
+
     private sealed class LargeInstallSource(int selectedIndex = 0) : IInstallCatalogSource
     {
         private int _loaderReads;

@@ -221,6 +221,7 @@ internal sealed partial class LaunchPageController : IDisposable, IAsyncDisposab
         _libraryCommands = library.Commands;
         (_launchPage, _pageEntities) = LoadLaunchPage();
         Versions = new VersionSelectionController(shell, intents, library.Commands, store, feedback, directoryEffects);
+        if (recoveryQueries is not null) Versions.ConfigureExport(foundationCommands, recoveryQueries);
         _versionListPage = Versions.Page;
         (_javaInstallPage, _javaInstallEntities) = LoadJavaInstallPage();
         InitializeInstallCatalog();

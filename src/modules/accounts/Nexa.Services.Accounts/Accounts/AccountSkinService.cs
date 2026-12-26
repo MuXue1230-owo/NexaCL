@@ -22,6 +22,20 @@ public sealed class AccountSkinService(AccountService accounts, HttpClient clien
 
     public static string ProfileKey(LaunchProfileView profile) => AccountSkinContract.ProfileKey(profile);
 
+    internal void RefreshOffline(AccountWardrobeCapture capture)
+    {
+        lock (_gate)
+        {
+            var store = accounts.StateStore;
+            if (_disposed || capture.Profile.Kind != LaunchProfileKind.Offline || !store.TryResolve(SkinsKey, out var id)
+                || !accounts.CaptureActiveWardrobe(capture.Identity).IsSuccess) return;
+            var snapshot = store.ReadCollection<AccountSkinSnapshot>(id);
+            var image = capture.Profile.OfflineSkinPng.Length == 0 ? null : PngImage.TryCreate(capture.Profile.OfflineSkinPng);
+            store.PublishDelta(id, new XsrCollectionDelta<AccountSkinSnapshot, string>(snapshot.Revision,
+                [new(ProfileKey(capture.View), image)], []));
+        }
+    }
+
     public XsrResult Refresh(bool force = false)
     {
         lock (_gate)
@@ -60,6 +74,22 @@ public sealed class AccountSkinService(AccountService accounts, HttpClient clien
             await Parallel.ForEachAsync(profiles, new ParallelOptions { MaxDegreeOfParallelism = 3, CancellationToken = operation.Token }, async (profile, token) =>
             {
                 string key = ProfileKey(profile);
+                if (profile.Kind == LaunchProfileKind.Offline)
+                {
+                    // Read and publish local bytes under the same gate as wardrobe edits.
+                    // A pending refresh must not restore an earlier skin or query an old URL.
+                    lock (_gate)
+                    {
+                        if (_disposed || _active != operation || token.IsCancellationRequested
+                            || accounts.GetProfile(profile.Index) is not { IsSuccess: true, Value: { } offline }
+                            || offline.Kind != profile.Kind || offline.Uuid != profile.Uuid || offline.Username != profile.Username
+                            || offline.SkinAddress != profile.SkinAddress) return;
+                        var local = offline.OfflineSkinPng.Length is > 0 and <= 1_048_576 ? PngImage.TryCreate(offline.OfflineSkinPng) : null;
+                        var snapshot = store.ReadCollection<AccountSkinSnapshot>(id, cancellationToken: token);
+                        store.PublishDelta(id, new XsrCollectionDelta<AccountSkinSnapshot, string>(snapshot.Revision, [new(key, local)], []), cancellationToken: token);
+                    }
+                    return;
+                }
                 if (!force && cached.TryGetValue(key, out AccountSkinSnapshot? previous) && previous.Image is not null) return;
                 PngImage? image = null;
                 try { image = await Resolve(profile, token).ConfigureAwait(false); }
@@ -92,16 +122,11 @@ public sealed class AccountSkinService(AccountService accounts, HttpClient clien
 
     private async Task<PngImage?> Resolve(LaunchProfileView profile, CancellationToken token)
     {
-        if (profile.Kind == LaunchProfileKind.Offline && accounts.GetProfile(profile.Index) is { IsSuccess: true, Value: { } offline } && offline.OfflineSkinPng.Length > 0)
-        {
-            if (offline.OfflineSkinPng.Length > 1_400_000) throw new InvalidDataException("离线皮肤超过大小限制。");
-            return PngImage.TryCreate(offline.OfflineSkinPng);
-        }
         string? source = profile.SkinAddress;
         if (string.IsNullOrWhiteSpace(source) || source.StartsWith("uuid:", StringComparison.OrdinalIgnoreCase))
         {
             string identity = source?.StartsWith("uuid:", StringComparison.OrdinalIgnoreCase) == true ? source[5..] : profile.Uuid;
-            if ((profile.Kind == LaunchProfileKind.Offline && string.IsNullOrWhiteSpace(source)) || !Guid.TryParse(identity, out Guid uuid)) return null;
+            if (!Guid.TryParse(identity, out Guid uuid)) return null;
             string endpoint = string.IsNullOrWhiteSpace(profile.AuthServer)
                 ? "https://sessionserver.mojang.com/session/minecraft/profile/" + uuid.ToString("N")
                 : profile.AuthServer.TrimEnd('/') + "/sessionserver/session/minecraft/profile/" + uuid.ToString("N");

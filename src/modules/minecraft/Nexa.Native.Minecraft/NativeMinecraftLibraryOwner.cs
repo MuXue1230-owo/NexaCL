@@ -28,7 +28,13 @@ internal sealed class NativeMinecraftLibraryOwner : IAsyncDisposable
     {
         _store = store; _source = source; _persistence = persistence; _revision = saved.Revision;
         _configurationError = saved.Error;
-        try { _configuration = Normalize(saved.Configuration ?? new(1, fallback, [new(fallback)])); }
+        try
+        {
+            string official = MinecraftLibraryContract.OfficialDirectory;
+            _configuration = Normalize(saved.Configuration ?? new(1, fallback,
+                !Comparer.Equals(NormalizePath(fallback), official) && Directory.Exists(official)
+                    ? [new(fallback), new(official)] : [new(fallback)]));
+        }
         catch (Exception error) when (error is ArgumentException or InvalidDataException)
         { _configuration = new(1, NormalizePath(fallback), [new(NormalizePath(fallback))]); _configurationError = InvalidConfiguration(); }
         _snapshot = new(0, _configuration.Directories, _configuration.ActiveDirectory, [], "", false, _configurationError); Publish(_snapshot);

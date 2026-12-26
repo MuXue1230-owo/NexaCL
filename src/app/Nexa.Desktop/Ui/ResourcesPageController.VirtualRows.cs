@@ -255,17 +255,21 @@ internal sealed partial class ResourcesPageController
         view.Details = BindResource("ResourceDetails." + name, () =>
         {
             if (!view.Attached || _shell.Stage.Navigation.Current != Page) return;
-            _detailProject = view.Project; _detailPage = 0;
-            DeactivateListMedia(); _shell.Stage.Navigation.Push(DetailPage); ReadDetail(view.Project.Id);
+            OpenProject(view.Project);
         }, _listActions);
         view.Download = BindResource("ResourceQuickDownload." + name, () =>
         { if (view.Attached && _shell.Stage.Navigation.Current == Page) _ = DownloadProjectAsync(view.Project); }, _listActions);
         view.Error = BindResource("ResourceInstallError." + name, () =>
         {
-            if (view.Attached && _shell.Stage.Navigation.Current == Page && StatusFor(view.Project)?.Error is { } error)
-                _feedback?.ShowMessageDialog("resource.mod.error", DesktopResourcesText.Raw("mod.error"), error, DesktopResourcesText.Raw("mod.close"), localizeMessage: false);
+            if (view.Attached && _shell.Stage.Navigation.Current == Page) ShowModProblem(view.Project);
         }, _listActions);
         return view;
+    }
+
+    private void OpenProject(ResourceProject project)
+    {
+        _detailProject = project; _detailPage = 0; _preferMirror = false;
+        DeactivateListMedia(); _shell.Stage.Navigation.Push(DetailPage); ReadDetail(project.Id);
     }
 
     private void UpdateCatalogRow(CatalogRowView row, ResourceProject project)

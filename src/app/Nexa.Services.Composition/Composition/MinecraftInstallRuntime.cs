@@ -37,15 +37,16 @@ public static class MinecraftInstallRuntimeComposer
         IXsrDispatchObserver? observer = null, string? packagedCurseForgeApiKey = null)
     {
         HttpClient http = host.CreateHttpClient();
+        bool McimEnabled() => host.SettingsPolicy.Read(new()).Value?.Values.FirstOrDefault(item => item.Key == "network.provider-curseforge")?.Value.Value != "false";
         MinecraftInstallService service = new(
             host.Tasks,
             host.Downloads,
-            catalogSource ?? new HttpInstallCatalogSource(http) { CatalogHttpFactory = host.CreateHttpClient },
+            catalogSource ?? new HttpInstallCatalogSource(http) { CatalogHttpFactory = host.CreateHttpClient, IsMcimEnabled = McimEnabled },
             http,
             inheritVanilla: () => host.SettingsPolicy.Read(new()).Value?.Values
                 .FirstOrDefault(value => value.Key == "install.inherit-vanilla")?.Value.Value == "true",
             settingsPolicy: host.SettingsPolicy, hostStore: host.StateStore)
-        { HttpClientFactory = host.CreateHttpClient };
+        { HttpClientFactory = host.CreateHttpClient, IsMcimEnabled = McimEnabled };
 #if !NEXA_NATIVE_SERVICES
         host.MinecraftRemediations.BindInstall(service);
 #endif

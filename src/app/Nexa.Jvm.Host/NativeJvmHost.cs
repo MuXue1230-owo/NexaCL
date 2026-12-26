@@ -40,7 +40,7 @@ internal static unsafe class NativeJvmHost
                 DirectoryNotFoundException => "Game working directory is missing.",
                 InvalidDataException or EndOfStreamException or DecoderFallbackException => "Invalid or incomplete JVM host bootstrap request.",
                 OperationCanceledException => "JVM host bootstrap timed out.",
-                EncoderFallbackException => "JVM options cannot be represented in the selected Java runtime's native encoding, and no 8.3 short path alias is available. Use ASCII characters in the instance and game folder names.",
+                EncoderFallbackException => "JVM options cannot be represented in the selected Java runtime's native encoding. Select a compatible, up-to-date Java runtime with Unicode support.",
                 _ => "JVM host initialization failed.",
             };
             Console.Error.WriteLine($"Nexa JVM Host Error: {reason} ({exception.GetType().Name})");
@@ -50,6 +50,7 @@ internal static unsafe class NativeJvmHost
 
     private static int Execute(JvmHostBootstrapRequest request)
     {
+        string? classpathPrefix = OperatingSystem.IsWindows() ? JvmClasspathManifest.ConsumeLease() : null;
         if (!Path.IsPathFullyQualified(request.JavaExecutable) || !File.Exists(request.JavaExecutable))
             throw new FileNotFoundException("A concrete Java runtime is required.");
         string executable = new FileInfo(request.JavaExecutable).ResolveLinkTarget(true)?.FullName ?? request.JavaExecutable;
@@ -96,6 +97,7 @@ internal static unsafe class NativeJvmHost
         // main-only so diagnostics can identify the entry point without copying game credentials.
         if (!options.Any(static option => option.StartsWith("-Dsun.java.command=", StringComparison.Ordinal)))
             options.Add("-Dsun.java.command=" + request.MainClass);
+        using var classpath = OperatingSystem.IsWindows() ? JvmClasspathManifest.Prepare(options, classpathPrefix) : null;
         VmOption[] nativeOptions = new VmOption[options.Count];
         nint vm = 0, env = 0;
         try
@@ -120,6 +122,7 @@ internal static unsafe class NativeJvmHost
                 if (code != 0) { Console.Error.WriteLine($"JNI_CreateJavaVM failed: {code}"); return 1; }
                 Console.Error.WriteLine("Nexa JVM Host: VM created");
             }
+            if (classpath is not null && !RestoreClasspath(env, classpath.Original)) return 1;
             return InvokeMain(env, request.MainClass, request.GameArguments);
         }
         finally
@@ -127,6 +130,35 @@ internal static unsafe class NativeJvmHost
             foreach (VmOption option in nativeOptions) if (option.Value != 0) Marshal.FreeCoTaskMem(option.Value);
             if (vm != 0) ((delegate* unmanaged<nint, int>)(*(nint**)vm)[3])(vm);
             // HotSpot is not safely unloadable/restartable; the isolated process owns the library.
+        }
+    }
+
+    private static bool RestoreClasspath(nint env, string value)
+    {
+        // The application class loader has consumed the manifest. Game and mod-loader
+        // code still need the exact original JVM property, including supplementary text.
+        nint* functions = *(nint**)env;
+        var delete = (delegate* unmanaged<nint, nint, void>)functions[23];
+        var newString = (delegate* unmanaged<nint, char*, int, nint>)functions[163];
+        const string key = "java.class.path";
+        fixed (byte* className = "java/lang/System\0"u8, name = "setProperty\0"u8,
+            signature = "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;\0"u8)
+        fixed (char* property = key, text = value)
+        {
+            nint system = ((delegate* unmanaged<nint, byte*, nint>)functions[6])(env, className);
+            if (Failed(env) || system == 0) return false;
+            nint setter = ((delegate* unmanaged<nint, nint, byte*, byte*, nint>)functions[113])(env, system, name, signature);
+            if (Failed(env) || setter == 0) return false;
+            long* arguments = stackalloc long[2];
+            arguments[0] = newString(env, property, key.Length);
+            if (Failed(env) || arguments[0] == 0) return false;
+            arguments[1] = newString(env, text, value.Length);
+            if (Failed(env) || arguments[1] == 0) return false;
+            nint previous = ((delegate* unmanaged<nint, nint, nint, long*, nint>)functions[116])(env, system, setter, arguments);
+            bool failed = Failed(env);
+            if (previous != 0) delete(env, previous);
+            delete(env, (nint)arguments[1]); delete(env, (nint)arguments[0]); delete(env, system);
+            return !failed;
         }
     }
 

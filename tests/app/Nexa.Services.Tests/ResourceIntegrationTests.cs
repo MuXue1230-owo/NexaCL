@@ -141,8 +141,8 @@ internal static partial class Program
     private static async ValueTask ResourceTranslationRequiresMatchingOriginal()
     {
         int calls = 0;
-        using var http = new HttpClient(new ResourceHttp(_ => { calls++; return new(HttpStatusCode.OK) { Content = new StringContent("""{"original":"Renderer","translated":"渲染优化"}""") }; }));
-        var translations = new ResourceTranslationService(new(http));
+        using var http = new HttpClient(new ResourceHttp(_ => { calls++; return WorkerReply("translation", "\"original\":\"Renderer\",\"translatedDescription\":\"渲染优化\""); }));
+        using var translations = new ResourceTranslationService(new(http) { CountryPolicy = new("CN") });
         var query = new ResourceTranslationQuery(new(ResourceProvider.Modrinth, "Sodium"), "Renderer");
         AssertEqual("渲染优化", (await translations.ReadAsync(query, default)).Description!);
         AssertEqual("渲染优化", (await translations.ReadAsync(query, default)).Description!); AssertEqual(1, calls);

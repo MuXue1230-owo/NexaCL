@@ -35,9 +35,7 @@ internal static partial class Program
         f.Size = new(810, 530);
         f.RenderFrames(2);
         scene = f.Scene;
-        AssertEqual("Game version", FindByKey(shell, scene, "ResourceGame").Text);
-        AssertEqual("All categories", FindByKey(shell, scene, "ResourceTag").Text);
-        AssertTrue(FindByKey(shell, scene, "ResourceHideInstalled").Rect.Width >= 120);
+        AssertTrue(FindByKey(shell, scene, "ResourceOrder.2").Rect.X < FindByKey(shell, scene, "ResourceOrder.0").Rect.X);
         var categories = FindByKey(shell, scene, "ResourceCategory").Rect;
         AssertContains(categories, FindByKey(shell, scene, "ResourceCategory.6").Rect);
         AssertTrue(FindByKey(shell, scene, "ResourceOrder").Rect.Y >= categories.Y + categories.Height);
@@ -47,12 +45,18 @@ internal static partial class Program
         AssertTrue(ReferenceEquals(scroll, shell.Tree.GetComponent<XsrUiScroll>(f.Page.Find("ResourceList"))));
         AssertEqual(1, f.Reads.Count);
         AssertTrue(scene.Nodes.Any(node => node.Text == literal));
+        f.Click("ResourceFilterButton"); f.RenderFrames(1);
+        scene = f.Scene;
+        AssertEqual("Game version", FindByKey(shell, scene, "ResourceGame").Text);
+        AssertEqual("All categories", FindByKey(shell, scene, "ResourceTag").Text);
+        AssertTrue(FindByKey(shell, scene, "ResourceHideInstalled").Rect.Width >= 120);
         var filters = FindByKey(shell, scene, "ResourceFilters");
-        foreach (string key in new[] { "ResourceGame", "ResourceLoader", "ResourceProvider", "ResourceTag", "ResourceHideInstalled", "ResourceHideLibraries" })
+        foreach (string key in new[] { "ResourceGame", "ResourceLoader", "ResourceTag", "ResourceHideInstalled", "ResourceHideLibraries" })
         {
             var filter = FindByKey(shell, scene, key);
             AssertTrue(filter.Rect.X >= filters.Rect.X && filter.Rect.X + filter.Rect.Width <= filters.Rect.X + filters.Rect.Width);
         }
+        f.Click("ResourceFilterCancel"); f.RenderFrames(1);
         foreach (var accent in Enum.GetValues<XsrUiAccent>())
         {
             shell.Renderer.ColorScheme = new(true, accent); f.RenderFrames(1); scene = f.Scene;
@@ -82,6 +86,7 @@ internal static partial class Program
         f.Click("ResourceCurrentInstance"); f.Pump(() => f.Reads.Count == 2);
         AssertEqual(version, f.Reads[1].Query.GameVersion);
         f.Complete(1, [], hasMore: false); f.RenderFrames(2);
+        f.Click("ResourceFilterButton"); f.RenderFrames(1);
         f.Click("ResourceGame"); f.RenderFrames(1);
         var search = f.Page.Find("ResourceFilterSearch");
         shell.Renderer.SetTextInputValue(search, "literal"); shell.Renderer.Focus(search, showIndicator: false);
@@ -97,12 +102,14 @@ internal static partial class Program
         AssertTrue(shell.Tree.GetComponent<XsrUiOverlayLayer>(overlay)!.IsModal);
         AssertEqual(f.Page.Find("ResourceGame"), shell.Tree.GetComponent<XsrUiAnchoredOverlay>(card)!.Anchor);
         AssertTrue(FindByKey(shell, scene, "ResourceFilterCard").Rect.Height <= 200);
-        var option = scene.Nodes.Single(node => node.Text == version && shell.Tree.Name(node.Entity).StartsWith("ResourceFilterOption.", StringComparison.Ordinal));
-        AssertTrue(shell.Tree.Name(option.Entity).Length <= 128);
-        Emit(f.Fixture.Intents, "ui.resources.action", option.Entity); f.Pump(() => f.Reads.Count == 3);
-        AssertEqual(version, f.Reads[2].Query.GameVersion);
+        AssertFalse(scene.Nodes.Any(node => node.Text == version && shell.Tree.Name(node.Entity).StartsWith("ResourceFilterOption.", StringComparison.Ordinal)));
+        var option = FindByKey(shell, scene, "ResourceFilterOption.");
+        Emit(f.Fixture.Intents, "ui.resources.action", option.Entity); f.RenderFrames(1);
+        AssertEqual(2, f.Reads.Count);
         AssertFalse(shell.Tree.IsAlive(overlay));
         Emit(f.Fixture.Intents, "ui.resources.action", option.Entity); f.RenderFrames(1);
-        AssertEqual(3, f.Reads.Count);
+        f.Click("ResourceFilterApply"); f.RenderFrames(1);
+        f.Pump(() => f.Reads.Count == 3);
+        AssertEqual("", f.Reads[2].Query.GameVersion);
     }
 }

@@ -21,6 +21,11 @@ class InstallScopeTests(unittest.TestCase):
             with patch.object(package, "run") as run, patch.object(package, "archive"), \
                     patch.object(package, "required_tool", return_value="tool"):
                 package.linux(payload, output, work, "Nexa-test", "2.0.0.alpha.5", "2.0.0", "x64")
+            app = work / "Nexa.AppDir"
+            icons = package.DISTRIBUTION / "alpha"
+            self.assertEqual((icons / "icon.png").read_bytes(), (app / "nexacl.png").read_bytes())
+            for size, frame in package.icon_frames(icons / "icon.ico").items():
+                self.assertEqual(frame, (app / f"usr/share/icons/hicolor/{size}x{size}/apps/nexacl.png").read_bytes())
             commands = [list(call.args) for call in run.call_args_list if call.args[0] == "fpm"]
             for kind, dependency in (("deb", "libsecret-tools"), ("rpm", "/usr/bin/secret-tool")):
                 command = next(args for args in commands if args[args.index("-t") + 1] == kind)
@@ -186,6 +191,15 @@ class InstallScopeTests(unittest.TestCase):
                     patch.object(package, "create_dmg") as dmg:
                 package.macos(payload, output, work, "Nexa-test", "2.0.0.alpha.1", "2.0.0", "arm64")
             dmg.assert_called_once_with(work / "dmg", output / "Nexa-test.dmg")
+            icons = package.DISTRIBUTION / "alpha"
+            frames = package.icon_frames(icons / "icon.ico")
+            self.assertEqual(frames[16], (work / "Launcher.iconset/icon_16x16.png").read_bytes())
+            self.assertEqual(frames[32], (work / "Launcher.iconset/icon_16x16@2x.png").read_bytes())
+            self.assertEqual((icons / "neon-n-light.png").read_bytes(),
+                             (work / "Launcher.iconset/icon_512x512.png").read_bytes())
+            background = distribution.find("background").get("file")
+            self.assertEqual(package.icon_frames(package.DISTRIBUTION / "installer.ico")[128],
+                             (work / "installer-resources" / background).read_bytes())
             self.assertTrue((work / "Nexa.app/Contents/Helpers/NexaCL Actions.app/Contents/MacOS/NexaCL.Actions").is_file())
             self.assertFalse((work / "Nexa.app/Contents/MacOS/NativeActions").exists())
             commands = [[str(arg) for arg in call.args] for call in run.call_args_list]

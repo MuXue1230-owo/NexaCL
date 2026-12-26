@@ -108,6 +108,84 @@ internal static partial class Program
         AssertTrue(scene.Nodes.Any(n => n.Text == "Original summary")); AssertFalse(scene.Nodes.Any(n => n.Text == "迟到的详情翻译"));
     }
 
+    private static void ResourceDetailSourceSelectionIsLocalToTheSelectedProject()
+    {
+        foreach (var (country, enabled, offered, provider) in new[]
+        {
+            ("CN", true, true, ResourceProvider.Modrinth),
+            ("CN", false, false, ResourceProvider.Modrinth),
+            ("US", true, false, ResourceProvider.Modrinth),
+            ("CN", true, false, ResourceProvider.CurseForge),
+            ("US", true, false, ResourceProvider.CurseForge)
+        })
+        {
+            using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
+            using var feedback = new DesktopFeedbackService();
+            var project = new ResourceProject("ABC123", "Example", "Summary", "Author", 8, "https://modrinth.com/mod/ABC123")
+            { ChineseDescription = "来自目录的简介", Sources = [new(provider, "ABC123")] };
+            var version = new ResourceVersion("V1", "Version", "1", "正式版", [], [], "", project.Website)
+            {
+                ProjectId = project.Id, Provider = provider,
+                File = provider == ResourceProvider.CurseForge
+                    ? new("a.jar", "https://edge.forgecdn.net/files/1234/567/a.jar", 3, new string('b', 40), null)
+                    : new("a.jar", "https://cdn.modrinth.com/data/ABC123/versions/V1/a.jar", 3, null, new string('a', 128))
+            };
+            var queries = new XsrQueryRouterBuilder();
+            int searches = 0, details = 0, translations = 0;
+            queries.Register<ResourceSearchQuery, ResourceSearchResult>(ResourceCatalogContract.Search, (query, _) =>
+            {
+                searches++;
+                AssertFalse(query.MirrorFirst);
+                return ValueTask.FromResult(XsrResult.Success(new ResourceSearchResult([project], 1, 0)));
+            });
+            queries.Register<ResourceDetailQuery, ResourceDetail>(ResourceCatalogContract.Detail, (_, _) =>
+            {
+                details++;
+                return ValueTask.FromResult(XsrResult.Success(new ResourceDetail(project, "MIT", [version])));
+            });
+            queries.Register<ResourceTranslationQuery, ResourceTranslation>(ResourceCatalogContract.Translate, (_, _) =>
+            {
+                translations++;
+                return ValueTask.FromResult(XsrResult.Success(new ResourceTranslation(null)));
+            });
+            var commands = new XsrCommandRouterBuilder();
+            List<ResourceDownloadCommand> downloads = [];
+            commands.Register<ResourceDownloadCommand>(ResourceCatalogContract.Download, (command, _) =>
+            { downloads.Add(command); return ValueTask.FromResult(XsrResult.Success()); });
+            using var page = new ResourcesPageController(fixture.Shell, fixture.Intents,
+                queries.Build(new NoopDispatchObserver()), fixture.Store, _ => { }, regionalPolicy: new(country),
+                mirrorEnabled: () => enabled, inlineTranslations: true);
+            page.ConfigureDownloads(commands.Build(new NoopDispatchObserver()), () => Task.FromResult<string?>("downloads"), feedback);
+            fixture.Shell.Stage.Navigation.Replace(page.Page); fixture.Shell.Renderer.ReducedMotion = true;
+            fixture.Shell.Render(new(760, 500));
+            var scene = fixture.Shell.Render(new(760, 500));
+            AssertFalse(scene.Nodes.Any(n => n.Text == "MCIM"));
+            void Press(string key)
+            {
+                Emit(fixture.Intents, "ui.resources.action", page.Find(key));
+                scene = fixture.Shell.Render(new(760, 500));
+            }
+            Press("ResourceDetails.ABC123");
+            AssertEqual(offered, scene.Nodes.Any(n => n.Text == "MCIM"));
+            AssertTrue(scene.Nodes.Any(n => n.Entity == page.Find("ResourceSourceOriginal") && n.Text == provider.ToString()));
+            AssertTrue(scene.Nodes.Any(n => n.Text == "NexaUnifiedSource"));
+            Press("ResourceDownload.V1");
+            AssertFalse(downloads[^1].MirrorFirst);
+            if (offered)
+            {
+                Press("ResourceSourceMirror");
+                Press("ResourceDownload.V1");
+                AssertTrue(downloads[^1].MirrorFirst);
+                Press("ResourceSourceOriginal");
+                Press("ResourceDownload.V1");
+                AssertFalse(downloads[^1].MirrorFirst);
+            }
+            AssertEqual(1, searches);
+            AssertEqual(1, details);
+            AssertEqual(0, translations);
+        }
+    }
+
     private static void ResourcesPageDownloadsByIdentityAndProjectsChineseText()
     {
         using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
@@ -313,9 +391,15 @@ internal static partial class Program
         }
         AssertTrue(fixture.Shell.Tree.GetComponent<XsrUiTextInput>(page.Find("ResourceGame")) is null);
         AssertTrue(fixture.Shell.Tree.GetComponent<XsrUiTextInput>(page.Find("ResourceLoader")) is null);
-        Pick("Loader", "fabric"); AssertEqual("fabric", source.Last!.Loader);
-        Pick("Provider", "modrinth"); AssertEqual(ResourceProvider.Modrinth, source.Last!.Provider!.Value);
-        Pick("Tag", "412/technology"); AssertEqual("412/technology", source.Last!.Tag);
+        Emit(fixture.Intents, "ui.resources.action", page.Find("ResourceFilterButton"));
+        scene = fixture.Shell.Render(new(1000, 650));
+        Pick("Loader", "fabric"); Pick("Tag", "412/technology");
+        AssertEqual("", source.Last!.Loader);
+        Emit(fixture.Intents, "ui.resources.action", page.Find("ResourceFilterApply"));
+        scene = fixture.Shell.Render(new(1000, 650));
+        AssertEqual("fabric", source.Last!.Loader);
+        AssertTrue(source.Last!.Provider is null);
+        AssertEqual("412/technology", source.Last!.Tag);
         Emit(fixture.Intents, "ui.resources.action", page.Find("ResourceCategory.6"));
         scene = fixture.Shell.Render(new(1000, 650));
         AssertEqual(ResourceKind.World, source.Last!.Kind); AssertEqual("", source.Last.Loader); AssertEqual("", source.Last.Tag);

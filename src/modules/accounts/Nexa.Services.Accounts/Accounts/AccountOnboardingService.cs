@@ -1,3 +1,4 @@
+using System.Text;
 using Nexa.Services.Logging;
 using Nexa.Services.Minecraft.Launch;
 using Nexa.Xsr;
@@ -148,7 +149,7 @@ public sealed class AccountOnboardingService : IDisposable
                     token => EnsureOwnershipAsync(operation, token)).ConfigureAwait(false);
             LaunchProfile profile = command.Provider switch
             {
-                AccountLoginProvider.Offline => CreateOffline(command),
+                AccountLoginProvider.Offline => await CreateOfflineAsync(command, operation.Cancellation.Token).ConfigureAwait(false),
                 AccountLoginProvider.Microsoft => await LoginMicrosoft(operation).ConfigureAwait(false),
                 AccountLoginProvider.LittleSkin => await LoginLittleSkin(operation).ConfigureAwait(false),
                 AccountLoginProvider.ThirdParty or AccountLoginProvider.Nide8 => await PrepareAsync(operation, "正在连接第三方认证服务器…",
@@ -200,11 +201,13 @@ public sealed class AccountOnboardingService : IDisposable
         finally { Release(operation); }
     }
 
-    private static LaunchProfile CreateOffline(AccountLoginStartCommand command)
+    private static async Task<LaunchProfile> CreateOfflineAsync(AccountLoginStartCommand command, CancellationToken token)
     {
         string name = command.Username.Trim(), uuid = command.OfflineUuid;
-        if (name.Length is < 1 or > 16 || name.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '_'))
-            throw new OnboardingFailure("离线名称需为 1–16 位英文字母、数字或下划线。", "accounts.invalid_offline_name");
+        // Minecraft limits the Java string length. Inspect complete scalars without changing
+        // spelling or normalization, since the exact UTF-8 name determines the offline UUID.
+        if (name.Length is < 1 or > 16 || name.EnumerateRunes().Any(static value => !Rune.IsLetterOrDigit(value) && value.Value != '_'))
+            throw new OnboardingFailure("离线名称需为 1–16 位中文、字母、数字或下划线。", "accounts.invalid_offline_name");
         string resolved = MinecraftOfflineIdentity.UuidFromName(name);
         if (!string.IsNullOrWhiteSpace(uuid))
         {
@@ -217,25 +220,16 @@ public sealed class AccountOnboardingService : IDisposable
             Username = name,
             Kind = LaunchProfileKind.Offline,
             Uuid = resolved,
-            OfflineSkinPng = ReadOfflineTexture(command.OfflineSkinPath, false, command.OfflineSlim),
-            OfflineCapePng = ReadOfflineTexture(command.OfflineCapePath, true, false),
+            OfflineCustomUuid = !string.IsNullOrWhiteSpace(uuid),
+            OfflineSkinPng = await ReadOfflineTextureAsync(command.OfflineSkinPath, AccountWardrobeTextureKind.Skin, command.OfflineSlim, token).ConfigureAwait(false),
+            OfflineCapePng = await ReadOfflineTextureAsync(command.OfflineCapePath, AccountWardrobeTextureKind.Cape, false, token).ConfigureAwait(false),
             OfflineSlim = command.OfflineSlim
         };
     }
 
-    private static byte[] ReadOfflineTexture(string path, bool cape, bool slim)
-    {
-        if (string.IsNullOrWhiteSpace(path)) return [];
-        if (!Path.IsPathFullyQualified(path) || new FileInfo(path).Length > 1_048_576) throw new InvalidDataException("离线材质必须是本地 PNG 文件，且小于 1 MiB。");
-        byte[] bytes = File.ReadAllBytes(path);
-        if (cape)
-        {
-            var image = Nexa.Core.Media.PngImage.TryCreate(bytes);
-            if (image is null || image.Width is < 64 or > 512 || image.Width != image.Height * 2 || image.Width % 64 != 0) throw new InvalidDataException("披风必须为 64×32（或整数倍）的 PNG。");
-        }
-        else _ = WardrobeSkinValidator.Validate(bytes, slim);
-        return bytes;
-    }
+    private static async Task<byte[]> ReadOfflineTextureAsync(string path, AccountWardrobeTextureKind kind, bool slim,
+        CancellationToken token) => string.IsNullOrWhiteSpace(path) ? []
+            : (await AccountWardrobeService.ReadOfflinePngAsync(path, kind, slim, token).ConfigureAwait(false)).Bytes.ToArray();
 
     private async Task<LaunchProfile> LoginMicrosoft(Operation operation)
     {

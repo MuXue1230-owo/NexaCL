@@ -22,6 +22,7 @@ internal static partial class Program
         try
         {
             await SidecarCasesAsync(fixture, root, rid, budget.Token);
+            await RequiredUpdateCasesAsync(Path.Combine(fixture, "required"), root, rid, budget.Token);
             using var transport = new FixtureTransport(fixture);
             using var http = new HttpClient(transport);
             NativeUpdatesInitialization config = new(AppContext.BaseDirectory, File.ReadAllText(Path.Combine(fixture, "key.asc")), File.ReadAllText(Path.Combine(fixture, "fingerprint")).Trim());
@@ -79,6 +80,26 @@ internal static partial class Program
         throw new InvalidOperationException("Invalid update was accepted.");
     }
 
+    private static async Task RequiredUpdateCasesAsync(string fixture, string root, string rid, CancellationToken token)
+    {
+        using var transport = new FixtureTransport(fixture) { Mode = "required" };
+        using var http = new HttpClient(transport);
+        NativeUpdatesInitialization config = new(AppContext.BaseDirectory, File.ReadAllText(Path.Combine(fixture, "key.asc")),
+            File.ReadAllText(Path.Combine(fixture, "fingerprint")).Trim());
+        await using var client = new NativeUpdatesClient(config, http);
+        await client.ConfigureDiscoveryAsync(new(Path.Combine(root, "policy-seed"), "alpha", rid, false), token);
+        var query = new NexaUpdateQuery("2.0.0.alpha.5", rid, "alpha");
+        foreach (var corrupt in new[] { "Nexa-Release.json.asc", "Nexa-Update-Policy.json.asc", "" })
+        {
+            transport.CorruptProof = corrupt;
+            var result = await client.CheckAsync(query, token);
+            if (!result.IsSuccess || result.Value!.Offer is not { Version: "2.0.0.alpha.6" } offer
+                || offer.IsRequired != (corrupt.Length == 0) || transport.Packages != 0)
+                throw new InvalidDataException("Required update proof or native service wire admission failed.");
+        }
+        Console.WriteLine("PASS Required update: two publisher signatures, no package downloads, native decision round trip.");
+    }
+
     private static async Task HeldRetirementAsync(NativeUpdatesInitialization config, string fixture, string rid, CancellationToken token)
     {
         using var handler = new FixtureTransport(fixture) { Mode = "held" };
@@ -99,6 +120,7 @@ internal static partial class Program
     private sealed class FixtureTransport(string fixture) : HttpMessageHandler
     {
         internal string Mode { get; set; } = "ready";
+        internal string? CorruptProof { get; set; }
         internal int Packages;
         internal bool InvalidSignature, Truncated;
         internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -116,7 +138,12 @@ internal static partial class Program
             }
             byte[] bytes;
             if (uri.Host == "nexa-telemetry.pcln.workers.dev") bytes = "{\"announcements\":[]}"u8.ToArray();
-            else if (uri.Host == "api.github.com") bytes = Mode == "sidecar" ? File.ReadAllBytes(Path.Combine(fixture, "sidecar-releases.json")) : "[]"u8.ToArray();
+            else if (uri.Host == "api.github.com") bytes = Mode switch
+            {
+                "sidecar" => File.ReadAllBytes(Path.Combine(fixture, "sidecar-releases.json")),
+                "required" => File.ReadAllBytes(Path.Combine(fixture, "releases.json")),
+                _ => "[]"u8.ToArray(),
+            };
             else if (uri.Host == "api.pcln.top")
             {
                 if (!uri.AbsolutePath.EndsWith("rollouts", StringComparison.Ordinal)) return new(HttpStatusCode.NoContent);
@@ -126,9 +153,16 @@ internal static partial class Program
             {
                 string name = Path.GetFileName(uri.AbsolutePath);
                 if (!uri.AbsolutePath.Contains("/releases/download/", StringComparison.Ordinal)) throw new InvalidOperationException("Unexpected release route.");
+                if (Mode == "required" && name is not ("Nexa-Release.json" or "Nexa-Release.json.asc"
+                        or "Nexa-Update-Policy.json" or "Nexa-Update-Policy.json.asc"))
+                {
+                    Packages++;
+                    throw new InvalidOperationException("Policy discovery requested an undeclared asset.");
+                }
                 string path = Path.Combine(fixture, name);
                 if (!File.Exists(path)) return new(HttpStatusCode.NotFound);
                 bytes = File.ReadAllBytes(path);
+                if (name == CorruptProof) bytes[bytes.Length / 2] ^= 1;
                 if (name.EndsWith(".asc", StringComparison.Ordinal) && InvalidSignature) bytes = "invalid signature"u8.ToArray();
                 if (name.EndsWith(".nsc", StringComparison.Ordinal) && Truncated) bytes = bytes[..32];
                 if (name == "Nexa-Release.json.asc" && Mode == "signature") bytes = "invalid signature"u8.ToArray();

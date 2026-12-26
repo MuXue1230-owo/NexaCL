@@ -50,6 +50,11 @@ internal sealed partial class MinecraftServiceSession
                     var value = reader.InstanceModpackExportCommand() ?? throw new InvalidDataException("Missing management request."); reader.End();
                     writer.XsrError((await new InstanceModpackExportService(_tasks, _store).ExportAsync(value, token).ConfigureAwait(false)).Error); break;
                 }
+            case MinecraftServiceProtocol.ManageInstanceRoomServerCommand:
+                {
+                    var value = reader.InstanceRoomServerCommand() ?? throw new InvalidDataException("Missing room lease."); reader.End();
+                    writer.XsrError((await InstanceServerListService.ChangeRoomAsync(value, token).ConfigureAwait(false)).Error); break;
+                }
             case MinecraftServiceProtocol.ManageInstanceServerListSaveCommand:
                 {
                     var value = reader.InstanceServerListSaveCommand() ?? throw new InvalidDataException("Missing management request."); reader.End();

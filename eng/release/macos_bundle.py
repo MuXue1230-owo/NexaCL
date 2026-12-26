@@ -27,4 +27,5 @@ def bundle_info(version, prefix):
                 UTExportedTypeDeclarations=[dict(UTTypeIdentifier=f"org.nexacl.{extension}", UTTypeDescription=title,
                     UTTypeConformsTo=["public.zip-archive"], UTTypeTagSpecification={"public.filename-extension": [extension]})
                     for extension, title in (("nmp", "Nexa Modpack"), ("ntp", "Nexa Theme Pack"))],
+                NSMicrophoneUsageDescription="Only share your microphone with your current NexaCL room when you turn it on.",
                 NSHighResolutionCapable=True, LSMinimumSystemVersion="12.0")

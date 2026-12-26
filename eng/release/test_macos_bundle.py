@@ -8,6 +8,9 @@ class MacOSBundleTests(unittest.TestCase):
     def test_signed_bundle_declares_only_confirmed_local_pack_formats(self):
         info = plistlib.loads(plistlib.dumps(bundle_info("2.0.0.alpha.6", "2.0.0")))
         self.assertEqual("org.nexacl.launcher", info["CFBundleIdentifier"])
+        self.assertIn("microphone", info["NSMicrophoneUsageDescription"])
+        self.assertIn("room", info["NSMicrophoneUsageDescription"])
+        self.assertNotIn("NSCameraUsageDescription", info)
         self.assertEqual("2.0.0.alpha.6", info["NexaProductVersion"])
         self.assertEqual(["nexacl"], info["CFBundleURLTypes"][0]["CFBundleURLSchemes"])
         self.assertEqual({"mrpack", "nexapack", "nmp", "ntp"}, {

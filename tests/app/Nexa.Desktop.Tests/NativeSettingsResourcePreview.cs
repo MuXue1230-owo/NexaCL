@@ -56,10 +56,10 @@ internal static partial class Program
                     {
                         var scene = CaptureNativeReviewScene(window, resources.Fixture.Shell, size,
                             Path.Combine(output, $"resources-loading-{(dark ? "dark" : "light")}-{size.Width}.png"));
-                        var filters = FindByKey(resources.Fixture.Shell, scene, "ResourceFilters");
+                        var filters = FindByKey(resources.Fixture.Shell, scene, "ResourceFilterButton");
                         var loading = FindByKey(resources.Fixture.Shell, scene, "ResourceInitialLoading");
                         AssertTrue(loading.Rect.Y >= filters.Rect.Y + filters.Rect.Height);
-                        AssertTrue(FindByKey(resources.Fixture.Shell, scene, "ResourceProvider").IsClickable);
+                        AssertTrue(FindByKey(resources.Fixture.Shell, scene, "ResourceFilterButton").IsClickable);
                         AssertTrue(FindByKey(resources.Fixture.Shell, scene, "ResourceSearch").IsEnabled);
                     }
                 }

@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import release_archive as archive
 import retire_packages as retire
+from manifest import POLICY_NAME
 from verify import expected_names
 
 SOURCE = archive.LAUNCHER_REPOSITORY
@@ -92,6 +93,16 @@ class RetentionTests(unittest.TestCase):
         self.current["assets"] = [item for item in self.current["assets"] if item["name"] not in expected_names(NEW)]
         with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(ValueError, "incomplete"):
             retire.validate(SOURCE, NEW, self.current, Path(tmp) / NEW)
+
+    def test_incomplete_required_policy_fails_before_download(self):
+        for name in (POLICY_NAME, POLICY_NAME + ".asc"):
+            release = copy.deepcopy(self.current)
+            release["assets"].append(dict(release["assets"][0], name=name, id=200000))
+            with (tempfile.TemporaryDirectory() as tmp, patch.object(retire, "history_publisher") as publisher,
+                  self.assertRaisesRegex(ValueError, "Missing verification material")):
+                retire.validate(SOURCE, NEW, release, Path(tmp) / NEW)
+            publisher.assert_not_called()
+        self.assertEqual([], self.deleted)
 
     def test_signed_publisher_required_even_if_github_digest_matches(self):
         with patch.object(retire, "gpg", return_value=b"[GNUPG:] VALIDSIG other\n"), self.assertRaises(ValueError):

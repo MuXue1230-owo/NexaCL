@@ -7,8 +7,7 @@
 .layout-VersionSelectionPage-LibraryDirectoryName { Weight: 1; VerticalAlignment: Center; }
 .layout-VersionSelectionPage-LibraryDirectoryPath { Weight: 2; VerticalAlignment: Center; }
 .layout-VersionSelectionPage-LibraryDirectoryChevron { Width: 16; Height: 16; VerticalAlignment: Center; }
-.layout-VersionSelectionPage-LibraryAddDirectory { Width: 120; Height: 40; }
-.layout-VersionSelectionPage-LibraryImportModpack { Width: 120; Height: 40; }
+.version-toolbar { Width: 88; Height: 40; }
 .layout-VersionSelectionPage-LibraryRefresh { Width: 40; Height: 40; }
 .layout-VersionSelectionPage-LibraryVersions { Orientation: Vertical; Weight: 1; }
 .layout-VersionSelectionPage-13 { Orientation: Horizontal; Height: 36; Spacing: 12; Margin: 2,0,2,10; }

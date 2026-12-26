@@ -51,7 +51,7 @@ internal sealed partial class LaunchPageController
     private long _filteredRevision = -1;
     private IReadOnlyList<InstallCatalogVersion> _filteredGames = [];
     private IReadOnlyList<InstallCatalogVersion>? _orderedGamesSource;
-    private IReadOnlyList<InstallCatalogVersion> _orderedGames = [];
+    private MinecraftReleaseFamilies _gameFamilies = new([]);
     private readonly Dictionary<string, InstallCatalogSnapshot> _catalogCache = [];
     private string CurrentCatalogKey => ActiveCatalogLoader is null ? "games" : _selectedInstallVersion + ":" + _activeJavaInstallPage;
     private readonly Dictionary<string, XsrUiEntityId> _catalogHosts = [];
@@ -158,20 +158,36 @@ internal sealed partial class LaunchPageController
             RequestInstallCatalog(true);
             return true;
         }
-        if (e.Intent.Command != CatalogSelect || !_catalogRows.TryGetValue(e.Intent.Source, out InstallCatalogVersion? version)) return false;
+        if (e.Intent.Command != CatalogSelect) return false;
+        var source = e.Intent.Source;
+        if (!_shell.Tree.IsAlive(source)) return false;
+        if (_shell.Tree.Name(source).StartsWith("CatalogPreviews:", StringComparison.Ordinal))
+        {
+            if (ActiveCatalogLoader is not null || _editingInstall || _catalogSearch.Length > 0) return true;
+            var owner = _shell.Tree.Parent(_shell.Tree.Parent(source));
+            if (_catalogRows.TryGetValue(owner, out var header) && _gameFamilies.Toggle(header.Id))
+            {
+                _filteredRevision = -1;
+                _catalogRevision = -1;
+                _shell.Renderer.FinishScrollInertia(_javaInstallEntities[_activeJavaInstallPage]);
+            }
+            return true;
+        }
+        if (!_catalogRows.TryGetValue(source, out InstallCatalogVersion? version)) return false;
         if (ActiveCatalogLoader is null)
         {
             if (_editingInstall) return true;
-            if (_installGameChosen && _selectedInstallVersion == version.Id)
+            string game = _gameFamilies.Resolve(version.Id);
+            if (_installGameChosen && _selectedInstallVersion == game)
             {
-                _ = ReplaceDraft(new(false, version.Id, null, [], []));
+                _ = ReplaceDraft(new(false, game, null, [], []));
                 PrefetchInstallCatalog("");
                 _shell.Renderer.SetTextInputValue(_javaInstallEntities["JavaInstallVersionInput"], "");
                 _catalogRevision = -1;
                 return true;
             }
-            ChooseInstallGame(version.Id);
-            _shell.Renderer.SetTextInputValue(_javaInstallEntities["JavaInstallVersionInput"], version.Id);
+            ChooseInstallGame(game);
+            _shell.Renderer.SetTextInputValue(_javaInstallEntities["JavaInstallVersionInput"], game);
         }
         else
         {
@@ -180,8 +196,6 @@ internal sealed partial class LaunchPageController
         _catalogRevision = -1;
         return true;
     }
-    internal static IReadOnlyList<InstallCatalogVersion> ReleasesFirst(IReadOnlyList<InstallCatalogVersion> versions) =>
-        versions.All(version => version.Stable) ? versions : versions.OrderBy(version => version.Stable ? 0 : 1).ToArray();
     private void QueueCatalogBuildSelection(InstallLoader? loader, string version)
     {
         if (_installCatalogQueries is null || _installCatalogCommands is null
@@ -307,16 +321,11 @@ internal sealed partial class LaunchPageController
             && _selectedInstallBuilds.TryGetValue(selectedLoader, out string? selectedBuild)
             && !snapshot.Versions.Any(version => version.Id == selectedBuild))
             snapshot = snapshot with { Versions = new[] { new InstallCatalogVersion(selectedBuild, LaunchInstallText.Raw("catalog.installed")) }.Concat(snapshot.Versions).ToArray() };
-        if (snapshot.Loader is null && _installEdit is null)
+        if (snapshot.Loader is null && _installEdit is null && !ReferenceEquals(_orderedGamesSource, snapshot.Versions))
         {
-            // Releases lead the game list so the first row is never a snapshot or pre-release;
-            // the manifest's newest-first order is kept inside each group.
-            if (!ReferenceEquals(_orderedGamesSource, snapshot.Versions))
-            {
-                _orderedGamesSource = snapshot.Versions;
-                _orderedGames = ReleasesFirst(snapshot.Versions);
-            }
-            snapshot = snapshot with { Versions = _orderedGames };
+            _orderedGamesSource = snapshot.Versions;
+            _gameFamilies = new(snapshot.Versions);
+            _filteredRevision = _catalogRevision = -1;
         }
         if (!_catalogHosts.TryGetValue(_activeJavaInstallPage, out XsrUiEntityId host)) return;
         XsrUiScroll scroll = _shell.Tree.GetComponent<XsrUiScroll>(_javaInstallEntities[_activeJavaInstallPage])!;
@@ -328,11 +337,11 @@ internal sealed partial class LaunchPageController
             _catalogSearch = query; _filteredRevision = -1; _catalogRevision = -1;
             if (snapshot.Loader is null) scroll.OffsetY = 0;
         }
-        if (snapshot.Loader is null && query.Length > 0)
+        if (snapshot.Loader is null && _installEdit is null)
         {
             if (_filteredRevision != snapshot.Revision)
             {
-                _filteredGames = snapshot.Versions.Where(version => version.Id.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+                _filteredGames = _gameFamilies.Rows(query);
                 _filteredRevision = snapshot.Revision;
             }
             snapshot = snapshot with { Versions = _filteredGames };
@@ -345,7 +354,7 @@ internal sealed partial class LaunchPageController
             int selectedIndex = -1;
             if (selected is not null)
                 for (int index = 0; index < snapshot.Versions.Count; index++)
-                    if (snapshot.Versions[index].Id == selected) { selectedIndex = index; break; }
+                    if (snapshot.Versions[index].Id == selected || snapshot.Loader is null && _gameFamilies.Resolve(snapshot.Versions[index].Id) == selected) { selectedIndex = index; break; }
             if (selectedIndex >= 0)
             {
                 _shell.Renderer.FinishScrollInertia(_javaInstallEntities[_activeJavaInstallPage]);
@@ -388,11 +397,20 @@ internal sealed partial class LaunchPageController
         foreach (var version in window)
         {
             string key = (snapshot.Loader is null ? "game:" : "loader:") + InstallIdentity(version.Id);
-            bool selected = _installGameChosen && (snapshot.Loader is null ? version.Id == _selectedInstallVersion : _selectedInstallBuilds.GetValueOrDefault(snapshot.Loader.Value) == version.Id);
+            bool family = snapshot.Loader is null && _installEdit is null;
+            string target = family ? _gameFamilies.Resolve(version.Id) : version.Id;
+            bool pending = version.Id != target;
+            bool expandable = family && query.Length == 0 && _gameFamilies.CanExpand(version.Id);
+            bool expanded = expandable && _gameFamilies.Expanded(version.Id);
+            string display = pending && version.Id.StartsWith('@') ? target : version.Id;
+            string previewIcon = expanded ? "lucide/chevron-down" : "lucide/chevron-right";
+            string previewLabel = InstallCopy(expanded ? "catalog.collapse" : "catalog.expand") + " " + display;
+            bool selected = _installGameChosen && (snapshot.Loader is null ? target == _selectedInstallVersion : _selectedInstallBuilds.GetValueOrDefault(snapshot.Loader.Value) == version.Id);
             string? conflict = snapshot.Loader is not null ? eligibility?.Builds.GetValueOrDefault(version.Id)?.Conflict : null;
             bool immutable = _editingInstall && snapshot.Loader is null;
             string detail = immutable ? InstallCopy("catalog.immutable") : conflict ?? (snapshot.Loader is not null ? version.Detail : InstallCopy(version.Stable ? "catalog.release" : "catalog.preview"));
-            string label = InstallFormat(immutable ? "CatalogImmutable" : selected ? "CatalogDeselect" : "CatalogSelect", ("version", version.Id));
+            if (pending) detail = display == target ? InstallCopy("catalog.latest-preview") : target;
+            string label = InstallFormat(immutable ? "CatalogImmutable" : selected ? "CatalogDeselect" : "CatalogSelect", ("version", target));
             string rowStyle = LaunchInstallText.Raw(selected ? "style.row-selected" : "style.row");
             string checkStyle = LaunchInstallText.Raw(selected ? "style.check-selected" : "style.check");
             string glyph = selected ? "lucide/circle-check" : conflict is not null ? "lucide/triangle-alert"
@@ -408,7 +426,12 @@ internal sealed partial class LaunchPageController
                     ["glyph"] = glyph,
                     ["name"] = "CatalogName:" + key,
                     ["detailKey"] = "CatalogDetail:" + key,
-                    ["version"] = version.Id,
+                    ["version"] = display,
+                    ["expandKey"] = "CatalogPreviews:" + key,
+                    ["expandable"] = InstallFlag(expandable),
+                    ["previewIcon"] = previewIcon,
+                    ["previewLabel"] = previewLabel,
+                    ["child"] = InstallFlag(family && !version.Stable && !pending && query.Length == 0),
                     ["detail"] = detail,
                     ["label"] = label,
                     ["selected"] = InstallFlag(selected),
@@ -417,7 +440,9 @@ internal sealed partial class LaunchPageController
                     ["checkStyle"] = checkStyle,
                 });
             else ReloadInstall(row, ("height", InstallNumber(rowHeight)), ("width", InstallNumber(virtualMetrics.ItemWidth)),
-                ("margin", InstallRowMargin(virtualMetrics.Spacing)), ("version", version.Id), ("detail", detail), ("label", label),
+                ("margin", InstallRowMargin(virtualMetrics.Spacing)), ("version", display), ("detail", detail), ("label", label),
+                ("expandable", InstallFlag(expandable)), ("previewIcon", previewIcon), ("previewLabel", previewLabel),
+                ("child", InstallFlag(family && !version.Stable && !pending && query.Length == 0)),
                 ("selected", InstallFlag(selected)), ("enabled", InstallFlag(!immutable && (selected || conflict is null))),
                 ("rowStyle", rowStyle), ("checkStyle", checkStyle), ("glyph", glyph));
             _shell.Renderer.ProtectVirtualGeometry(row);

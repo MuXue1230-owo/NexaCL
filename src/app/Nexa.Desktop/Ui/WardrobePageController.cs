@@ -18,17 +18,16 @@ internal static class WardrobePresentationState
 }
 
 /// <summary>Render-thread projection of the dev wardrobe behavior, with admitted service intents.</summary>
-internal sealed class WardrobePageController : IDisposable
+internal sealed partial class WardrobePageController : IDisposable
 {
     private sealed class CardVisual(AccountWardrobeCard card, XsrUiEntityId container, XsrUiEntityId body,
-        XsrUiEntityId image, XsrUiEntityId details, XsrUiEntityId viewButton, XsrUiEntityId apply)
+        WardrobeModelPreview model, XsrUiEntityId details, XsrUiEntityId viewButton, XsrUiEntityId apply)
     {
         internal readonly AccountWardrobeCard Card = card;
-        internal readonly XsrUiEntityId Container = container, Body = body, Image = image, Details = details, ViewButton = viewButton, Apply = apply;
-        internal WardrobePlayerView View = card.Kind == AccountWardrobeTextureKind.Cape ? WardrobePlayerView.Back : WardrobePlayerView.Front;
+        internal readonly XsrUiEntityId Container = container, Body = body, Details = details, ViewButton = viewButton, Apply = apply;
+        internal readonly WardrobeModelPreview Model = model;
+        internal WardrobePlayerView View = WardrobePlayerView.Isometric;
         internal AccountWardrobeResolvedTextures? Loaded;
-        internal AccountWardrobeResolvedTextures? Presented;
-        internal WardrobePlayerView PresentedView;
         internal Dictionary<string, string> Projection = [];
     }
     private readonly NxmlDynamicContent _dynamic;
@@ -60,8 +59,8 @@ internal sealed class WardrobePageController : IDisposable
     private Task<XsrResult>? _writing;
     private AccountWardrobeSnapshot? _snapshot;
     private AccountWardrobeSkinPreview? _preview;
-    private AccountWardrobeResolvedTextures? _presentedCurrent;
-    private WardrobePlayerView _currentView = WardrobePlayerView.Front, _presentedCurrentView;
+    private readonly WardrobeModelPreview _currentModel, _draftModel;
+    private WardrobePlayerView _currentView = WardrobePlayerView.Isometric;
     private string? _observedIdentity;
     private LaunchProfileView? _readingProfile;
     private long _readingSelectionEpoch;
@@ -95,6 +94,8 @@ internal sealed class WardrobePageController : IDisposable
             }
             return true;
         });
+        _currentModel = new(shell, _nodes["WardrobePlayerPreview"], spotlight: true);
+        _draftModel = new(shell, _nodes["WardrobeTexturePreview"]);
         _intents.IntentEmitted += OnIntent; shell.Renderer.FramePreparing += OnFrame; _store.Changed += OnStateChanged;
     }
     internal XsrUiEntityId Page { get; }
@@ -132,6 +133,18 @@ internal sealed class WardrobePageController : IDisposable
         if (_disposed) return;
         bool visible = _shell.Stage.Navigation.Current == Page;
         if (!visible) { if (_visible) { Retire(); } _visible = false; return; }
+        if (_localOpen)
+        {
+            _draftModel.UpdateCamera();
+            if (_preview is not null && _previewPath != DraftPath())
+            { _preview = null; _dirty = true; _status = Raw("ready"); }
+        }
+        else
+        {
+            _currentModel.UpdateCamera();
+            foreach (var card in _skinCards) card.Model.UpdateCamera();
+            foreach (var card in _capeCards) card.Model.UpdateCamera();
+        }
         double skinOffset = Scroll("WardrobeSkins").OffsetX, capeOffset = Scroll("WardrobeCapes").OffsetX;
         double trackWidth = _trackWidth;
         if (_shell.Renderer.TryGetScrollSnapshot(_nodes["WardrobeSkins"], out var skinTrack) && skinTrack.ViewportWidth > 0)
@@ -253,7 +266,9 @@ internal sealed class WardrobePageController : IDisposable
         if (_previewing is { IsCompleted: true } previewing)
         {
             _dirty = true; _previewing = null;
-            if (Succeeded(previewing)) { _preview = previewing.Result.Value; _status = Raw("copy.00e98e4bc87c"); }
+            if (_previewPath != DraftPath()) { _preview = null; _status = Raw("ready"); }
+            else if (Succeeded(previewing))
+            { _preview = previewing.Result.Value; _status = Offline ? Raw("ready") : Raw("copy.00e98e4bc87c"); }
             else _status = previewing.IsCompletedSuccessfully ? previewing.Result.Error?.Message ?? Raw("copy.13135fbcc904") : Raw("copy.9a6d2ea3d613");
         }
         if (_writing is { IsCompleted: true } writing)
@@ -307,8 +322,12 @@ internal sealed class WardrobePageController : IDisposable
         _dirty = true;
         if (command is "ui.wardrobe.cancel" or "ui.wardrobe.local.close")
         {
-            if (Busy) { Retire(); _observedIdentity = CurrentIdentity(); _loaded = true; _status = Raw("copy.eae1ff8ac1ab"); }
-            else { _localOpen = false; _preview = null; _shell.Renderer.SetTextInputValue(_nodes["WardrobeSkinPath"], ""); }
+            if (Busy) { Retire(); _observedIdentity = CurrentIdentity(); _loaded = command == "ui.wardrobe.cancel"; _status = Raw("copy.eae1ff8ac1ab"); }
+            else
+            {
+                _localOpen = false; _preview = null; _shell.Renderer.SetTextInputValue(_nodes["WardrobeSkinPath"], "");
+                _status = _snapshot?.ProviderStatus ?? _snapshot?.UnavailableReason ?? Raw("ready");
+            }
             return;
         }
         if (command == "ui.wardrobe.refresh") { if (!Busy) { Retire(); _observedIdentity = CurrentIdentity(); } return; }
@@ -317,7 +336,7 @@ internal sealed class WardrobePageController : IDisposable
         { viewed.View = WardrobePlayerPresentation.Next(viewed.View); return; }
         if (Busy || _snapshot is not { } snapshot) return;
         _operationNotice = null;
-        if (command == "ui.wardrobe.library" && _openLibrary is not null) { _openLibrary(); return; }
+        if (command == "ui.wardrobe.library" && !Offline && _openLibrary is not null) { _openLibrary(); return; }
         if (command == "ui.wardrobe.manage" && SafeManageUri(snapshot.ManageUri) is { } uri && _openUrl is not null)
         {
             try { _openUrl(uri); }
@@ -332,30 +351,8 @@ internal sealed class WardrobePageController : IDisposable
             scroll.OffsetX = Math.Max(0, scroll.OffsetX + (command.EndsWith("next", StringComparison.Ordinal) ? 1 : -1) * Math.Max(_cardWidth + TrackSpacing, _trackWidth - TrackSpacing));
             _shell.Tree.MarkDirty(_nodes[track], XsrUiDirtyKinds.Layout); return;
         }
-        if (command is "ui.wardrobe.classic" or "ui.wardrobe.slim")
-        { _slim = command.EndsWith("slim", StringComparison.Ordinal); _preview = null; _status = Raw("copy.46da263430ba"); }
-        else if (command == "ui.wardrobe.browse")
-        {
-            if (snapshot.CanUploadSkin && _pickFile is not null)
-            {
-                _localOpen = true;
-                try { _picking = _pickFile(_stop.Token); Wake(_picking); }
-                catch (Exception error) when (error is IOException or InvalidOperationException or ArgumentException)
-                { _status = Raw("copy.9547fec915a5"); }
-            }
-            else if (SafeManageUri(snapshot.ManageUri) is { } site && _openUrl is not null)
-            {
-                try { _openUrl(site); }
-                catch (Exception error) when (error is IOException or InvalidOperationException or ArgumentException)
-                { _status = Raw("copy.d6f1c4f4be1a"); }
-            }
-            else _status = snapshot.UnavailableReason ?? Raw("copy.67ee74e4b591");
-        }
-        else if (command == "ui.wardrobe.preview" && snapshot.CanUploadSkin) BeginPreview();
-        else if (command == "ui.wardrobe.upload" && snapshot.CanUploadSkin && _preview is { } preview)
-            Write(AccountWardrobeContract.UploadSkin, new AccountWardrobeUploadSkinCommand(snapshot.Identity,
-                preview.Image.Bytes.ToArray(), preview.FileName, preview.IsSlim));
-        else if (command == "ui.wardrobe.cape.clear" && snapshot.CanChooseCape)
+        if (HandleLocal(command, snapshot)) return;
+        if (command == "ui.wardrobe.cape.clear" && snapshot.CanChooseCape)
             Write(AccountWardrobeContract.SetCape, new AccountWardrobeSetCapeCommand(snapshot.Identity, null));
         else if (command is "ui.wardrobe.skin.choose" or "ui.wardrobe.cape.choose"
             && _applySources.TryGetValue(intent.Source, out var chosen) && chosen.Card.CanApply && !chosen.Card.IsActive)
@@ -389,10 +386,16 @@ internal sealed class WardrobePageController : IDisposable
     private void BeginPreview()
     {
         _preview = null;
-        if (_snapshot is not { } snapshot || !_queries.TryResolve(AccountWardrobeContract.ValidateSkin, out var route)) return;
-        string path = _shell.Tree.GetComponent<XsrUiTextInput>(_nodes["WardrobeSkinPath"])!.ReadDraft();
-        _previewing = _queries.QueryAsync<AccountWardrobeSkinQuery, AccountWardrobeSkinPreview>(route,
-            new(snapshot.Identity, path, _slim), cancellationToken: _stop.Token).AsTask(); Wake(_previewing); _status = Raw("copy.4d82b5ad78bd");
+        if (_snapshot is not { } snapshot || !_localOpen
+            || !_queries.TryResolve(Offline ? AccountWardrobeContract.PreviewOffline : AccountWardrobeContract.ValidateSkin, out var route))
+        { _status = Raw("copy.3fdfadaa192d"); return; }
+        _previewPath = DraftPath();
+        _previewing = Offline
+            ? _queries.QueryAsync<AccountWardrobeOfflineQuery, AccountWardrobeSkinPreview>(route,
+                new(snapshot.Identity, _previewPath, LocalKind, !_localCape && _slim), cancellationToken: _stop.Token).AsTask()
+            : _queries.QueryAsync<AccountWardrobeSkinQuery, AccountWardrobeSkinPreview>(route,
+                new(snapshot.Identity, _previewPath, _slim), cancellationToken: _stop.Token).AsTask();
+        Wake(_previewing); _status = Raw(Offline ? "offline-check" : "copy.4d82b5ad78bd");
     }
     private void Write<T>(XsrSemanticId semantic, T command) where T : notnull
     {
@@ -425,13 +428,13 @@ internal sealed class WardrobePageController : IDisposable
             .Concat(VisibleCards(_capeCards, Scroll("WardrobeCapes").OffsetX)).ToHashSet();
         foreach (var card in _skinCards.Concat(_capeCards))
             if (!visible.Contains(card) && !_textures.ContainsKey(card) && card.Loaded is not null)
-            { card.Loaded = null; _textureAttempts.Remove(card); card.Presented = null; }
-        if (_localOpen || Busy || _snapshot is not { } snapshot || !_queries.TryResolve(AccountWardrobeContract.ReadTexture, out var route)) return;
+            { card.Loaded = null; _textureAttempts.Remove(card); }
+        if (_localOpen || Busy || Offline || _snapshot is not { } snapshot || !_queries.TryResolve(AccountWardrobeContract.ReadTexture, out var route)) return;
         foreach (var card in visible)
         {
             if (_textures.Count >= 3) break;
-            if (!_textureAttempts.Add(card) || card.Card.Appearance.Skin is not null &&
-                (card.Card.Appearance.CapeAddress is null || card.Card.Appearance.Cape is not null)) continue;
+            if (!_textureAttempts.Add(card) || (card.Card.Kind == AccountWardrobeTextureKind.Cape
+                ? card.Card.Appearance.Cape is not null : card.Card.Appearance.Skin is not null)) continue;
             var pending = _queries.QueryAsync<AccountWardrobeTextureQuery, AccountWardrobeResolvedTextures>(route,
                 new(snapshot.Identity, CardId: card.Card.Id, Kind: card.Card.Kind), cancellationToken: _stop.Token).AsTask();
             _textures.Add(card, pending); Wake(pending);
@@ -457,7 +460,7 @@ internal sealed class WardrobePageController : IDisposable
         _presentation["WardrobeCurrentView_label"] = ViewCaption(_currentView);
         Text("WardrobeSkinCount", Format("Count", ("count", _skinCards.Count)), literal: true); Text("WardrobeCapeCount", Format("Count", ("count", _capeCards.Count)), literal: true);
         Text("WardrobeSkinsEmpty", _snapshot is not null
-            ? Raw("copy.5621b9ced9f2")
+            ? Raw(Offline ? "no-offline-skin" : profile.Kind == LaunchProfileKind.LittleSkin ? "closet-empty" : "copy.5621b9ced9f2")
             : _observedIdentity is null ? Raw("copy.df5f107f6bca")
             : !_loaded ? Raw("copy.aeaccff1924a") : Raw("copy.eb4a3e791478"));
         bool capeEmpty = _capeCards.Count == 0;
@@ -479,45 +482,32 @@ internal sealed class WardrobePageController : IDisposable
             {
                 LaunchProfileKind.Microsoft => Raw("copy.277a40b70823"),
                 LaunchProfileKind.LittleSkin => Raw("copy.fb8dbf7bd06e"),
+                LaunchProfileKind.Offline => Raw("no-offline-cape"),
                 LaunchProfileKind.ThirdParty => Raw("copy.9b76bdbfc3d8"),
                 _ => Raw("copy.4678e5d9760d")
             }
         });
         Visible("WardrobeCapeStatus", capeEmpty); Visible("WardrobeCapes", !capeEmpty);
         Visible("WardrobeSkinsEmpty", _skinCards.Count == 0); Visible("WardrobeSkins", _skinCards.Count > 0);
-        Visible("WardrobeSkinPager", _skinCards.Count > 0); Visible("WardrobeLocalLayer", _localOpen);
-        bool skin = !Busy && _snapshot?.CanUploadSkin == true, cape = !Busy && _snapshot?.CanChooseCape == true;
-        foreach (string name in new[] { "WardrobeSkinPath", "WardrobeClassic", "WardrobeSlim", "WardrobePreview" }) Enable(name, skin);
-        bool canManage = SafeManageUri(_snapshot?.ManageUri) is not null && _openUrl is not null;
-        Enable("WardrobeBrowse", !Busy && _snapshot is not null && (skin && _pickFile is not null || canManage));
-        Enable("WardrobeChooseFile", skin && _pickFile is not null); Enable("WardrobeUpload", skin && _preview is not null);
-        Enable("WardrobeLibrary", !Busy && _snapshot is not null && _openLibrary is not null);
-        Visible("WardrobeManage", canManage); Enable("WardrobeManage", !Busy && canManage);
-        Enable("WardrobeCapeClear", cape); Visible("WardrobeCapeClear", _snapshot?.CanChooseCape == true);
+        PresentLocalControls(profile.Kind);
         Enable("WardrobeRefresh", !Busy); Enable("WardrobeCancel", Busy); Visible("WardrobeCancel", Busy && !_localOpen);
         Enable("WardrobeLocalClose", true); Enable("WardrobeCurrentView", true);
         UpdateTrackButtons("WardrobeSkin", _skinCards.Count, Scroll("WardrobeSkins").OffsetX);
         UpdateTrackButtons("WardrobeCape", _capeCards.Count, Scroll("WardrobeCapes").OffsetX);
         var current = _snapshot?.Current ?? new AccountWardrobeResolvedTextures(profile.SkinAddress, null,
             LaunchProfilePresentation.Avatar(profile.Uuid ?? "") == "pcl/avatar/alex", CurrentSkin(profile), null);
-        if (_presentedCurrent != current || _presentedCurrentView != _currentView)
-        {
-            _shell.Tree.GetComponent<XsrUiImage>(_nodes["WardrobePlayerPreview"])!.Raster = WardrobePlayerPresentation.Player(current.Skin, current.Cape, current.IsSlim, _currentView);
-            _presentedCurrent = current; _presentedCurrentView = _currentView;
-        }
+        _currentModel.Show(current.Skin, current.Cape, current.IsSlim, _currentView);
         var head = _shell.Tree.GetComponent<XsrUiImage>(_nodes["WardrobeHeadPreview"])!;
         _presentation["WardrobeHeadPreview_source"] = LaunchProfilePresentation.Avatar(profile.Uuid ?? "");
-        head.Raster = _preview is { } selected ? LaunchProfilePresentation.Head(selected.Image) : null;
-        _shell.Tree.GetComponent<XsrUiImage>(_nodes["WardrobeTexturePreview"])!.Raster = _preview is { } draft
-            ? new XsrUiRasterImage(draft.Image, []) { FitToBounds = true } : null;
+        head.Raster = !_localCape && _preview is { } selected ? LaunchProfilePresentation.Head(selected.Image) : null;
+        if (_preview is { } draft) _draftModel.Show(_localCape ? null : draft.Image,
+            _localCape ? draft.Image : null, draft.IsSlim, WardrobePlayerView.Isometric, _localCape);
+        else _draftModel.Clear();
         foreach (var card in _skinCards.Concat(_capeCards))
         {
             var textures = card.Loaded ?? card.Card.Appearance;
-            if (card.Presented != textures || card.PresentedView != card.View)
-            {
-                _shell.Tree.GetComponent<XsrUiImage>(card.Image)!.Raster = WardrobePlayerPresentation.Player(textures.Skin, textures.Cape, textures.IsSlim, card.View);
-                card.Presented = textures; card.PresentedView = card.View;
-            }
+            bool capeOnly = card.Card.Kind == AccountWardrobeTextureKind.Cape;
+            card.Model.Show(capeOnly ? null : textures.Skin, capeOnly ? textures.Cape : null, textures.IsSlim, card.View, capeOnly);
             ProjectCard(card);
         }
         ReloadWorkspace();
@@ -550,12 +540,18 @@ internal sealed class WardrobePageController : IDisposable
     private void BuildCards()
     {
         ClearCards();
+        if (Offline)
+        {
+            AddOfflineCards();
+            SetCardMetrics();
+            return;
+        }
         foreach (var card in _snapshot?.Skins ?? []) AddCard(card, _nodes["WardrobeSkins"], _skinCards);
         var capes = _snapshot?.CapeCards ?? [];
         if (capes.Count == 0 && _snapshot is { } legacy && legacy.Capes.Count > 0)
             capes = legacy.Capes.Select(cape => new AccountWardrobeCard(cape.Id, cape.Name,
                 cape.IsActive ? Raw("copy.5ddff4afab27") : legacy.Profile.Kind == LaunchProfileKind.Microsoft ? Raw("copy.e4df853a4197") : Raw("copy.54b19c79b4f1"),
-                (legacy.Current ?? new(null, null, false, null, null)) with { CapeAddress = cape.TextureAddress, Cape = null },
+                new(null, cape.TextureAddress, false, null, cape.IsActive ? legacy.Current?.Cape : null),
                 legacy.CanChooseCape && !cape.IsActive, CapeId: cape.Id)
             { Kind = AccountWardrobeTextureKind.Cape, IsActive = cape.IsActive }).ToArray();
         foreach (var card in capes) AddCard(card, _nodes["WardrobeCapes"], _capeCards);
@@ -563,14 +559,14 @@ internal sealed class WardrobePageController : IDisposable
     }
     private void AddCard(AccountWardrobeCard card, XsrUiEntityId parent, List<CardVisual> cards)
     {
-        var data = CardProjection(card, card.Kind == AccountWardrobeTextureKind.Cape ? WardrobePlayerView.Back : WardrobePlayerView.Front);
+        var data = CardProjection(card, WardrobePlayerView.Isometric);
         var container = _dynamic.Append(parent, DesktopMarkup.Dynamic("WardrobeCard.d.nxml", data));
         var nodes = new Dictionary<string, XsrUiEntityId>();
         _shell.Tree.Walk(container, node => { nodes[_shell.Tree.Name(node)] = node; return true; });
         XsrUiEntityId apply = default;
         if (card.CanApply && !card.IsActive)
             apply = _dynamic.Append(nodes[data["apply_slot"]], DesktopMarkup.Dynamic("WardrobeCardApply.d.nxml", ApplyProjection(card)));
-        var visual = new CardVisual(card, container, nodes[data["body"]], nodes[data["image"]], nodes[data["details"]], nodes[data["view"]], apply) { Projection = data };
+        var visual = new CardVisual(card, container, nodes[data["body"]], new(_shell, nodes[data["image"]]), nodes[data["details"]], nodes[data["view"]], apply) { Projection = data };
         cards.Add(visual); _viewSources[visual.ViewButton] = visual; if (apply.IsAssigned) _applySources[apply] = visual;
     }
     private Dictionary<string, string> ApplyProjection(AccountWardrobeCard card)
@@ -616,7 +612,7 @@ internal sealed class WardrobePageController : IDisposable
             ["details_weight"] = horizontal ? "1" : "0",
             ["title_height"] = Number(Required(horizontal ? labels.MinHeight : labels.Height)),
             ["source_height"] = Number(Required(horizontal ? labels.MinWidth : labels.Width)),
-            ["title"] = card.Title,
+            ["title"] = card.Id == "offline" ? shell.Renderer.LocalizeText(card.Title) : card.Title,
             ["source"] = shell.Renderer.LocalizeText(card.Source),
             ["view_label"] = ViewCaption(view),
             ["title_variant"] = Raw(horizontal ? "card-title-start" : "card-title-center"),
@@ -692,7 +688,8 @@ internal sealed class WardrobePageController : IDisposable
     {
         _dirty = true; _stop.Cancel(); _stop.Dispose(); _stop = new();
         _picking = null; _reading = null; _readingProfile = null; _previewing = null; _writing = null; _writingProfile = null; _snapshot = null; _preview = null;
-        _loaded = false; _slim = false; _localOpen = false; _operationNotice = null; _presentedCurrent = null; _currentView = WardrobePlayerView.Front;
+        _loaded = false; _slim = false; _localOpen = false; _operationNotice = null; _currentView = WardrobePlayerView.Isometric;
+        _currentModel.Clear(); _draftModel.Clear(); _localCape = false; _previewPath = "";
         while (_pending.TryDequeue(out _)) { }
         _shell.Renderer.SetTextInputValue(_nodes["WardrobeSkinPath"], "");
         foreach (string name in new[] { "WardrobeHeadPreview", "WardrobeTexturePreview", "WardrobePlayerPreview" })

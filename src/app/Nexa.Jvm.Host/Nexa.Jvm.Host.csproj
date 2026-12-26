@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../../eng/build/LauncherIcons.props" />
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -6,7 +7,7 @@
     <!-- HotSpot initialization is incompatible with CET on affected Windows runtimes.
          Keep this exception isolated from the Desktop process. -->
     <CETCompat>false</CETCompat>
-    <ApplicationIcon>../Nexa.Desktop/Assets/icon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../foundation/Nexa.Contracts/Nexa.Contracts.csproj" />

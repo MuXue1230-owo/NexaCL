@@ -37,7 +37,7 @@ public sealed partial class MinecraftInstallService
             MinecraftModpackArchive.CheckPath(root);
             if (journal is null && Path.Exists(Nexa.Core.PathIdentity.Contained(root, "versions/" + command.Pack.InstanceId)))
                 throw new IOException("此整合包版本已经存在，未覆盖任何文件。");
-            if (!LiveCatalog && journal is null && command.Pack is { Format: "CurseForge", RequiredFiles: > 0 })
+            if (!CanResolveCurseFiles && journal is null && command.Pack is { Format: "CurseForge", RequiredFiles: > 0 })
                 throw new IOException(ResourceCatalogGateway.Unavailable);
             journal ??= await ModpackInstallJournal.CreateAsync(root, command, token).ConfigureAwait(false);
             retryJournal = journal;
@@ -259,7 +259,7 @@ public sealed partial class MinecraftInstallService
             string current = url;
             for (int redirects = 0; redirects <= 5; redirects++)
             {
-                current = MinecraftModpackArchive.DownloadUrl(current);
+                current = MinecraftModpackArchive.DownloadUrl(current, verifiedCatalog: McimCatalog.IsMirrorFile(original));
                 using var request = new HttpRequestMessage(HttpMethod.Get, current);
                 if (beginOffset > 0) request.Headers.Range = new(beginOffset, null);
                 _response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);

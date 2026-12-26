@@ -10,14 +10,20 @@ namespace Nexa.Desktop.Ui;
 internal sealed class UiLocalizationCatalog
 {
     private sealed record Entry(string Source, string English, string Traditional, string[]? Segments, string? EnglishOne);
-    private readonly FrozenDictionary<string, Entry> _entries;
-    private readonly Entry[] _templates;
+    private sealed record Catalog(FrozenDictionary<string, Entry> Entries, Entry[] Templates);
+    // Splash and shell have independent languages and caches, but use the same
+    // immutable translations. Simplified Chinese already uses the source strings.
+    private static readonly Lazy<Catalog> Product = new(static () => Parse(NxmlComponentLibrary.ReadFile(
+        Path.Combine(AppContext.BaseDirectory, "Ui", "Localization", "messages.json"))), LazyThreadSafetyMode.PublicationOnly);
+    private readonly Catalog? _custom;
     private readonly Dictionary<string, string> _cache = new(StringComparer.Ordinal);
     internal string Language { get; private set; } = "zh-Hans";
 
-    internal UiLocalizationCatalog() : this(NxmlComponentLibrary.ReadFile(Path.Combine(AppContext.BaseDirectory, "Ui", "Localization", "messages.json"))) { }
+    internal UiLocalizationCatalog() { }
 
-    internal UiLocalizationCatalog(string catalogSource)
+    internal UiLocalizationCatalog(string catalogSource) => _custom = Parse(catalogSource);
+
+    private static Catalog Parse(string catalogSource)
     {
         if (catalogSource.Length > 1024 * 1024) throw new InvalidDataException("Interface language catalog exceeds its character budget.");
         using var json = JsonDocument.Parse(catalogSource);
@@ -41,8 +47,8 @@ internal sealed class UiLocalizationCatalog
             }
             entries.Add(new(source, english, traditional, segments, englishOne));
         }
-        _entries = entries.Where(entry => entry.Segments is null).ToFrozenDictionary(entry => entry.Source, StringComparer.Ordinal);
-        _templates = entries.Where(entry => entry.Segments is not null).OrderByDescending(entry => entry.Segments!.Sum(segment => segment.Length)).ToArray();
+        return new(entries.Where(entry => entry.Segments is null).ToFrozenDictionary(entry => entry.Source, StringComparer.Ordinal),
+            entries.Where(entry => entry.Segments is not null).OrderByDescending(entry => entry.Segments!.Sum(segment => segment.Length)).ToArray());
     }
 
     internal static string ResolveLanguage(string requested, string systemLanguage)
@@ -66,10 +72,11 @@ internal sealed class UiLocalizationCatalog
         if (Language == "zh-Hans" || source.Length == 0) return source;
         if (_cache.TryGetValue(source, out string? cached)) return cached;
         string result = source;
-        if (_entries.TryGetValue(source, out var entry)) result = Language == "en" ? entry.English : entry.Traditional;
+        var catalog = _custom ?? Product.Value;
+        if (catalog.Entries.TryGetValue(source, out var entry)) result = Language == "en" ? entry.English : entry.Traditional;
         else if (source.Length <= 8192)
         {
-            foreach (var template in _templates)
+            foreach (var template in catalog.Templates)
             {
                 if (!TryCapture(source, template.Segments!, out var arguments)) continue;
                 string translation = Language == "en" ? arguments[0] == "1" ? template.EnglishOne ?? template.English : template.English : template.Traditional;

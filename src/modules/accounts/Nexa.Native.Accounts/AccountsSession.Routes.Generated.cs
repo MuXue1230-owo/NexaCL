@@ -83,6 +83,11 @@ internal sealed partial class AccountsSession
                 var command = reader.AccountSignOutCommand() ?? throw new InvalidDataException("Missing account command."); reader.End();
                 var result = _accounts!.SignOut(command.Index, command.ExpectedRosterRevision); writer.XsrError(result.Error); return;
             }
+            case 24:
+            {
+                var command = reader.AccountWardrobeSetOfflineCommand() ?? throw new InvalidDataException("Missing account command."); reader.End();
+                var result = _wardrobe!.SetOffline(command, token); writer.XsrError(result.Error); return;
+            }
             case 100:
             {
                 var query = reader.AccountWardrobeQuery() ?? throw new InvalidDataException("Missing account query."); reader.End();
@@ -124,6 +129,12 @@ internal sealed partial class AccountsSession
                 var query = reader.WardrobeCatalogPreviewQuery() ?? throw new InvalidDataException("Missing account query."); reader.End();
                 var result = await _catalog!.PreviewAsync(query, token).ConfigureAwait(false);
                 writer.XsrError(result.Error); if (result.IsSuccess) writer.AccountWardrobeResolvedTextures(result.Value); return;
+            }
+            case 107:
+            {
+                var query = reader.AccountWardrobeOfflineQuery() ?? throw new InvalidDataException("Missing account query."); reader.End();
+                var result = await _wardrobe!.PreviewOfflineAsync(query, token).ConfigureAwait(false);
+                writer.XsrError(result.Error); if (result.IsSuccess) writer.AccountWardrobeSkinPreview(result.Value); return;
             }
             default: throw new InvalidDataException("Unknown account service route.");
         }

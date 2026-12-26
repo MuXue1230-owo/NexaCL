@@ -79,6 +79,7 @@ internal static partial class Program
             AppBuilder.Configure<Application>().UseSkia()
                 .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
             NativeReadinessFollowsPresentationAndCurrentOwner();
+            WindowRestoresBoundsAndDefersCloseAsync(pumpHeadless: true).GetAwaiter().GetResult();
             Console.WriteLine("PASS: native readiness follows presentation and current owner");
             return 0;
         }
@@ -104,6 +105,13 @@ internal static partial class Program
                 .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
             ThemeAnimationFramesDoNotScheduleTheirOwnSuccessors();
             Console.WriteLine("PASS: theme animation frames yield to input and do not self-schedule");
+            return 0;
+        }
+        if (args is ["--startup-preview", var previewDirectory])
+        {
+            AppBuilder.Configure<Application>().UseSkia()
+                .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
+            StartupPreview(previewDirectory);
             return 0;
         }
         if (args is ["--outcome-smoke"])

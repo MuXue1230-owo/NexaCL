@@ -18,7 +18,7 @@
 .resource-top-button { Width: 32; Height: 30; }
 .resource-check { Height: 36; FontSize: 13; Foreground: #2b3340; CornerRadius: 6; TextAlignment: Start; VerticalAlignment: Center; }
 .resource-extension { Background: #f1f5fa; CornerRadius: 8; }
-.resource-detail-body { Orientation: Vertical; Weight: 1; Padding: 0,0,0,8; Spacing: 2; }
+.resource-detail-body { Orientation: Vertical; Weight: 1; Padding: 0,0,0,8; Spacing: 6; }
 .resource-column { Orientation: Vertical; Spacing: 2; }
 .resource-row { Orientation: Horizontal; Spacing: 12; }
 .resource-copy { Orientation: Vertical; Spacing: 2; Weight: 1; }
@@ -38,14 +38,24 @@
 .resource-icon-button { Width: 76; HoverExpand: true; }
 .resource-message { Height: 54; FontSize: 14; Foreground: #5e6e82; }
 .resource-retry { Width: 80; }
+.resource-detail-hero { Margin: 4,8,4,2; }
 .resource-detail-icon { Width: 64; Height: 64; Background: #f1f5fa; Foreground: #5e6e82; CornerRadius: 8; }
 .resource-detail-title { Height: 36; FontSize: 24; FontWeight: 600; }
 .resource-detail-author { Height: 24; FontSize: 12; Foreground: #5e6e82; }
-.resource-detail-description { Height: 68; FontSize: 14; Foreground: #5e6e82; }
+.resource-detail-description { Height: 58; FontSize: 14; Margin: 4,0,4,0; Foreground: #2b3340; WrapText: true; }
+.resource-detail-facts { Margin: 4,0,4,0; }
+.resource-detail-credit { Width: 140; Height: 34; TextAlignment: End; FontSize: 12; Foreground: #5e6e82; }
+.resource-detail-toolbar { Margin: 0,4,0,4; VerticalAlignment: Center; }
+.resource-source-label { Width: 64; Height: 38; VerticalAlignment: Center; FontSize: 12; Foreground: #5e6e82; TextAlignment: End; }
+.resource-source-options { Orientation: Horizontal; Padding: 3; Spacing: 2; Background: #e4e9f0; CornerRadius: 10; }
+.resource-source-button { Height: 32; FontSize: 12; Background: #00000000; Foreground: #5e6e82; }
+.resource-source-original { Width: 120; }
+.resource-source-mirror { Width: 78; }
+.resource-source-selected { Background: #ffffff; Foreground: #0b5bcb; FontWeight: 600; }
 .resource-detail-notice { Height: 24; FontSize: 12; Foreground: #5e6e82; }
 .resource-detail-info { Height: 34; Weight: 1; FontSize: 12; Foreground: #5e6e82; }
 .resource-website { Width: 110; }
-.resource-detail-versions-title { Height: 36; FontSize: 16; FontWeight: 600; }
+.resource-detail-versions-title { Height: 38; Weight: 1; FontSize: 16; FontWeight: 600; }
 .resource-detail-empty { Height: 48; FontSize: 14; Foreground: #5e6e82; }
 .resource-version-type { Width: 22; Height: 22; VerticalAlignment: Center; }
 .resource-version-release { Foreground: #28875a; }

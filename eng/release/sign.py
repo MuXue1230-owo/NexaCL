@@ -9,7 +9,8 @@ import subprocess
 import tempfile
 
 from verify import expected_names, verify
-from manifest import MANIFEST_NAME, validate_manifest
+from manifest import (MANIFEST_NAME, POLICY_NAME, policy_names, required_update_for,
+                      validate_manifest, validate_update_policy)
 from delta import validate_index
 
 FINGERPRINT = "70CB4C2BFA23C383E5DB86A3BCD2311337AC753B"
@@ -69,6 +70,7 @@ def import_public(home, public_key, fingerprint):
 
 def verify_signatures(directory, version, public_key, fingerprint=FINGERPRINT):
     names = expected_names(version) | catalog_names(directory, version) | {"SHA256SUMS", MANIFEST_NAME} | validate_index(directory, version)
+    names |= policy_names(directory)
     expected = names | {name + ".asc" for name in names}
     if {path.name for path in directory.iterdir()} != expected:
         raise ValueError("Signed distribution is incomplete or contains unexpected files")
@@ -82,6 +84,7 @@ def verify_signatures(directory, version, public_key, fingerprint=FINGERPRINT):
             if signers != [fingerprint]:
                 raise ValueError("Distribution was not signed by the pinned signing key")
     validate_manifest(directory, version)
+    validate_update_policy(directory, version)
 
 
 def sign_files(directory, names, public_key, private_key, passphrase, fingerprint):
@@ -115,17 +118,19 @@ def sign_delta_extension(directory, version, public_key, private_key, passphrase
 
 
 def sign_distribution(directory, version, public_key, private_key, passphrase,
-                      fingerprint=FINGERPRINT):
+                      fingerprint=FINGERPRINT, *, required_update=False):
     if not private_key.strip():
         raise ValueError("Publisher signing key is required")
     if "\n" in passphrase or "\r" in passphrase:
         raise ValueError("Signing passphrase cannot contain line breaks")
     directory = directory.resolve()
     names = expected_names(version) | catalog_names(directory, version) | {"SHA256SUMS", MANIFEST_NAME} | validate_index(directory, version)
+    if required_update:
+        names.add(POLICY_NAME)
     # Only remove known signature outputs when re-running; unknown assets still fail.
     for name in names:
         (directory / (name + ".asc")).unlink(missing_ok=True)
-    verify(directory, version)
+    verify(directory, version, required_update=required_update)
     try:
         sign_files(directory, names, public_key, private_key, passphrase, fingerprint)
         verify_signatures(directory, version, public_key, fingerprint)
@@ -142,4 +147,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     sign_distribution(args.directory, args.version,
                       Path(__file__).resolve().parents[2].joinpath("GPG-PUBLIC-KEY.asc").read_bytes(),
-                      os.environ.get("GPG_PRIVATE_KEY", ""), os.environ.get("GPG_PASSPHRASE", ""))
+                      os.environ.get("GPG_PRIVATE_KEY", ""), os.environ.get("GPG_PASSPHRASE", ""),
+                      required_update=required_update_for(Path(__file__).with_name("update-policy.json"), args.version))

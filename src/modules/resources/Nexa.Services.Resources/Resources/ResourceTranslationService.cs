@@ -1,4 +1,3 @@
-using static Nexa.Services.Resources.ResourceProviderHttp;
 namespace Nexa.Services.Resources;
 
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "Semaphore has no wait handle; it remains alive until in-flight translation owners release it.")]
@@ -16,9 +15,11 @@ public sealed class ResourceTranslationService(ResourceProviderHttp http, Resour
         // A translation retained in a mainland cache is not regional authorization.
         if (query.Source.Provider != ResourceProvider.Modrinth || !http.CountryPolicy.IsMainlandChina) return Task.FromResult(new ResourceTranslation(null));
         if (query.Original.Length is 0 or > 2000 || query.Source.ProjectId.Length is 0 or > 64 || !query.Source.ProjectId.All(char.IsAsciiLetterOrDigit)) return Task.FromResult(new ResourceTranslation(null));
+        if (!http.ProviderEnabled(query.Source.Provider)) return Task.FromResult(new ResourceTranslation(null));
+        // Production pages already include translations. This route serves explicit SDK lookups only.
         if (Worker is not null) return ReadCoreAsync(query, token);
-        string identity = ResourceOnlineInformationCache.Identity(http.CachePolicyIdentity, query.Source.Provider.ToString(), query.Source.ProjectId, query.Original);
-        return _information.ReadAsync("translation", identity, ResourceOnlineInformationCache.MetadataFresh, ResourceOnlineInformationCache.MetadataRetain,
+        string identity = ResourceOnlineInformationCache.Identity(http.CachePolicyIdentity, "unified-v1", query.Source.Provider.ToString(), query.Source.ProjectId, query.Original);
+        return _information.ReadAsync("translation", identity, TimeSpan.FromHours(3), TimeSpan.FromHours(3),
             4096, ResourceMetadataJsonContext.Default.ResourceMetadataEnvelopeResourceTranslation,
             ct => ReadCoreAsync(query, ct), value => !string.IsNullOrWhiteSpace(value.Description), value => value,
             value => value with { Notice = ResourceOnlineInformationCache.StaleNotice }, token: token);
@@ -28,10 +29,8 @@ public sealed class ResourceTranslationService(ResourceProviderHttp http, Resour
         await _slots.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            if (Worker is not null) return await Worker.TranslateAsync(query, token).ConfigureAwait(false);
-            using var doc = await http.GetAsync(Mirror + "/translate/modrinth?project_id=" + query.Source.ProjectId, token).ConfigureAwait(false);
-            string translated = Text(doc.RootElement, "translated");
-            return new(Text(doc.RootElement, "original") == query.Original && translated.Length is > 0 and <= 2000 ? translated : null);
+            var catalog = Worker ?? new WorkerResourceCatalog(http, () => "zh-Hans");
+            return await catalog.TranslateAsync(query, token).ConfigureAwait(false);
         }
         catch (Exception e) when (!token.IsCancellationRequested && ResourceOnlineInformationCache.Recoverable(e)) { return new(null); }
         finally { _slots.Release(); }

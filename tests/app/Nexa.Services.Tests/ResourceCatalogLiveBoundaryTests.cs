@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json.Nodes;
 using Nexa.Services.Composition;
 using Nexa.Services.Minecraft.Install;
 using Nexa.Services.Resources;
@@ -15,7 +16,7 @@ internal static partial class Program
     private const string LiveVersion = """
         {"source":"curseforge","id":"17","projectId":"123","name":"Release","number":"a.jar","channel":"release",
         "games":["1.21.1"],"loaders":["fabric"],"published":"2026-01-01","changelog":"Live notes","dependencies":[],
-        "files":[{"name":"a.jar","primary":true,"access":"public","url":"https://edge.forgecdn.net/files/1/17/a.jar",
+        "files":[{"name":"a.jar","primary":true,"access":"public","url":"https://edge.forgecdn.net/files/0/17/a.jar",
         "size":8,"sha512":null,"sha1":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]}
         """;
 
@@ -48,7 +49,7 @@ internal static partial class Program
             AssertTrue(search.IsSuccess);
             var projects = search.Value!.Projects;
             AssertEqual(2, projects.Count);
-            AssertEqual("一段简介", projects.Single(p => p.Id == "ABC123").DisplayDescription);
+            AssertEqual("A short summary", projects.Single(p => p.Id == "ABC123").DisplayDescription);
             var card = projects.Single(p => p.Id == "123");
             AssertEqual(source, card.Sources.Single());
             AssertEqual("CF live summary", card.DisplayDescription);
@@ -76,7 +77,7 @@ internal static partial class Program
             int downloads = 0;
             using var fixture = new InstallFixture(PackMetadata(), http: http, liveCatalog: true, connectionFactory: url =>
             {
-                if (url == "https://edge.forgecdn.net/files/1/17/a.jar")
+                if (url == "https://edge.forgecdn.net/files/0/17/a.jar")
                 {
                     Interlocked.Increment(ref downloads);
                     return new ServingConnection("SECOND!!"u8.ToArray());
@@ -92,8 +93,62 @@ internal static partial class Program
         Console.WriteLine("PASS Worker live preview through Host, selected file, dependencies and verified synthetic pack.");
     }
 
+    private static async Task CheckMcimDownloadAuthorizationAsync()
+    {
+        var project = McimProject(306612);
+        project["name"] = "Fabric API";
+        project["downloadCount"] = 12345;
+        var file = McimFile(306612, 1007, "addon.jar");
+        file["dependencies"] = new JsonArray();
+        file["fileDate"] = "2026-01-01T12:00:00Z";
+        using var http = new HttpClient(new McimInstallHandler((route, _) => route switch
+        {
+            "mods/306612" => McimReply(project.DeepClone()),
+            "mods/306612/files/1007" => McimReply(file.DeepClone()),
+            _ => throw new InvalidOperationException("Unexpected MCIM request."),
+        }));
+        var catalog = new CurseForgeResourceCatalog(new(http));
+        var command = new ResourceDownloadCommand(ResourceProvider.CurseForge, "306612", "1007", "");
+        async Task<string?> Resolve() => (await catalog.ReadVersionAsync(command, default))?.File?.Url;
+
+        const string path = "/files/1/7/addon.jar";
+        var original = new Uri("https://mod.mcimirror.top" + path);
+        AssertEqual(original.AbsoluteUri, await Resolve());
+        file["allowModDistribution"] = false;
+        AssertTrue(await Resolve() is null);
+        file["allowModDistribution"] = null;
+        AssertTrue(await Resolve() is null);
+        file["allowModDistribution"] = true;
+        project["allowModDistribution"] = false;
+        AssertTrue(await Resolve() is null);
+        project["allowModDistribution"] = true;
+        var hashes = file["hashes"]!.AsArray();
+        hashes.Add((JsonNode)new JsonObject { ["algo"] = 1, ["value"] = "bad" });
+        AssertTrue(await Resolve() is null);
+        hashes.RemoveAt(hashes.Count - 1);
+        foreach (string invalid in new[] { "https://media.forgecdn.net" + path, "https://edge.forgecdn.net.invalid" + path,
+            "https://edge.forgecdn.net/files/1/8/addon.jar", "https://mod.mcimirror.top" + path,
+            "https://edge.forgecdn.net" + path + "?ttl=10", "http://edge.forgecdn.net" + path })
+        {
+            file["downloadUrl"] = invalid;
+            AssertTrue(await Resolve() is null);
+        }
+        file["downloadUrl"] = "https://mediafilez.forgecdn.net" + path;
+        AssertEqual("https://mediafilez.forgecdn.net" + path, await Resolve());
+        ResourceCatalogGateway.CheckFileRedirect(original, new("https://mcim-files.pysio.online" + path));
+        foreach (string blocked in new[] { "https://mcim-files.pysio.online.invalid" + path,
+            "https://mcim-files.pysio.online/files/1/7/other.jar", "https://mcim-files.pysio.online" + path + "?ttl=10" })
+        {
+            bool rejected = false;
+            try { ResourceCatalogGateway.CheckFileRedirect(original, new(blocked)); }
+            catch (InvalidDataException) { rejected = true; }
+            AssertTrue(rejected);
+        }
+    }
+
     private static async ValueTask WorkerLiveMetadataBoundaries()
     {
+        await CheckMcimDownloadAuthorizationAsync();
         string body = LiveVersion;
         bool noStore = true, live = true;
         long? expiry = 0;

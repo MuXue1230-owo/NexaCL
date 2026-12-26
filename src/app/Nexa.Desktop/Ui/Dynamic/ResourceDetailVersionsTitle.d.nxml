@@ -1,3 +1,10 @@
 <nxml-dynamic>
-<Text Content="{data title}" Localize="false" MaxLines="1" TrimOverflow="true" Class="resource-base resource-detail-versions-title" />
+  <StackPanel Key="ResourceVersionToolbar" Class="resource-row resource-detail-toolbar">
+    <Text Content="{data title}" Localize="false" MaxLines="1" TrimOverflow="true" Class="resource-base resource-detail-versions-title" />
+    <Text Content="下载来源" Class="resource-base resource-source-label" />
+    <StackPanel Key="ResourceDownloadSources" Class="resource-source-options">
+      <Button Key="ResourceSourceOriginal" Content="{data originalCaption}" Localize="false" Icon="{data originalIcon}" Label="{data originalCaption}" Command="ui.resources.action" Class="{data originalClass}" />
+      <Button Key="ResourceSourceMirror" Content="MCIM" Localize="false" Icon="{data mirrorIcon}" Label="优先从 MCIM 镜像下载" IsVisible="{data mirrorAvailable}" Command="ui.resources.action" Class="{data mirrorClass}" />
+    </StackPanel>
+  </StackPanel>
 </nxml-dynamic>

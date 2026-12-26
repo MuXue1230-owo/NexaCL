@@ -49,12 +49,40 @@ internal static partial class Program
         AssertEqual(MinecraftVersionKind.AprilFools, instances.Single(instance => instance.Id == "potato-child").Version.Kind);
     }
 
+    private static async ValueTask LibraryDiscoversOnlyAnExistingVanillaDirectory()
+    {
+        using LibraryFixture fixture = new();
+        string root = fixture.AddRoot("launcher");
+        string vanilla = Path.Combine(fixture.AddRoot("home"), ".minecraft");
+        var source = new MinecraftInstanceDiscovery();
+        using (var empty = new MinecraftLibraryService(fixture.Host.Settings, root, source, vanilla))
+        {
+            AssertEqual(root, fixture.Snapshot.Directories.Single().Path);
+            AssertFalse(Directory.Exists(vanilla));
+        }
+        Directory.CreateDirectory(vanilla);
+        using (var same = new MinecraftLibraryService(fixture.Host.Settings, vanilla, source, vanilla + Path.DirectorySeparatorChar))
+            AssertEqual(vanilla, fixture.Snapshot.Directories.Single().Path);
+        using (var discovered = new MinecraftLibraryService(fixture.Host.Settings, root, source, vanilla))
+        {
+            AssertEqual(root, fixture.Snapshot.RootDirectory);
+            AssertEqual(2, fixture.Snapshot.Directories.Count);
+            AssertEqual(root, fixture.Snapshot.Directories[0].Path);
+            AssertEqual(vanilla, fixture.Snapshot.Directories[1].Path);
+            AssertTrue((await discovered.ForgetDirectoryAsync(vanilla)).IsSuccess);
+        }
+        using var restored = new MinecraftLibraryService(fixture.Host.Settings, root, source, vanilla);
+        AssertEqual(root, fixture.Snapshot.Directories.Single().Path);
+        AssertTrue(Directory.Exists(vanilla));
+    }
+
     private static async ValueTask LibraryRemembersDirectoryQualifiedSelection()
     {
         using LibraryFixture fixture = new();
         string a = fixture.AddRoot("a"), b = fixture.AddRoot("b");
         LibraryVersion(a, "same"); LibraryVersion(a, "other"); LibraryVersion(b, "same");
-        using MinecraftLibraryService service = new(fixture.Host.Settings, a, new MinecraftInstanceDiscovery());
+        string vanilla = Path.Combine(fixture.AddRoot("home"), ".minecraft");
+        using MinecraftLibraryService service = new(fixture.Host.Settings, a, new MinecraftInstanceDiscovery(), vanilla);
         AssertTrue((await service.RefreshAsync()).IsSuccess);
         AssertTrue(service.SelectInstance(a, "same").IsSuccess);
         AssertTrue((await service.ChangeDirectoryAsync(b, true)).IsSuccess);
@@ -66,7 +94,7 @@ internal static partial class Program
         AssertTrue((await service.RefreshAsync()).IsSuccess);
         AssertEqual("same", fixture.Snapshot.SelectedInstanceId);
         FoundationHost restoredHost = fixture.CreateHost();
-        using MinecraftLibraryService restored = new(restoredHost.Settings, b, new MinecraftInstanceDiscovery());
+        using MinecraftLibraryService restored = new(restoredHost.Settings, b, new MinecraftInstanceDiscovery(), vanilla);
         await restored.RefreshAsync();
         MinecraftLibrarySnapshot snapshot = (MinecraftLibrarySnapshot)restoredHost.StateStore.ReadAppliedValue(restoredHost.StateStore.Resolve(MinecraftLibraryService.StateKey))!;
         AssertEqual(a, snapshot.RootDirectory); AssertEqual("same", snapshot.SelectedInstanceId);

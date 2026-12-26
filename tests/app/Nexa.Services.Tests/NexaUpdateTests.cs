@@ -35,6 +35,7 @@ internal static partial class Program
             ["product"] = "nexacl",
             ["version"] = version,
             ["channel"] = "alpha",
+            ["required"] = true, // A legacy discovery field cannot establish an update obligation.
             ["rid"] = rid,
             ["installer"] = Asset(".setup.exe"),
             ["portable"] = Asset(".portable.zip"),
@@ -43,6 +44,7 @@ internal static partial class Program
         handler.Body = root.ToJsonString();
         var result = await service.CheckAsync(new("2.0.0.alpha.4", rid, "alpha"));
         AssertTrue(result.IsSuccess); AssertEqual(version, result.Value!.Offer!.Version);
+        AssertFalse(result.Value.Offer.IsRequired);
         AssertTrue((await service.CheckAsync(new(version, rid, "alpha"))).Value!.Offer is null);
         foreach (var (key, value) in new[] { ("version", "1.99.0"), ("rid", "win-arm64"), ("product", "pcl"), ("githubUrl", "https://example.com") })
         {

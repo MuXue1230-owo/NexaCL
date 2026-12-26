@@ -1,4 +1,5 @@
 using Nexa.Services.Composition;
+using Nexa.Services.Files;
 using Nexa.Services.Setup;
 using Nexa.Xsr;
 using Nexa.Xsr.Renderer;
@@ -56,6 +57,8 @@ internal sealed class FirstRunController : IDisposable
     private static readonly Lazy<NxmlIrNode> Metrics = new(() => DesktopMarkup.Load("FirstRunMetrics.nxml").Root);
 
     private string _directory;
+    private string? _cacheDirectory, _minecraftRootDirectory;
+    private string? _pickerCommand;
     private bool _consent;
     private bool _disposed;
     internal int Step { get; private set; }
@@ -107,8 +110,13 @@ internal sealed class FirstRunController : IDisposable
             {
                 if (picked.IsCompletedSuccessfully && picked.Result is { } directory)
                 {
-                    _directory = directory;
-                    OnboardingHistory.ChangeDeferredDirectory(Path.Combine(_directory, "onboarding"));
+                    if (_pickerCommand == "ui.setup.browse.cache") _cacheDirectory = directory;
+                    else if (_pickerCommand == "ui.setup.browse.minecraft") _minecraftRootDirectory = directory;
+                    else
+                    {
+                        _directory = directory;
+                        OnboardingHistory.ChangeDeferredDirectory(Path.Combine(_directory, "onboarding"));
+                    }
                 }
                 else if (picked.IsFaulted) Error(Copy("setup.error.picker"));
                 Update();
@@ -143,13 +151,16 @@ internal sealed class FirstRunController : IDisposable
                     { Error(Copy("setup.error.save")); break; }
                     if (_runtime.Commands.TryResolve(FirstRunContract.Complete, out var route))
                     {
-                        _saving = _runtime.Commands.Dispatch(route, new FirstRunCompleteCommand(_directory, _consent), cancellationToken: _stop.Token).Completion;
+                        _saving = _runtime.Commands.Dispatch(route, new FirstRunCompleteCommand(_directory, _consent)
+                        { CacheDirectory = _cacheDirectory, MinecraftRootDirectory = _minecraftRootDirectory }, cancellationToken: _stop.Token).Completion;
                         WakeWhenCompleted(_saving);
                     }
                     else Error(Copy("setup.error.route"));
                     break;
-                case "ui.setup.browse" when Step == 1 && !_status.LocationLocked:
-                    _pickStep = Step; _pickEpoch = _viewEpoch; _picking = PickAsync(); WakeWhenCompleted(_picking); break;
+                case "ui.setup.browse" or "ui.setup.browse.cache" or "ui.setup.browse.minecraft" when Step == 1 && !_status.LocationLocked:
+                    _pickerCommand = command; _pickStep = Step; _pickEpoch = _viewEpoch; _picking = PickAsync(); WakeWhenCompleted(_picking); break;
+                case "ui.setup.reset.cache" when Step == 1 && !_status.LocationLocked: _cacheDirectory = null; break;
+                case "ui.setup.reset.minecraft" when Step == 1 && !_status.LocationLocked: _minecraftRootDirectory = null; break;
                 case "ui.setup.private" when Step == 2 && !_status.TelemetryRequired: _consent = false; break;
                 case "ui.setup.share" when Step == 2: _consent = true; break;
             }
@@ -177,9 +188,11 @@ internal sealed class FirstRunController : IDisposable
     }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     private string Copy(string key) => _shell.Renderer.LocalizeText(DesktopBootstrapText.Raw(key));
     private static string Flag(bool value) => value ? "true" : "false";
-    private Dictionary<string, string> Projection() => Project(_shell, _status, _directory, _consent, Step, _saving is not null, _picking is not null, _error, _extensionsRequested);
+    private Dictionary<string, string> Projection() => Project(_shell, _status, _directory, _consent, Step, _saving is not null,
+        _picking is not null, _error, _extensionsRequested, _cacheDirectory, _minecraftRootDirectory);
     internal static Dictionary<string, string> Project(XsrUiShell shell, FirstRunStatus status, string directory,
-        bool consent, int step, bool saving, bool picking, string error, bool extensionsPending = false)
+        bool consent, int step, bool saving, bool picking, string error, bool extensionsPending = false,
+        string? cacheDirectory = null, string? minecraftRootDirectory = null)
     {
         if (step is < 0 or > 3 || status.TelemetryRequired && !consent) throw new ArgumentException("Invalid setup projection.");
         string Copy(string key) => shell.Renderer.LocalizeText(DesktopBootstrapText.Raw(key));
@@ -189,6 +202,12 @@ internal sealed class FirstRunController : IDisposable
         double width = Math.Min(metrics.MaxWidth.Value, Math.Max(metrics.MinWidth.Value,
             shell.Renderer.Viewport.Width - metrics.Padding.Left - metrics.Padding.Right));
         bool welcome = step == 0, enabled = !saving && !picking && !extensionsPending;
+        string cache = cacheDirectory ?? Path.Combine(directory, FolderNames.Cache);
+        string minecraft = minecraftRootDirectory ?? Path.Combine(directory, ".minecraft");
+        string dataLabel = PathLabel(directory), cacheLabel = PathLabel(cache), minecraftLabel = PathLabel(minecraft);
+        string Summary(string dataPath, string cachePath, string minecraftPath) =>
+            Format("Summary", new() { ["directory"] = dataPath, ["cache"] = cachePath, ["minecraft"] = minecraftPath,
+                ["diagnostic"] = Copy(consent ? "setup.enabled" : "setup.disabled") });
         string stepKey = step.ToString(System.Globalization.CultureInfo.InvariantCulture);
         string title = Copy(step == 2 && status.TelemetryRequired ? "setup.title.required" : "setup.title." + stepKey);
         string description = Copy(step == 1 && status.LocationLocked ? "setup.description.locked"
@@ -211,7 +230,18 @@ internal sealed class FirstRunController : IDisposable
             ["title"] = title,
             ["description"] = description,
             ["directory"] = directory,
-            ["summary"] = Format("Summary", new() { ["directory"] = directory, ["diagnostic"] = Copy(consent ? "setup.enabled" : "setup.disabled") }),
+            ["cache"] = cache,
+            ["minecraft"] = minecraft,
+            ["directoryLabel"] = dataLabel,
+            ["cacheLabel"] = cacheLabel,
+            ["minecraftLabel"] = minecraftLabel,
+            ["browseDirectoryLabel"] = Copy("setup.browse.data") + "\n" + directory,
+            ["browseCacheLabel"] = Copy("setup.browse.cache") + "\n" + cache,
+            ["browseMinecraftLabel"] = Copy("setup.browse.minecraft") + "\n" + minecraft,
+            ["resetCache"] = Flag(cacheDirectory is not null && !status.LocationLocked),
+            ["resetMinecraft"] = Flag(minecraftRootDirectory is not null && !status.LocationLocked),
+            ["summary"] = Summary(dataLabel, cacheLabel, minecraftLabel),
+            ["summaryLabel"] = Summary(directory, cache, minecraft),
             ["welcome"] = Flag(welcome),
             ["flow"] = Flag(!welcome && !extensionsPending),
             ["extensionsPending"] = Flag(extensionsPending),
@@ -235,6 +265,27 @@ internal sealed class FirstRunController : IDisposable
             ["error"] = error,
             ["errorVisible"] = Flag(error.Length > 0)
         };
+    }
+
+    // Paths often share the same long prefix. Keep the drive and the differentiating
+    // leaf visible, and retain the exact path in the semantic label and folder hint.
+    private static string PathLabel(string path)
+    {
+        if (path.Length <= 18) return path;
+        int start = path.Length;
+        for (int cells = 0; start > 0 && cells < 36;)
+        {
+            char last = path[--start];
+            cells += last <= 127 ? 1 : 2;
+            if (char.IsLowSurrogate(last) && start > 0 && char.IsHighSurrogate(path[start - 1])) start--;
+        }
+        if (start == 0) return path;
+        string root = Path.GetPathRoot(path) ?? "";
+        if (root.Length > 8) root = "";
+        if (start <= root.Length) return path;
+        int next = path.AsSpan(start).IndexOfAny('/', '\\');
+        if (next >= 0 && next < (path.Length - start) / 2) start += next;
+        return root + "…" + path[start..];
     }
     private void Update()
     {

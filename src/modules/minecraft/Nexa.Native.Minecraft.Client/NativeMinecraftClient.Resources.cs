@@ -92,6 +92,12 @@ public sealed partial class NativeMinecraftClient
         using var reader = new ServiceWireReader(bytes); var error = reader.XsrError();
         var result = error is null ? XsrResult.Success(reader.ResourceModpackPreview() ?? throw new InvalidDataException("Missing resource result.")) : XsrResult.Failure<ResourceModpackPreview>(error); reader.End(); return result;
     }
+    public async ValueTask<XsrResult> RestoreFavoritesAsync(ResourceFavoritesSnapshot value, CancellationToken token = default)
+    {
+        byte[] bytes = await InvokeAsync(MinecraftServiceProtocol.ResourceRestoreFavorites, writer => writer.ResourceFavoritesSnapshot(value), token).ConfigureAwait(false);
+        using var reader = new ServiceWireReader(bytes); var error = reader.XsrError();
+        reader.End(); return error is null ? XsrResult.Success() : XsrResult.Failure(error);
+    }
     public async ValueTask<XsrResult> DispatchResourceFavoriteCommandAsync(ResourceFavoriteCommand value, CancellationToken token = default)
     {
         byte[] bytes = await InvokeAsync(MinecraftServiceProtocol.ResourceResourceFavoriteCommand, writer => writer.ResourceFavoriteCommand(value), token).ConfigureAwait(false);

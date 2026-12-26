@@ -6,7 +6,7 @@
 .layout-WardrobePage-WardrobeCurrentCard { Orientation: Vertical; Weight: 1; MinHeight: 160; Padding: 16,12,16,16; Spacing: 6; }
 .layout-WardrobePage-WardrobeCurrentPreview { Weight: 1; MinHeight: 120; }
 .layout-WardrobePage-WardrobePlayerPreview { Weight: 1; }
-.layout-WardrobePage-WardrobeCurrentView { Width: 24; Height: 24; Margin: 0,4,4,0; HorizontalAlignment: End; VerticalAlignment: Start; }
+.layout-WardrobePage-WardrobeCurrentView { Width: 32; Height: 32; Margin: 0,4,4,0; HorizontalAlignment: End; VerticalAlignment: Start; }
 .layout-WardrobePage-WardrobeIdentity { Height: 28; }
 .layout-WardrobePage-WardrobeProfileKind { Height: 24; }
 .layout-WardrobePage-WardrobeBrowse { Height: 42; }
@@ -41,10 +41,10 @@
 .layout-WardrobePage-WardrobeCapeStatus { Height: 64; }
 .layout-WardrobePage-WardrobeLocalPanel { Orientation: Vertical; Width: 600; MaxHeight: 500; HorizontalAlignment: Center; VerticalAlignment: Center; Padding: 20; Spacing: 10; }
 .layout-WardrobePage-WardrobeLocalTitle { Height: 28; }
-.layout-WardrobePage-46 { Height: 40; }
-.layout-WardrobePage-WardrobePreviews { Orientation: Horizontal; Height: 110; Spacing: 20; }
-.layout-WardrobePage-WardrobeHeadPreview { Width: 100; Height: 100; }
-.layout-WardrobePage-WardrobeTexturePreview { Width: 100; Height: 100; }
+.layout-WardrobePage-46 { Height: 26; }
+.layout-WardrobePage-WardrobePreviews { Orientation: Horizontal; Height: 144; Spacing: 32; }
+.layout-WardrobePage-WardrobeHeadPreview { Width: 70; Height: 70; VerticalAlignment: Center; }
+.layout-WardrobePage-WardrobeTexturePreview { Width: 112; Height: 144; VerticalAlignment: Center; }
 .layout-WardrobePage-50 { Orientation: Horizontal; Spacing: 8; Height: 38; }
 .layout-WardrobePage-WardrobeSkinPath { Height: 38; Weight: 1; }
 .layout-WardrobePage-WardrobeChooseFile { Width: 100; Height: 38; }

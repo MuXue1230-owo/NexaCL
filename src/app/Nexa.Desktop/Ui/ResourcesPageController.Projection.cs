@@ -1,3 +1,4 @@
+using Nexa.Services.Resources;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -77,8 +78,13 @@ internal sealed partial class ResourcesPageController
             if (_shell.Tree.GetComponent<XsrUiSelection>(option)!.IsSelected) _shell.Tree.GetComponent<XsrUiSegmentedTrack>(track)!.Selected = option;
             _actions[option] = () =>
             {
-                if (name == "ResourceNetwork" && (_sourcePolicyForced || !_region.IsMainlandChina)) return;
-                SelectResourceTrack(name, index); selected(index);
+                SelectResourceTrack(name, index);
+                selected(name == "ResourceOrder" ? _shell.Tree.Name(option) switch
+                {
+                    "ResourceOrder.2" => (int)ResourceOrder.Updated,
+                    "ResourceOrder.1" => (int)ResourceOrder.Downloads,
+                    _ => (int)ResourceOrder.Relevance,
+                } : index);
             };
         }
     }
@@ -126,6 +132,6 @@ internal sealed partial class ResourcesPageController
 
     private void UpdateResourceChecks() => ReloadResource(_filters,
         ("checkWidth", ResourceCheckWidth()),
-        ("hideInstalled", Flag(_hideInstalled)),
-        ("hideLibraries", Flag(_hideLibraries)));
+        ("hideInstalled", Flag(_filterDraft is null ? _hideInstalled : _draftHideInstalled)),
+        ("hideLibraries", Flag(_filterDraft is null ? _hideLibraries : _draftHideLibraries)));
 }

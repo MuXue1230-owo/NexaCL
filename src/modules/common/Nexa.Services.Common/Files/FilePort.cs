@@ -25,35 +25,43 @@ public static class FolderNames
 }
 
 /// <summary>
-/// The application data directory tree. Every service path resolves inside this root; the
-/// safe port refuses anything that escapes it. The root itself is a composition decision —
-/// tests inject a temporary directory, the desktop composition injects the real one.
+/// The application data directory tree. The safe port stays inside this root. Explicit
+/// cache and Minecraft locations are separately owned inputs at composition time.
 /// </summary>
 public sealed class AppFolders
 {
-    public AppFolders(string root)
+    public AppFolders(string root) : this(root, null, null) { }
+
+    internal AppFolders(string root, string? cacheDirectory, string? minecraftRootDirectory, bool portable = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         Root = Path.GetFullPath(root);
+        CacheDirectory = cacheDirectory ?? Path.Combine(Root, FolderNames.Cache);
+        MinecraftRootDirectory = minecraftRootDirectory ?? Path.Combine(Root, ".minecraft");
+        IsPortable = portable;
     }
 
     /// <summary>The application data root, fully resolved.</summary>
     public string Root { get; }
+    public string CacheDirectory { get; }
+    public string MinecraftRootDirectory { get; }
+    public bool IsPortable { get; }
+    private bool Isolated { get; init; }
+    public string LocatorPath => IsPortable || Isolated ? Path.Combine(Root, ".nexa", "storage.json") : LauncherStorageLocation.LocatorPath;
 
     /// <summary>
     /// Default root resolution for the desktop composition: the `NEXA_DATA_DIR`
     /// environment variable when set, then the saved setup location, otherwise per-user data.
     /// </summary>
-    public static AppFolders ResolveDefault()
+    public static AppFolders ResolveDefault() => ResolveDefault(null);
+
+    public static AppFolders ResolveDefault(string? portableRoot)
     {
         string fromEnvironment = (Environment.GetEnvironmentVariable("NEXA_DATA_DIR") ?? Environment.GetEnvironmentVariable("PCL_NEXA_DATA_DIR"))?.Trim() ?? string.Empty;
-        if (fromEnvironment.Length > 0)
-        {
-            return new AppFolders(fromEnvironment);
-        }
-
-        if (LauncherStorageLocation.Read(LauncherStorageLocation.LocatorPath) is { } selected)
-            return new AppFolders(selected);
+        if (fromEnvironment.Length > 0) return new AppFolders(fromEnvironment) { Isolated = true };
+        if (portableRoot is not null) return new AppFolders(portableRoot, null, null, portable: true);
+        if (LauncherStorageLocation.ReadFolders(LauncherStorageLocation.LocatorPath) is { } selected)
+            return selected;
 
         string baseDirectory = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         string current = Path.Combine(baseDirectory, "Nexa");

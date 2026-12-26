@@ -6,17 +6,24 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from manifest import release_channel
+from manifest import POLICY_NAME, policy_names, release_channel
 from metadata import LAUNCHER_REPOSITORY as SOURCE, UPDATE_REPOSITORY as DESTINATION
 from release_notes import get_release, require_notes
 from sign import verify_signatures
-from delta import INDEX_NAME, canonical_order, digest, validate_index
+from delta import INDEX_NAME, MAX_PATCHES, canonical_order, digest, validate_index
 from delta_history import uses_archived_publisher
-from verify import expected_names
+from sidecar_catalog import PACKAGES, RIDS
+from verify import FORMATS, expected_names
 from refresh_sidecars import refreshable, upload_order
 
 MAXIMUM_ASSET_BYTES = 2 * 1024**3
-MAXIMUM_ASSETS = 128
+# Each package, catalog, delta, index, manifest, checksum list and optional policy has a detached signature.
+MAXIMUM_ASSETS = 2 * (
+    sum(len(FORMATS[rid.partition("-")[0]]) for rid in RIDS)
+    + len(RIDS) * (1 + len(PACKAGES)) + MAX_PATCHES + 4
+)
+CATALOG_PAGE_SIZE = 10
+CATALOG_PAGES = 3
 
 
 def gh(*arguments):
@@ -28,7 +35,7 @@ def gh(*arguments):
 
 def api(path):
     raw = gh("api", path)
-    if len(raw) > 4 * 1024**2:
+    if len(raw.encode("utf-8")) > 4 * 1024**2:
         raise ValueError("Release metadata exceeds its budget")
     return json.loads(raw)
 
@@ -73,7 +80,7 @@ def append_deltas(repository, tag, directory, version):
         return False
     extension |= {name + ".asc" for name in extension}
     expected = {p.name: (p.stat().st_size, "sha256:" + digest(p)) for p in directory.iterdir()}
-    base = expected_names(version) | {"SHA256SUMS", "Nexa-Release.json"}
+    base = expected_names(version) | {"SHA256SUMS", "Nexa-Release.json"} | policy_names(directory)
     base |= {name + ".asc" for name in base}
 
     def read():
@@ -171,16 +178,27 @@ def publish(tag, public_key, destination=DESTINATION):
         raise ValueError("Source must be a public release with the expected identity")
     notes = require_notes(release.get("body"))
     sizes = assets_for(release, tag)
+    policy = {POLICY_NAME, POLICY_NAME + ".asc"}
+    if policy.intersection(sizes) and not policy <= sizes.keys():
+        raise ValueError("Source update policy requires both the document and its signature")
     existing = get_release(destination, tag)
     if existing is not None and not existing["draft"]:
         digests = all(a.get("digest") for a in release["assets"])
-        if INDEX_NAME not in sizes and not digests:
+        if INDEX_NAME not in sizes and not digests and POLICY_NAME not in sizes:
             print(f"Already published: {destination} {tag}")
             return False
         remote = api(f"repos/{destination}/releases/tags/{tag}")
         assets_for(remote, tag, destination)
-        identities = lambda row: {a["name"]: (a["size"], a.get("digest")) for a in row["assets"]}
-        if identities(remote) == identities(release) and digests:
+        source_ids = {a["name"]: (a["size"], a.get("digest")) for a in release["assets"]}
+        destination_ids = {a["name"]: (a["size"], a.get("digest")) for a in remote["assets"]}
+        for name in policy:
+            if destination_ids.get(name) != source_ids.get(name):
+                raise ValueError("Published update policies are immutable")
+            if name in source_ids:
+                identity_digest = source_ids[name][1]
+                if not isinstance(identity_digest, str) or not re.fullmatch(r"sha256:[a-f0-9]{64}", identity_digest):
+                    raise ValueError("Missing update policy digest")
+        if destination_ids == source_ids and digests:
             print(f"Already published: {destination} {tag}")
             return False
     if existing is not None:
@@ -220,12 +238,19 @@ def publish(tag, public_key, destination=DESTINATION):
     return True
 
 
+def recent_releases():
+    for page in range(1, CATALOG_PAGES + 1):
+        releases = api(f"repos/{SOURCE}/releases?per_page={CATALOG_PAGE_SIZE}&page={page}")
+        if not isinstance(releases, list) or len(releases) > CATALOG_PAGE_SIZE:
+            raise ValueError("Invalid public source release list")
+        yield from releases
+        if len(releases) < CATALOG_PAGE_SIZE:
+            break
+
+
 def recent_tags():
-    releases = api(f"repos/{SOURCE}/releases?per_page=30")
-    if not isinstance(releases, list) or len(releases) > 30:
-        raise ValueError("Invalid public source release list")
     selected = {}
-    for release in releases:
+    for release in recent_releases():
         if not isinstance(release, dict) or release.get("draft") is not False:
             continue
         try:

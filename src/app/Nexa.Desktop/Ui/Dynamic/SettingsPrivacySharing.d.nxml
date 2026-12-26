@@ -1,0 +1,19 @@
+<nxml-dynamic>
+  <SettingsForm Key="SettingsPrivacySharing">
+    <Text Content="遥测与诊断" Class="settings-form-label" />
+    <StackPanel Class="settings-form-surface">
+      <StackPanel Class="settings-form-body">
+        <StackPanel Class="settings-catalog-row">
+          <Text Key="SettingsPrivacyNecessary" Content="必要遥测 · 始终开启" Class="settings-catalog-label" Weight="1" />
+          <Button Key="SettingsPrivacyDetails" Label="查看共享范围" Content="查看共享范围" Command="ui.settings.management.action" Class="settings-catalog-action settings-about-link" />
+        </StackPanel>
+        <ContentHost Class="settings-catalog-divider" />
+        <StackPanel IsVisible="{data required}" Class="settings-catalog-row">
+          <Text Key="SettingsPrivacyRequired" Content="诊断信息 · 测试版必需" Class="settings-catalog-label" Weight="1" />
+          <Node Kind="Image" Recipe="Image" Source="lucide/circle-check" Width="24" Height="24" VerticalAlignment="Center" Class="settings-custom-status" />
+        </StackPanel>
+        <Dynamic Key="SettingsPrivacyPreference" IsVisible="{data !required}" />
+      </StackPanel>
+    </StackPanel>
+  </SettingsForm>
+</nxml-dynamic>

@@ -18,6 +18,57 @@ internal sealed partial class ResourcesPageController
     private string _gameFilterDraft = "";
     private long _gameFilterRevision = -1;
 
+    private ResourceSearchQuery? _filterDraft;
+    private bool _draftHideInstalled, _draftHideLibraries;
+
+    private void BindFilterPanel()
+    {
+        BindResource("ResourceFilterButton", () =>
+        {
+            _filterDraft = _filter;
+            _draftHideInstalled = _hideInstalled;
+            _draftHideLibraries = _hideLibraries;
+            WorkspaceResource(("filterVisible", "true"));
+            UpdateFilterCaptions();
+            UpdateResourceChecks();
+            _shell.Renderer.Focus(_game, showIndicator: false);
+        });
+        foreach (string key in new[] { "ResourceFilterDialog", "ResourceFilterBackdrop", "ResourceFilterCancel" })
+            BindResource(key, () => CloseFilterPanel(true));
+        BindResource("ResourceFilterClear", () =>
+        {
+            _filterDraft = _filter with { GameVersion = "", Loader = "", Tag = "" };
+            _draftHideInstalled = _draftHideLibraries = false;
+            UpdateFilterCaptions();
+            UpdateResourceChecks();
+        });
+        BindResource("ResourceHideInstalled", () => { _draftHideInstalled = !_draftHideInstalled; UpdateResourceChecks(); });
+        BindResource("ResourceHideLibraries", () => { _draftHideLibraries = !_draftHideLibraries; UpdateResourceChecks(); });
+        BindResource("ResourceFilterApply", () =>
+        {
+            if (_filterDraft is not { } draft) return;
+            bool changedQuery = draft.GameVersion != _filter.GameVersion || draft.Loader != _filter.Loader || draft.Tag != _filter.Tag;
+            _filter = _filter with { GameVersion = draft.GameVersion, Loader = draft.Loader, Tag = draft.Tag, Provider = null };
+            _hideInstalled = _draftHideInstalled;
+            _hideLibraries = _draftHideLibraries;
+            CloseFilterPanel(true);
+            if (_hideInstalled) ReadContext();
+            if (changedQuery) Search();
+            else if (_result is not null) ShowResults();
+        });
+    }
+
+    private void CloseFilterPanel(bool restoreFocus)
+    {
+        CloseFilter(false);
+        if (_filterDraft is null) return;
+        _filterDraft = null;
+        WorkspaceResource(("filterVisible", "false"));
+        UpdateFilterCaptions();
+        UpdateResourceChecks();
+        if (restoreFocus) _shell.Renderer.Focus(_entities["ResourceFilterButton"], showIndicator: false);
+    }
+
     private void ResetCategoryFilters()
     {
         if (!_entities.ContainsKey("ResourceTag")) return;
@@ -30,14 +81,17 @@ internal sealed partial class ResourcesPageController
 
     private void UpdateFilterCaptions()
     {
-        Caption(_game, _filter.GameVersion.Length == 0 ? DesktopResourcesText.Raw("copy.8be216be7a84") : _filter.GameVersion);
-        Caption(_loader, _filter.Loader.Length == 0 ? DesktopResourcesText.Raw("copy.7a2bd8b6cb0e") : _filter.Loader);
-        Caption(_entities["ResourceProvider"], nameof(ResourceProvider.Modrinth));
+        var settings = _filterDraft ?? _filter;
+        if (_filterDraft is null)
+            WorkspaceResource(("filterActive", Flag(settings.GameVersion.Length != 0 || settings.Loader.Length != 0 ||
+                settings.Tag.Length != 0 || _hideInstalled || _hideLibraries)));
+        Caption(_game, settings.GameVersion.Length == 0 ? DesktopResourcesText.Raw("copy.8be216be7a84") : settings.GameVersion);
+        Caption(_loader, settings.Loader.Length == 0 ? DesktopResourcesText.Raw("copy.7a2bd8b6cb0e") : settings.Loader);
         // The category label is declared alongside its dual-provider identity in NXML.
         string tag = DesktopResourcesText.Raw("copy.a1054434857f");
         void FindTag(NxmlIrNode node)
         {
-            if (node.Key == "ResourceFilterOption." + _filter.Tag) tag = node.Content ?? tag;
+            if (node.Key == "ResourceFilterOption." + settings.Tag) tag = node.Content ?? tag;
             foreach (var child in node.Children) FindTag(child);
         }
         FindTag(DesktopMarkup.Dynamic(TagTemplate()).Root);
@@ -47,7 +101,7 @@ internal sealed partial class ResourcesPageController
     private void Caption(XsrUiEntityId entity, string caption)
     {
         string field = entity == _game ? "game" : entity == _loader ? "loader"
-            : entity == _entities["ResourceProvider"] ? "provider" : "tag";
+            : "tag";
         ReloadResource(_filters, (field, _shell.Renderer.LocalizeText(caption)));
     }
 
@@ -120,15 +174,15 @@ internal sealed partial class ResourcesPageController
 
     private void SelectFilter(string value)
     {
-        _filter = _openFilterKind switch
+        if (_filterDraft is not { } draft) return;
+        _filterDraft = _openFilterKind switch
         {
-            "Game" => _filter with { GameVersion = value },
-            "Loader" => _filter with { Loader = value },
-            "Tag" => _filter with { Tag = value },
-            "Provider" => _filter with { Provider = ResourceProvider.Modrinth },
-            _ => _filter,
+            "Game" => draft with { GameVersion = value },
+            "Loader" => draft with { Loader = value },
+            "Tag" => draft with { Tag = value },
+            _ => draft,
         };
-        CloseFilter(true); UpdateFilterCaptions(); Search();
+        CloseFilter(true); UpdateFilterCaptions();
     }
 
     private void UpdateFilter()
@@ -154,8 +208,8 @@ internal sealed partial class ResourcesPageController
         foreach (var entity in _filterActions.Where(entity => _shell.Tree.Name(entity).StartsWith("ResourceFilterOption.", StringComparison.Ordinal)).ToArray())
         { _actions.Remove(entity); _filterActions.Remove(entity); }
         Clear(_filterOptions, []);
-        var versions = (games?.Versions.Select(item => item.Id) ?? Enumerable.Empty<string>())
-            .Prepend(_filter.GameVersion).Where(value => value.Length > 0).Distinct(StringComparer.Ordinal);
+        var versions = (games?.Versions ?? []).Where(MinecraftReleaseFamilies.Published)
+            .Select(item => item.Id).Where(value => value.Length > 0).Distinct(StringComparer.Ordinal);
         Add("", DesktopResourcesText.Raw("copy.25efb3d5b616"));
         foreach (string version in versions.Where(value => draft.Length == 0 || value.Contains(draft, StringComparison.OrdinalIgnoreCase))) Add(version, version);
         FitFilterHeight(searchable: true);
@@ -171,7 +225,6 @@ internal sealed partial class ResourcesPageController
     private void FitFilterHeight(bool searchable)
     {
         int count = _filterActions.Count(entity => _shell.Tree.Name(entity).StartsWith("ResourceFilterOption.", StringComparison.Ordinal));
-        if (_openFilterKind == "Provider") count++; // Include the non-interactive availability row.
         var metric = DesktopResourcesText.Metric("overlay");
         double height = Math.Min(Math.Max(metric.MinHeight!.Value, _shell.Renderer.Viewport.Height - metric.Margin.Left),
             Math.Min(metric.MaxHeight!.Value, metric.Padding.Left + count * metric.Width!.Value + (searchable ? metric.Spacing : 0)));

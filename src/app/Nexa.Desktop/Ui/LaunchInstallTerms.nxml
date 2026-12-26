@@ -24,7 +24,10 @@
     <Text Key="catalog.immutable" Content="不可更改" />
     <Text Key="catalog.installed" Content="已安装" />
     <Text Key="catalog.release" Content="正式版" />
-    <Text Key="catalog.preview" Content="测试版" />
+    <Text Key="catalog.preview" Content="预览版" />
+    <Text Key="catalog.expand" Content="展开预览版" />
+    <Text Key="catalog.collapse" Content="收起预览版" />
+    <Text Key="catalog.latest-preview" Content="最新预览版" />
     <Text Key="style.tab" Content="launch-install-tab" />
     <Text Key="style.tab-active" Content="launch-install-tab launch-install-tab-active" />
     <Text Key="style.choice" Content="launch-install-choice" />

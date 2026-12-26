@@ -228,6 +228,20 @@ internal sealed class ThemeSelector
         }
         return true;
     }
-    private static bool Match(Part part, XsrUiStyleIdentity identity) => (part.Kind is null || part.Kind == identity.Kind) && (part.Key is null || part.Key == identity.Key)
-        && (part.Role is null || part.Role == identity.Role) && part.Classes.All(value => identity.Classes.Contains(value, StringComparer.Ordinal));
+    private static bool Match(Part part, XsrUiStyleIdentity identity)
+    {
+        if (part.Kind is not null && part.Kind != identity.Kind
+            || part.Key is not null && part.Key != identity.Key
+            || part.Role is not null && part.Role != identity.Role) return false;
+
+        // This runs once per rule and node, including misses. Keep comparisons ordinal
+        // without allocating a captured predicate or enumerating an IReadOnlyList via LINQ.
+        foreach (string required in part.Classes)
+        {
+            int index = 0;
+            while (index < identity.Classes.Count && identity.Classes[index] != required) index++;
+            if (index == identity.Classes.Count) return false;
+        }
+        return true;
+    }
 }

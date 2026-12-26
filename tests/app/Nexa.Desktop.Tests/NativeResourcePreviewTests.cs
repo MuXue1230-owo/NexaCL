@@ -134,6 +134,8 @@ internal static partial class Program
             await Eventually(() => h.Fixture.Shell.Stage.Navigation.Current == h.Page.DetailPage
                 && nativeSurface.Scene!.Nodes.Any(node => node.Text?.Contains("MIT · 受控预览资料", StringComparison.Ordinal) == true));
             await CaptureStage("detail");
+            await startup.InvokeAsync(() => Click(h.Page.Find("ResourceSourceMirror")), timeout.Token);
+            await CaptureStage("detail-mirror");
             await startup.InvokeAsync(() =>
             {
                 var back = nativeSurface.Scene!.Nodes.Single(node => h.Fixture.Shell.Tree.Name(node.Entity) == "TitleBack");
@@ -256,12 +258,13 @@ internal static partial class Program
             queries.Register<ResourceDetailQuery, ResourceDetail>(ResourceCatalogContract.Detail, (query, _) =>
             {
                 var project = _projects[query.ProjectId];
-                ResourceVersion[] versions = [new("preview-stable", "稳定预览版本 1.3.0", "1.3.0", "正式版", PreviewResourceGames, PreviewResourceLoaders, "2026-10-09", project.Website),
+                ResourceVersion[] versions = [new("preview-stable", "稳定预览版本 1.3.0", "1.3.0", "正式版", PreviewResourceGames, PreviewResourceLoaders, "2026-10-09", project.Website)
+                    { Provider = ResourceProvider.Modrinth, ProjectId = project.Id, File = new("sample.jar", "https://cdn.modrinth.com/data/" + project.Id + "/versions/V1/sample.jar", 100, null, new string('a', 128)) },
                     new("preview-beta", "测试预览版本 1.4.0", "1.4.0", "Beta", PreviewResourceGames, PreviewResourceLoaders, "2026-10-08", project.Website)];
                 return ValueTask.FromResult(XsrResult.Success(new ResourceDetail(project, "MIT · 受控预览资料", versions)
                 { Notice = "此处使用受控测试目录资料，不代表在线资源站响应。" }));
             });
-            Page = new(Fixture.Shell, Fixture.Intents, queries.Build(new NoopDispatchObserver()), Fixture.Store, _ => { });
+            Page = new(Fixture.Shell, Fixture.Intents, queries.Build(new NoopDispatchObserver()), Fixture.Store, _ => { }, regionalPolicy: new("CN"), inlineTranslations: true);
             Fixture.Controller.ResourcesPage = Page.Page;
             Fixture.Shell.Renderer.ReducedMotion = false;
             Emit(Fixture.Intents, "ui.navigation.community");

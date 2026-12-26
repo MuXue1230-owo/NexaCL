@@ -17,7 +17,7 @@ internal static partial class Program
 {
     private static readonly int[] SidecarPreviewWidths = [1040, 800];
     private static readonly string[] ClonePreviewOptions = ["Mods", "Config", "Resources", "Shaders", "Worlds"];
-    private static async Task SidecarUiPreview(string source, string output)
+    private static async Task SidecarUiPreview(string source, string output, bool roomsOnly = false, bool accountsOnly = false, bool storeOnly = false)
     {
         static byte[][] Read(string path)
         {
@@ -49,16 +49,36 @@ internal static partial class Program
                 features: SidecarFeatures.All, initialState: states, nxml: adapter, packageName: "Nexa.Cloud.Market.Sidecar");
             using (session) using (peer)
             {
-                var window = new Window { Width = 1040, Height = 760, ShowInTaskbar = false };
+                var window = new Window
+                {
+                    Width = 1040, Height = 760, ShowInTaskbar = false, ShowActivated = false,
+                    WindowStartupLocation = WindowStartupLocation.Manual,
+                    Position = new PixelPoint(-10000, -10000)
+                };
                 window.Show();
                 try
                 {
+                    if (storeOnly)
+                    {
+                        await PreviewStoreWithoutPlugin(shell, Set, Activate, Capture, TapStoreTitle);
+                        if (warnings.Count > 0) throw new InvalidOperationException(string.Join("\n", warnings));
+                        Console.WriteLine("PASS: Market opens without Plugin, local controls remain visible, touch opens the library and returns from details at both widths and themes.");
+                        return;
+                    }
                     await Capture("onboarding");
                     Set("nsc.device.code", "ABCD-EFGH"); Set("nsc.device.waiting", "true"); Set("nsc.device.idle", "false");
                     await Capture("onboarding-device-code");
                     Set("nsc.device.code", ""); Set("nsc.device.waiting", "false"); Set("nsc.device.idle", "true");
                     await Task.Delay(350);
                     Activate("ui.sidecar.onboarding.continue");
+                    if (accountsOnly)
+                    {
+                        Activate("ui.sidecar.page.open", "#NexaMcAccountPage");
+                        await CaptureAccountViews(Set, Capture);
+                        if (warnings.Count > 0) throw new InvalidOperationException(string.Join("\n", warnings));
+                        Console.WriteLine("PASS: account pages, cloud settings, sync in progress and account handoff at both widths and themes.");
+                        return;
+                    }
                     Activate("ui.sidecar.page.open", "#NexaMcOnlinePage");
                     await Capture("online-guest");
                     Set("nsc.online.idle", "false"); Set("nsc.online.room.visible", "true");
@@ -98,11 +118,37 @@ internal static partial class Program
                     Set("nsc.online.available", "true"); Set("nsc.online.status.visible", "false");
                     await Capture("online-signed-in");
                     bool hasGroups = session.Mirror!.Store.TryResolve(XsrSemanticId.Parse("nsc.online.group.active"), out _);
+                    bool hasVoice = session.Mirror!.Store.TryResolve(XsrSemanticId.Parse("nsc.online.voice.available"), out _);
                     if (hasGroups)
                     {
                         Set("nsc.online.mode.fast", "true"); Set("nsc.online.mode.compatible", "false");
                         await Capture("online-fast");
+                        if (hasVoice)
+                        {
+                            Set("nsc.online.idle", "false"); Set("nsc.online.room.visible", "true"); Set("nsc.online.enabled", "true");
+                            Set("nsc.online.room.invite.visible", "false"); Set("nsc.online.room.address.visible", "false");
+                            Set("nsc.online.room.title", "星野的房间"); Set("nsc.online.room.code", "B3D7AU");
+                            Set("nsc.online.room.members", "成员：星野、Nexa 玩家");
+                            Set("nsc.online.room.connection", "填写本机游戏端口。「对局域网开放」也可能允许局域网玩家进入。");
+                            Set("nsc.online.host.port.visible", "true");
+                            await Capture("online-fast-port");
+                            Set("nsc.online.host.port.visible", "false");
+                            Set("nsc.online.idle", "true"); Set("nsc.online.room.visible", "false");
+                        }
                         Set("nsc.online.mode.fast", "false"); Set("nsc.online.mode.compatible", "true");
+                    }
+                    if (roomsOnly)
+                    {
+                        AssertTrue(hasGroups && hasVoice);
+                        await CaptureRooms(true,
+                        [
+                            ("星野", "19:42", "我已开好房间，还是上次的存档。"),
+                            ("星尘", "19:43", "在多人游戏列表找到了，马上来！"),
+                            ("星野", "19:44", "好，我在车站等你。")
+                        ]);
+                        if (warnings.Count > 0) throw new InvalidOperationException(string.Join("\n", warnings));
+                        Console.WriteLine("PASS: fast room port and voice controls at both widths and themes.");
+                        return;
                     }
                     Set("nsc.online.play.selected", "false"); Set("nsc.online.friends.selected", "true");
                     bool hasFriendPages = session.Mirror!.Store.TryResolve(XsrSemanticId.Parse("nsc.online.friends.list"), out _);
@@ -289,26 +335,7 @@ internal static partial class Program
                         Online("transfer.visible"); Online("transfer.approve.visible"); Online("transfer.cancel.visible");
                         Online("transfer.text", "星野 申请克隆「生存」（模组、世界存档）");
                         await Capture("online-approval");
-                        Online("transfer.visible", "false"); Online("temporary.active"); Online("temporary.visible");
-                        Online("temporary.code", "U/TU0H-QLKA-KKCY-G3BT"); Online("temporary.extra"); Online("temporary.extra.code", "B3D7AU");
-                        Online("temporary.route", "多启动器兼容 · 陶瓦联机"); Online("temporary.sendable");
-                        Online("temporary.can.create"); Online("temporary.can.bind"); Online("temporary.empty", "false");
-                        Online("temporary.hint", "已通过陶瓦隧道连接，消息与房间成员互通。");
-                        for (int i = 0; i < messages.Length; i++)
-                        {
-                            var (person, time, body) = messages[i];
-                            string prefix = $"temporary.message.{i}.";
-                            Online(prefix + "visible"); Online(prefix + "header", person.Length > 0 ? "true" : "false");
-                            Online(prefix + "initial", person.Length > 0 ? person[..1] : "");
-                            Online(prefix + "self", person == "星尘" ? "true" : "false");
-                            Online(prefix + "author", person); Online(prefix + "time", time); Online(prefix + "body", body);
-                        }
-                        await Capture("online-temporary");
-                        Online("temporary.binding"); await Capture("online-bind");
-                        Online("temporary.binding", "false"); Online("temporary.extra", "false"); Online("temporary.code", "B3D7AU");
-                        Online("temporary.route", "快速代理 · IPv6 直连"); Online("temporary.hint", "消息仅在本次房间内显示。");
-                        await Capture("online-direct");
-                        Online("temporary.visible", "false"); Online("temporary.active", "false");
+                        await CaptureRooms(hasVoice, messages);
                     }
                     Activate("ui.sidecar.page.open", "#NexaMcMarketPage");
                     bool storePages = session.Mirror!.Store.TryResolve(XsrSemanticId.Parse("nsc.market.detail.ready"), out _);
@@ -404,9 +431,62 @@ internal static partial class Program
                     touch.Tap(new(caption.Rect.X + 8, caption.Rect.Y + caption.Rect.Height / 2));
                     window.Content = null;
                 }
+                async Task CaptureRooms(bool hasVoice, (string, string, string)[] messages)
+                {
+                    void Online(string key, string value = "true") => Set("nsc.online." + key, value);
+                    Online("transfer.visible", "false"); Online("temporary.active"); Online("temporary.visible");
+                    Online("temporary.code", "U/TU0H-QLKA-KKCY-G3BT"); Online("temporary.extra"); Online("temporary.extra.code", "B3D7AU");
+                    Online("temporary.route", "多启动器兼容 · 陶瓦联机"); Online("temporary.sendable");
+                    Online("temporary.can.create"); Online("temporary.can.bind"); Online("temporary.empty", "false");
+                    Online("temporary.hint", "已通过陶瓦隧道连接，消息与房间成员互通。");
+                    if (hasVoice) { Online("voice.available"); Online("voice.status", "加入后仅收听 · WSS 加密中继"); }
+                    for (int i = 0; i < messages.Length; i++)
+                    {
+                        var (person, time, body) = messages[i];
+                        string prefix = $"temporary.message.{i}.";
+                        Online(prefix + "visible"); Online(prefix + "header", person.Length > 0 ? "true" : "false");
+                        Online(prefix + "initial", person.Length > 0 ? person[..1] : "");
+                        Online(prefix + "self", person == "星尘" ? "true" : "false");
+                        Online(prefix + "author", person); Online(prefix + "time", time); Online(prefix + "body", body);
+                    }
+                    await Capture("online-temporary");
+                    Online("temporary.binding"); await Capture("online-bind");
+                    Online("temporary.binding", "false"); Online("temporary.extra", "false"); Online("temporary.code", "B3D7AU");
+                    Online("temporary.route", "快速代理 · TLS · IPv6 直连"); Online("temporary.hint", "消息仅在本次房间内显示。");
+                    if (hasVoice)
+                    {
+                        Online("voice.status", "加入后仅收听");
+                        Online("room.address", "已加入所选实例的多人游戏列表 · NexaCL 临时联机 · 127.0.0.1:51482");
+                        Online("room.address.visible");
+                    }
+                    await Capture("online-direct");
+                    if (hasVoice)
+                    {
+                        Online("voice.listening"); Online("voice.status", "仅收听 · 麦克风已关闭");
+                        await Capture("online-voice-listen");
+                        Online("voice.talking"); Online("voice.status", "麦克风已打开 · 房间成员可听见");
+                        await Capture("online-voice-speaking");
+                        Online("temporary.visible", "false"); Online("voice.compact");
+                        Online("play.selected"); Online("chat.selected", "false"); Online("friends.selected", "false");
+                        Online("idle", "false"); Online("room.visible"); Online("room.connection", "已连接 · TLS · IPv6 直连");
+                        await Capture("online-voice-compact");
+                        Online("voice.compact", "false"); Online("voice.talking", "false"); Online("voice.listening", "false");
+                    }
+                    Online("temporary.visible", "false"); Online("temporary.active", "false");
+                }
                 async Task Capture(string name)
                 {
+                    // Keep the same navigation and state transitions, but don't
+                    // allocate bitmaps or synthesize touches for unrelated pages.
+                    if (accountsOnly && !name.StartsWith("account-", StringComparison.Ordinal) ||
+                        roomsOnly && name is not ("online-guest" or "online-fast" or "online-fast-port" or
+                        "online-temporary" or "online-direct" or "online-voice-listen" or "online-voice-speaking" or "online-voice-compact"))
+                    {
+                        shell.Render(new(1040, 700));
+                        return;
+                    }
                     string? expected = name switch { "account-device-code" or "onboarding-device-code" => "ABCD-EFGH", "account-overview" => "6200 Exp", "market-list" => "社区主题 1", "market-detail" => "柔和的色彩，轻盈的玻璃质感。", "market-plugin" => "获取并安装", "market-transfer" => "正在下载插件… 60%", _ => null };
+                    if (accountsOnly) expected = AccountPreviewMarker(name);
                     long until = Environment.TickCount64 + 10000;
                     while (expected is not null && !shell.Render(new(1040, 700)).Nodes.Any(n => n.Text == expected))
                     {
@@ -429,6 +509,54 @@ internal static partial class Program
                             string stem = $"{name}-{width}-{(dark ? "dark" : "light")}";
                             bitmap.Save(Path.Combine(output, stem + ".png"), PngBitmapEncoderOptions.Default);
                             File.WriteAllLines(Path.Combine(output, stem + ".txt"), surface.Scene!.Nodes.Select(n => $"{shell.Tree.Name(n.Entity)} | {n.Rect} | {n.Text}"));
+                            if (accountsOnly)
+                            {
+                                bool switching = name == "account-switch", busy = name == "account-sync-busy";
+                                var actions = surface.Scene.Nodes.Where(n =>
+                                    shell.Tree.GetComponent<XsrUiCommandBinding>(n.Entity)?.Command.Value == "nsc.sync.action").ToArray();
+                                string[] expectedActions = switching ? ["connect"] : busy || name == "account-sync"
+                                    ? ["now", "favorites", "profiles"] : [];
+                                if (actions.Length != expectedActions.Length ||
+                                    expectedActions.Any(action => !actions.Any(n => shell.Renderer.ReadIntentArgument(n.Entity) == action)))
+                                    warnings.Add(stem + " has unexpected cloud actions.");
+                                foreach (var node in actions)
+                                {
+                                    var box = node.Rect;
+                                    string? argument = shell.Renderer.ReadIntentArgument(node.Entity);
+                                    if (argument is "favorites" or "profiles" && node.IsChecked != (argument == "favorites" || busy))
+                                        warnings.Add(stem + " has the wrong toggle state for " + argument);
+                                    if (node.Role == XsrUiSemanticRole.CheckBox && node.Text == "同步" && box.Width < 58)
+                                        warnings.Add(stem + " clips the sync checkbox caption.");
+                                    if (node.IsEnabled == busy || box.X < 0 || box.X + box.Width > width + .5 ||
+                                        box.Y < 0 || box.Y + box.Height > 700.5 || box.Width < 32 || box.Height < 18)
+                                        warnings.Add(stem + " has an inaccessible cloud action at " + box);
+                                }
+                                if (switching && !surface.Scene.Nodes.Any(n => n.Text == AccountSwitchMessage))
+                                    warnings.Add(stem + " does not show the merge notice.");
+                                if (actions.Length > 0 && surface.Scene.Nodes.Any(n =>
+                                    shell.Tree.GetComponent<XsrUiCommandBinding>(n.Entity)?.Command.Value == "nsc.account.refresh"))
+                                    warnings.Add(stem + " duplicates the account refresh action.");
+                            }
+                            if (name == "online-fast-port")
+                            {
+                                var field = FindByKey(shell, surface.Scene, "NscOnlineWorldPort");
+                                var submit = surface.Scene.Nodes.Single(n =>
+                                    shell.Tree.GetComponent<XsrUiCommandBinding>(n.Entity)?.Command.Value == "nsc.online.host.port");
+                                AssertTrue(submit.IsEnabled && field.Rect.Width >= 140 && field.Rect.X + field.Rect.Width <= submit.Rect.X);
+                                AssertTrue(submit.Rect.X + submit.Rect.Width <= width);
+                            }
+                            if (name.StartsWith("online-voice-", StringComparison.Ordinal))
+                            {
+                                var buttons = surface.Scene.Nodes.Where(n =>
+                                    shell.Tree.GetComponent<XsrUiCommandBinding>(n.Entity)?.Command.Value == "nsc.online.voice").ToArray();
+                                var actions = buttons.Select(n => shell.Renderer.ReadIntentArgument(n.Entity)).ToArray();
+                                AssertTrue(buttons.All(n => n.IsEnabled && n.Rect.Width >= 60 && n.Rect.Height >= 24 &&
+                                    n.Rect.X >= 0 && n.Rect.X + n.Rect.Width <= width && n.Rect.Y >= 0 && n.Rect.Y + n.Rect.Height <= 700));
+                                AssertEqual(name == "online-voice-compact" ? 1 : 2, buttons.Length);
+                                AssertTrue(actions.Contains(name == "online-voice-listen" ? "talk" : "mute"));
+                                AssertEqual(name != "online-voice-compact", actions.Contains("leave"));
+                            }
+                            if (storeOnly) AssertStorePreview(shell, surface.Scene, name);
                             if (name.StartsWith("online-clone", StringComparison.Ordinal))
                             {
                                 foreach (string option in ClonePreviewOptions)
@@ -474,7 +602,9 @@ internal static partial class Program
                                     var nextRow = surface.Scene.Nodes.Single(n => shell.Tree.Name(n.Entity) == "NscMarketRow1");
                                     AssertTrue(Math.Abs(nextRow.Rect.Y - firstRow.Rect.Y - 112) < .1);
                                     var search = surface.Scene.Nodes.Single(n => shell.Tree.Name(n.Entity) == "NscMarketSearch");
-                                    AssertTrue(search.Rect.X - category.Rect.X - category.Rect.Width is > 0 and < 40);
+                                    double lastTab = surface.Scene.Nodes.Where(n => shell.Tree.GetComponent<XsrUiCommandBinding>(n.Entity)?.Command.Value == "nsc.market.navigate")
+                                        .Max(n => n.Rect.X + n.Rect.Width);
+                                    AssertTrue(search.Rect.X - lastTab is > 0 and < 40);
                                 }
                             }
                             if (name == "market-detail")

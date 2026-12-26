@@ -1,0 +1,46 @@
+<nxml-dynamic>
+  <Node Kind="ContentOverlay" Recipe="Element" Key="LibraryDialog" ModalLayer="true" DismissCommand="ui.versions.cancel" IsVisible="{data visible}" OverlayMotion="DialogScrim" Class="version-dialog-scrim">
+    <Button Key="LibraryDialogDismiss" Label="关闭" Command="ui.versions.cancel" Focusable="false" Class="version-popup-dismiss" />
+    <StackPanel Key="LibraryImportDialog" IsVisible="{data importing}" Class="version-dialog version-import-dialog">
+      <StackPanel Class="version-dialog-line">
+        <Text Content="导入" Class="version-base version-dialog-title" />
+        <Button Key="LibraryImportCancel" Command="ui.versions.cancel" Label="关闭" Icon="lucide/x" Class="version-base version-dialog-icon" />
+      </StackPanel>
+      <Button Key="LibraryAddDirectory" Content="版本文件夹" Label="版本文件夹" Icon="nexa/folder-open" Command="ui.versions.browse" Class="version-base version-dialog-option" />
+      <Button Key="LibraryImportVersion" Content="Minecraft 版本" Label="Minecraft 版本" Icon="lucide/box" Command="ui.versions.import-version" Enabled="{data importVersion}" Class="version-base version-dialog-option" />
+      <Button Key="LibraryImportModpack" Content="第三方整合包" Label="第三方整合包" Icon="lucide/package-plus" Command="ui.versions.import-modpack" IsVisible="{data importModpack}" Class="version-base version-dialog-option" />
+    </StackPanel>
+    <StackPanel Key="LibraryNameEditor" IsVisible="{data naming}" Class="version-dialog version-name-dialog">
+      <Text Content="{data title}" Localize="false" Class="version-base version-title" />
+      <Text Key="LibraryNamePath" Content="{data path}" Localize="false" MaxLines="1" TrimOverflow="true" Class="version-base version-detail" />
+      <TextInput Key="LibraryNameInput" Label="文件夹名称" Placeholder="文件夹名称" MaximumLength="80" Class="version-base version-input version-dialog-input" />
+      <StackPanel Class="version-dialog-line">
+        <Button Key="LibraryRenameCancel" Content="取消" Label="取消" Command="ui.versions.cancel" Class="version-base version-secondary version-dialog-action" />
+        <Button Key="LibraryRenameSave" Content="保存" Label="保存文件夹名称" Command="ui.versions.rename-save" Class="version-base version-primary version-dialog-action" />
+      </StackPanel>
+    </StackPanel>
+    <StackPanel Key="LibraryExportDialog" IsVisible="{data exporting}" Class="version-dialog version-export-dialog">
+      <StackPanel Class="version-dialog-line">
+        <Text Content="导出版本" Class="version-base version-dialog-title" />
+        <Button Key="LibraryExportCancel" Command="ui.versions.cancel" Label="关闭" Icon="lucide/x" Class="version-base version-dialog-icon" />
+      </StackPanel>
+      <StackPanel Class="version-dialog-line">
+        <TextInput Key="LibraryExportName" Label="整合包名称" Placeholder="整合包名称" MaximumLength="80" Class="version-base version-input version-dialog-field" />
+        <TextInput Key="LibraryExportVersion" Label="整合包版本" Placeholder="整合包版本" MaximumLength="64" Width="110" Class="version-base version-input version-dialog-input" />
+      </StackPanel>
+      <StackPanel Class="version-dialog-line">
+        <Button Key="LibraryExportMrpack" Content="MRPACK" Label="Mrpack" Localize="false" Selected="{data Mrpack}" Command="ui.versions.export-format" Class="{data MrpackStyle}" />
+        <Button Key="LibraryExportZip" Content="ZIP" Label="Zip" Localize="false" Selected="{data Zip}" Command="ui.versions.export-format" Class="{data ZipStyle}" />
+        <Button Key="LibraryExportMultiMC" Content="MultiMC" Label="MultiMC" Localize="false" Selected="{data MultiMC}" Command="ui.versions.export-format" Class="{data MultiMCStyle}" />
+        <Button Key="LibraryExportMcbbs" Content="MCBBS" Label="Mcbbs" Localize="false" Selected="{data Mcbbs}" Command="ui.versions.export-format" Class="{data McbbsStyle}" />
+        <Button Key="LibraryExportCurseForge" Content="CurseForge" Label="CurseForge" Localize="false" Selected="{data CurseForge}" Command="ui.versions.export-format" Class="{data CurseForgeStyle}" />
+      </StackPanel>
+      <Dynamic Key="LibraryExportCategories" Scroll="true" ScrollGesture="true" ShowsVerticalIndicator="true" Class="version-dialog-categories" />
+      <StackPanel Class="version-dialog-line">
+        <TextInput Key="LibraryExportPath" Label="保存路径" Placeholder="保存路径" MaximumLength="2048" Class="version-base version-input version-dialog-field" />
+        <Button Key="LibraryExportPick" Label="选择保存位置" Icon="nexa/folder-open" Command="ui.versions.export-path" Class="version-base version-secondary version-dialog-icon" />
+      </StackPanel>
+      <Button Key="LibraryExportSave" Content="导出" Label="导出版本" Enabled="{data exportReady}" Command="ui.versions.export-save" Class="version-base version-primary version-dialog-save" />
+    </StackPanel>
+  </Node>
+</nxml-dynamic>

@@ -25,42 +25,77 @@ public sealed class ResourceFavoritesService(string? storagePath)
             if (command.ExpectedRevision is { } expected && expected != _revision) throw new IOException("The favorites changed; refresh before applying this change.");
             var next = _items!.Where(p => !p.Sources.Intersect(command.Project.Sources).Any()).ToList();
             if (command.Saved) next.Insert(0, Bookmark(command.Project));
-            if (next.Count > 1000) throw new InvalidDataException("收藏夹最多保存 1000 项。");
-            if (storagePath is not null)
-            {
-                var array = new JsonArray();
-                foreach (var p in next)
-                {
-                    var sources = new JsonArray(p.Sources.Select(s => (JsonNode?)new JsonObject { ["provider"] = (int)s.Provider, ["id"] = s.ProjectId }).ToArray());
-                    if (p.Sources.Any(source => source.Provider == ResourceProvider.CurseForge))
-                    {
-                        array.Add((JsonNode)new JsonObject { ["kind"] = (int)p.Kind, ["sources"] = sources });
-                        continue;
-                    }
-                    array.Add((JsonNode)new JsonObject
-                    {
-                        ["kind"] = (int)p.Kind,
-                        ["id"] = p.Id,
-                        ["title"] = Clip(p.Title),
-                        ["description"] = Clip(p.Description),
-                        ["author"] = Clip(p.Author),
-                        ["downloads"] = p.Downloads,
-                        ["slug"] = p.Slug,
-                        ["chinese"] = Clip(p.ChineseName ?? ""),
-                        ["icon"] = p.IconUrl,
-                        ["library"] = p.IsLibrary,
-                        ["sources"] = sources
-                    });
-                }
-                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(storagePath))!);
-                string temporary = storagePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                try { await File.WriteAllTextAsync(temporary, array.ToJsonString(), token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); File.Move(temporary, storagePath, true); }
-                finally { if (File.Exists(temporary)) File.Delete(temporary); }
-            }
-            _items = next; _revision++;
+            await SaveAsync(next, token).ConfigureAwait(false);
         }
         finally { _gate.Release(); }
     }
+    // Only the Host cloud coordinator can construct this complete, revision-bound snapshot.
+    // Keep rich local display data and reject duplicates before the single atomic write.
+    public async Task RestoreAsync(ResourceFavoritesSnapshot snapshot, CancellationToken token)
+    {
+        if (snapshot.Projects.Count > 1000) throw new InvalidDataException("收藏夹最多保存 1000 项。");
+        await _gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            await LoadAsync(token).ConfigureAwait(false);
+            if (snapshot.Revision != _revision) throw new IOException("收藏夹已变化，请重试。");
+            var known = new Dictionary<ResourceReference, ResourceProject>();
+            foreach (var item in _items!) foreach (var source in item.Sources) known.TryAdd(source, item);
+            List<ResourceProject> next = [];
+            HashSet<ResourceReference> seen = [];
+            foreach (var project in snapshot.Projects)
+            {
+                if (!Enum.IsDefined(project.Kind) || project.Sources.Count is 0 or > 2 ||
+                    project.Sources.Any(s => !Enum.IsDefined(s.Provider) || s.ProjectId.Length is 0 or > 64 ||
+                        !s.ProjectId.All(char.IsAsciiLetterOrDigit) || !seen.Add(s)) ||
+                    project.Sources.Select(s => s.Provider).Distinct().Count() != project.Sources.Count)
+                    throw new InvalidDataException("收藏项目标识无效。");
+                var retained = project.Sources.Select(s => known.GetValueOrDefault(s)).FirstOrDefault(p => p is not null);
+                if (retained is not null && retained.Sources.Count == project.Sources.Count
+                    && retained.Sources.All(project.Sources.Contains)) next.Add(retained);
+                else next.Add(Bookmark(project));
+            }
+            await SaveAsync(next, token).ConfigureAwait(false);
+        }
+        finally { _gate.Release(); }
+    }
+    private async Task SaveAsync(List<ResourceProject> next, CancellationToken token)
+    {
+        if (next.Count > 1000) throw new InvalidDataException("收藏夹最多保存 1000 项。");
+        if (storagePath is not null)
+        {
+            var array = new JsonArray();
+            foreach (var p in next)
+            {
+                var sources = new JsonArray(p.Sources.Select(s => (JsonNode?)new JsonObject { ["provider"] = (int)s.Provider, ["id"] = s.ProjectId }).ToArray());
+                if (p.Sources.Any(source => source.Provider == ResourceProvider.CurseForge))
+                {
+                    array.Add((JsonNode)new JsonObject { ["kind"] = (int)p.Kind, ["sources"] = sources });
+                    continue;
+                }
+                array.Add((JsonNode)new JsonObject
+                {
+                    ["kind"] = (int)p.Kind,
+                    ["id"] = p.Id,
+                    ["title"] = Clip(p.Title),
+                    ["description"] = Clip(p.Description),
+                    ["author"] = Clip(p.Author),
+                    ["downloads"] = p.Downloads,
+                    ["slug"] = p.Slug,
+                    ["chinese"] = Clip(p.ChineseName ?? ""),
+                    ["icon"] = p.IconUrl,
+                    ["library"] = p.IsLibrary,
+                    ["sources"] = sources
+                });
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(storagePath))!);
+            string temporary = storagePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try { await File.WriteAllTextAsync(temporary, array.ToJsonString(), token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); File.Move(temporary, storagePath, true); }
+            finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        }
+        _items = next; _revision++;
+    }
+
     private async Task LoadAsync(CancellationToken token)
     {
         if (_items is not null) return;

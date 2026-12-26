@@ -158,8 +158,12 @@ public static partial class MinecraftModpackArchive
                 throw new InvalidDataException("整合包包含重复路径、链接或过大的内容。");
         }
     }
-    internal static string DownloadUrl(string url)
+    internal static string DownloadUrl(string url, bool verifiedCatalog = false)
     {
+        // Archive-authored URLs cannot opt into a regional mirror. A verified
+        // catalog reference binds the file to both the project and its digest.
+        if (verifiedCatalog && Uri.TryCreate(url, UriKind.Absolute, out var mirror) && McimCatalog.IsMirrorFile(mirror)
+            && McimCatalog.IsDownload(mirror, Uri.UnescapeDataString(mirror.Segments[^1]))) return mirror.AbsoluteUri;
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != "https" || !uri.IsDefaultPort || uri.UserInfo.Length > 0
             || !new[] { "cdn.modrinth.com", "github.com", "raw.githubusercontent.com", "gitlab.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com", "edge.forgecdn.net", "mediafilez.forgecdn.net", "media.forgecdn.net" }.Contains(uri.Host, StringComparer.OrdinalIgnoreCase)) throw new InvalidDataException("整合包使用了不受支持的下载地址。");
         return uri.AbsoluteUri;

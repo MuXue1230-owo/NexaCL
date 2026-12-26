@@ -49,6 +49,7 @@ internal sealed class NativeDownloadHttpConnection(NativeDownloadSource source,
                 throw new InvalidDataException("Authoritative download redirected to another origin.");
             if ((source.ResourceHostsOnly || source.ModpackHostsOnly) && final != original)
                 ResourceCatalogGateway.CheckFileRedirect(original, final);
+            if (source.ModpackHostsOnly && !ModpackAllowed(final)) throw new InvalidDataException("Modpack URL redirected outside its admitted hosts.");
             if (source.ResourceHostsOnly && !ResourceAllowed(final, source.MainlandChina))
                 throw new InvalidDataException("Resource download redirected outside its admitted hosts.");
             var info = DownloadHttpRanges.Read(_response, beginOffset);
@@ -88,10 +89,11 @@ internal sealed class NativeDownloadHttpConnection(NativeDownloadSource source,
 
     private static bool SameOrigin(Uri first, Uri second) => first.Scheme == second.Scheme
         && first.Port == second.Port && string.Equals(first.IdnHost, second.IdnHost, StringComparison.OrdinalIgnoreCase);
-    private static bool ModpackAllowed(Uri uri) => uri.Scheme == "https" && uri.IsDefaultPort && uri.UserInfo.Length == 0
+    private static bool FileAllowed(Uri uri) => McimCatalog.IsDownload(uri, Uri.UnescapeDataString(uri.Segments[^1]));
+    private static bool ModpackAllowed(Uri uri) => FileAllowed(uri) || uri.Scheme == "https" && uri.IsDefaultPort && uri.UserInfo.Length == 0
         && uri.IdnHost.ToLowerInvariant() is "cdn.modrinth.com" or "github.com" or "raw.githubusercontent.com" or "gitlab.com"
             or "release-assets.githubusercontent.com" or "objects.githubusercontent.com";
-    private static bool ResourceAllowed(Uri uri, bool mainland) => uri.Scheme == "https" && uri.IsDefaultPort
+    private static bool ResourceAllowed(Uri uri, bool mainland) => FileAllowed(uri) || uri.Scheme == "https" && uri.IsDefaultPort
         && uri.UserInfo.Length == 0 && uri.Fragment.Length == 0
         && (uri.IdnHost.ToLowerInvariant() is "cdn.modrinth.com"
             || mainland && uri.IdnHost.ToLowerInvariant() is "mod.mcimirror.top" or "mcim-files.pysio.online"

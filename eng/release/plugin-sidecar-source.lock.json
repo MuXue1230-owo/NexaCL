@@ -1,7 +1,7 @@
 {
   "repository": "MuXue1230-owo/NexaCL-Plugin-Sidecar",
-  "commit": "2b8839ed38f796b7ff1926e60165469d8ce776ffa81b65efe003abff65fe529e",
+  "commit": "3278a001bf39759721d09c1106786d8605823fbc9440b3e4b33db6575ec83f85",
   "hostReference": "0eb085dd28fe1a7bf43c35e0349d103b2b73915d914f32a8cf0a4cd2b4413fdc",
-  "runtimeVersion": "0.2.0-alpha.14",
-  "minimumHostVersion": "2.0.0.alpha.35"
+  "runtimeVersion": "0.2.0-alpha.15",
+  "minimumHostVersion": "2.0.0.alpha.37"
 }

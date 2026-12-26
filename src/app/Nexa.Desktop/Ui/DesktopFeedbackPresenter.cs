@@ -343,6 +343,15 @@ internal sealed class DesktopFeedbackPresenter : IDisposable
         return DesktopMarkup.Dynamic("FeedbackDialog.d.nxml", new Dictionary<string, string>
         {
             ["loading"] = Flag(dialog.IsLoading),
+            ["icon"] = dialog.Icon switch
+            {
+                DesktopDialogIcon.Power => "lucide/power",
+                DesktopDialogIcon.Download => "lucide/download",
+                DesktopDialogIcon.Retry => "lucide/rotate-cw",
+                DesktopDialogIcon.Complete => "lucide/circle-check",
+                DesktopDialogIcon.ExternalLink => "lucide/external-link",
+                _ => "lucide/info",
+            },
             ["title"] = title,
             ["message"] = message,
             ["enabled"] = Flag(enabled),
@@ -489,7 +498,8 @@ internal sealed class DesktopFeedbackPresenter : IDisposable
             {
                 _service.ResolveDialog(dialog.Value.Id, accepted: true);
             }
-            else if (e.Intent.Command == DialogCancel && ((e.Intent.Source == dialog.Cancel && IsEnabledCommand(e.Intent.Source, DialogCancel)) || e.Intent.Source == dialog.Root))
+            else if (e.Intent.Command == DialogCancel && ((e.Intent.Source == dialog.Cancel && IsEnabledCommand(e.Intent.Source, DialogCancel))
+                || (!dialog.Value.RequiresExplicitChoice && e.Intent.Source == dialog.Root)))
             {
                 _service.ResolveDialog(dialog.Value.Id, accepted: false);
             }

@@ -39,6 +39,8 @@ internal sealed class AvaloniaUiDesktopIntegration : IDisposable
     /// <summary>Raised when the user's close or minimize sends the window to the tray; not for
     /// application-requested hides.</summary>
     internal event Action? HiddenToTray;
+    internal Func<bool>? DeferWindowClose { get; init; }
+    internal Func<bool>? ExitOnWindowClose { get; init; }
 
     internal void Apply(AvaloniaUiDesktopPolicy policy)
     {
@@ -82,10 +84,17 @@ internal sealed class AvaloniaUiDesktopIntegration : IDisposable
 
     private bool TryHide()
     {
-        if (!_policy.CloseToTray || !_policy.TrayEnabled) return false;
+        if (!_policy.TrayEnabled || ExitOnWindowClose?.Invoke() == true) return false;
+        if (!_policy.CloseToTray) return DeferWindowClose?.Invoke() == true;
+        HideForClose();
+        return true;
+    }
+
+    internal void HideForClose()
+    {
+        if (_disposed) return;
         if (TrayAvailable) { _window.HideToTray(); HiddenToTray?.Invoke(); }
         else _window.WindowState = WindowState.Minimized;
-        return true;
     }
     private bool TryMinimizeToTray()
     {
@@ -148,6 +157,10 @@ public sealed partial class AvaloniaUiPlatformActions
     public event Action? WindowClosed;
     /// <summary>The user closed or minimized the window to the tray.</summary>
     public event Action? WindowHiddenToTray;
+    /// <summary>Ordinary window close only. Explicit quit and session shutdown bypass this prompt.</summary>
+    public Func<bool>? DeferWindowClose { get; set; }
+    public Func<bool>? ExitOnWindowClose { get; set; }
+    public void ConfirmBackgroundClose() => PostToWindow(() => _desktopIntegration?.HideForClose());
     private bool _windowClosed;
     private void OnDesktopWindowClosed(object? sender, EventArgs args)
     {
@@ -161,6 +174,7 @@ public sealed partial class AvaloniaUiPlatformActions
             lock (_postedGate) { _windowClosed = true; _beforeAttach.Clear(); }
             return;
         }
+        if (sender is AvaloniaUiShellWindow window) FinalWindowPlacement = window.CapturePlacement();
         _clipboardScreenshot?.Dispose();
         _clipboardScreenshot = null;
         lock (_postedGate) { _windowClosed = true; _beforeAttach.Clear(); }
@@ -202,7 +216,11 @@ public sealed partial class AvaloniaUiPlatformActions
         if (owner is AvaloniaUiShellWindow window && _desktopPolicy is not null)
         {
             _desktopIntegration = new(window, RestoreWindow, () => OpenSettingsRequested?.Invoke(),
-                text => LocalizeDesktopText?.Invoke(text) ?? text);
+                text => LocalizeDesktopText?.Invoke(text) ?? text)
+            {
+                DeferWindowClose = () => DeferWindowClose?.Invoke() == true,
+                ExitOnWindowClose = () => ExitOnWindowClose?.Invoke() == true,
+            };
             _desktopIntegration.HiddenToTray += () => WindowHiddenToTray?.Invoke();
             _desktopIntegration.Apply(_desktopPolicy);
         }

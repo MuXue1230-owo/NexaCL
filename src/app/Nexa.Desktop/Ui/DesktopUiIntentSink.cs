@@ -13,6 +13,7 @@ internal sealed class DesktopUiIntentSink : IXsrUiIntentSink
     private Func<DesktopUiIntent, bool>[] _routes = [];
     public event EventHandler<DesktopUiIntentEventArgs>? IntentReceived;
     public event EventHandler<DesktopUiIntentEventArgs>? IntentEmitted;
+    internal bool RequiresDialogDecision { get; set; }
 
     internal IDisposable Route(Func<DesktopUiIntent, bool> handler)
     {
@@ -23,6 +24,9 @@ internal sealed class DesktopUiIntentSink : IXsrUiIntentSink
 
     public void Emit(XsrSemanticId command, XsrUiEntityId source, XsrCorrelationId correlationId)
     {
+        // Protect keyboard, gamepad and menu commands as well as pointer input.
+        if (RequiresDialogDecision && command.Value is not ("ui.feedback.dialog.accept" or "ui.feedback.dialog.cancel"
+            or "ui.feedback.dialog.alternate" or "ui.feedback.dialog.link" or "ui.desktop.exit")) return;
         var intent = new DesktopUiIntent(command, source, correlationId);
         var args = new DesktopUiIntentEventArgs(intent);
         IntentReceived?.Invoke(this, args);

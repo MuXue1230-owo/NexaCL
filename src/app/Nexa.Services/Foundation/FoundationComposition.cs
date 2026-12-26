@@ -261,7 +261,7 @@ public sealed partial class FoundationHost : IDisposable, IAsyncDisposable
             IpStack = Text("network.ip-stack", "auto"),
             OfficialProviderEnabled = Text("network.provider-official", "true") == "true",
             ModrinthProviderEnabled = Text("network.provider-modrinth", "true") == "true",
-            CurseForgeProviderEnabled = false,
+            CurseForgeProviderEnabled = Text("network.provider-curseforge", "true") == "true",
             MirrorProviderEnabled = countryPolicy.IsMainlandChina && Text("network.provider-mirror", "true") == "true",
             TraceEnabled = Text("network.trace", "false") == "true",
             AutoDiagnose = Text("network.auto-diagnose", "false") == "true"

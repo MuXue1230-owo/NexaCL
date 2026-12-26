@@ -33,12 +33,103 @@ size and SHA-256 digest with the verified local files, across all asset pages.
 The mirror holds no signing credentials. The retired mirror is never a publication target.
 Alpha 35 can discover Alpha 36 at the primary repository without a new key.
 
+Launcher and Sidecar discovery inspect at most 30 releases in three pages of
+ten, with a 4 MiB limit on each response. A next-page relation permits only
+the next numbered request to the selected repository. Only a missing first
+page permits a repository fallback. Errors on later pages abort discovery
+before any package, catalog or update policy is selected.
+
+### Required launcher updates
+
+An exact version in the reviewed publisher configuration can request a required
+update. The default is off. Packaging signs a separate version 1
+`Nexa-Update-Policy.json` with the existing pinned publisher key and covers it in
+the signed checksums. It binds the product, canonical target, release channel and
+SHA-256 of the unchanged signed `Nexa-Release.json`. Earlier helpers retain their
+strict release schema. Both mirror publication paths verify the same signed set.
+
+Only the Updates service may mark a discovery result as required. It verifies
+both signatures and validates the complete release manifest for the selected
+platform, an exact channel match, a newer non-CI version and usable official
+download paths. Metadata, release notes, network failures and unsigned or stale
+policies cannot block a session. This decision is session-local and travels
+through the existing generated binary contract. Settings still govern discovery.
+
+Desktop surfaces the decision over ordinary launcher actions, preserving an
+exit route, a manual release-page link and retry after failures. Existing games
+stay running. Update installation, rollback protection, privilege boundaries
+and restart checks remain with their current owners. Sidecar offers never
+control this decision.
+
 Private Market sources stay in the private repository or a reviewed build job.
 Only compiled images and provenance tied to the reviewed revision can cross
 into distribution. Verify all six image hashes before packaging and sign the
 images with the same release key as the launcher.
 
-Windows Explorer integration is optional. Its installer may import a dedicated, pinned, non-CA code-signing certificate into LocalMachine/TrustedPeople only after explicit selection. No private key ships. An administrator-owned registry journal records whether Nexa created the trust and which installation roots use it; rollback/removal drops that reference and deletes only Nexa-created trust after the final reference. This trust enables the sparse MSIX locally, not public publisher reputation. The elevated installer owns machine trust; user-context registration owns package identity. See `eng/release/windows.iss`, `windows.wxs`, and the native ShellRegistration helper.
+Windows Explorer integration is optional. A fresh interactive installation visibly
+preselects the Windows 11 context menu and explains that it trusts a dedicated,
+pinned, non-CA signing certificate in LocalMachine/TrustedPeople for all users.
+Users may deselect it. Unattended installations require an explicit task or
+feature selection. No private key ships. An administrator-owned registry journal
+records whether Nexa created the trust and which installation roots use it.
+Rollback and removal drop that reference and delete only Nexa-created trust
+after the final reference. The elevated installer owns machine trust and
+user-context registration owns package identity. See `eng/release/windows.iss`,
+`windows.wxs`, and the native ShellRegistration helper.
+
+The application icon identifies the launcher channel. Alpha and Beta add
+red and yellow badges respectively. Stable and CI retain the original artwork.
+Installer and uninstaller branding uses a separate installation symbol.
+Application shortcuts always use the launcher icon. The reproducible Artwork
+engine carries both light and dark variants for every channel. The renderer
+selects the built-in images from the product version already supplied by the
+host, preserving explicit theme overrides and the existing native protocol.
+
+Interactive Windows installers invoke the XSR setup flow as the original user
+before optionally opening the launcher. The setup service alone commits the
+per-user configuration directory, cache directory and default Minecraft library.
+The version 1 storage locator accepts optional absolute cache and Minecraft paths.
+Missing entries follow the data root as `cache` and `.minecraft`. Saved library
+selection remains authoritative. Updating an existing installation preserves its
+settings. Unattended and package-manager installs offer the same choices on first
+interactive launch.
+
+The installer writes a NexaCL.install marker in its application directory.
+Both startup and updates check this marker at the stable root, including when
+running a selected slot. It can only deny portable treatment. A custom install
+directory never grants access to the protected system helper. It upgrades by
+manual installation from the signed release's official page. A required update
+still blocks ordinary actions until exit and installation of the newer version.
+
+Portable distributions skip launcher setup and derive settings, cache, logs,
+profiles and `.minecraft` from the stable executable directory outside any
+activated update slot or macOS app bundle. Their single-instance and migration
+records stay separate from installed copies. Explicit process data overrides
+retain priority. This does not grant update privileges or accept optional consent.
+
+Desktop owns the first ordinary close decision and persists the existing tray
+policy via settings commands. Explicit exit, update restarts and OS shutdown
+retain their existing routes. The window backend supplies normal client dimensions
+in logical units and the maximize state. Desktop persists those facts per profile,
+and the backend clamps them to the available work area on startup. Transient
+minimize, tray and immersive presentation never replace the normal dimensions.
+
+The existing Privacy and diagnostics page describes both telemetry tiers
+even when portable startup skips onboarding. Necessary events retain only
+their time, category, version, OS, architecture and outcome. Stable builds
+keep an editable diagnostic preference. CI, Alpha and Beta continue to
+explain why diagnostics are required. A memory benchmark must use an
+isolated test transport that cannot send synthetic events to the live service.
+
+Startup loads settings metadata, effective values and navigation before
+resolving deep links. Each settings page creates editors for the selected
+section on its first visible frame, including direct startup navigation.
+Startup presents a single themed mark and a compact status. Recovery retains
+the complete scrollable error, retry, log and exit actions. The shell warms its
+real layout at the selected size with a bounded offscreen target. Only idle
+rasters use the smaller retention budget. Active leases retain the existing
+admission rules. Splash and shell may share immutable translations while each
+owns its language and transient lookup cache.
 
 XSR separates execution coordination, business capabilities, and semantic presentation. NativeAOT distributions consist of in-process native modules and independent Sidecar processes.
 
@@ -188,15 +279,25 @@ explicit, bounded and reproducible; failures cannot produce a successful export.
 
 The managed and native resource catalogs use the same first-party adapter.
 Built-in Plugin Sidecar requests stay on Host query routes. Custom providers
-keep their own implementations. Alpha 35 uses the direct Modrinth catalog.
-Only isolated tests compose the preview Worker adapter. Neither process flags
-nor saved settings can opt a public build into that adapter or CurseForge.
-This includes diagnostics, old links, icons, dependencies and pack downloads.
-Local files and format support survive the cutover. Online operations that
-require CurseForge fail before instance changes. No launcher build, environment override,
-installer or native service receives or resolves a CurseForge API key. Reserved
-nullable wire fields remain empty for compatibility. A missing provider never
-permits direct CurseForge calls or a mirror fallback.
+keep their own implementations. Alpha 35 shipped with a direct Modrinth catalog.
+The new catalog uses the first-party Worker for Modrinth. Launchers in every
+region can additionally query the registered MCIM Minecraft
+endpoints directly, without any credentials. It merges those live rows in the
+current operation only. There is no client upload or shared cache for them.
+Neither a legacy setting nor an environment variable can enable a direct
+CurseForge API call. No launcher, installer or native module receives an API
+key. Reserved nullable wire fields remain empty for compatibility. Recheck the
+project, file, author distribution setting, URL, size and digest on every
+download. Never generate a missing link from an ID. Only the documented edge
+host can be mapped to MCIM, with the same path. Retain local files if offline.
+
+For the resource catalog only, a live MCIM metadata GET can retry the same
+validated URI twice on HTTP 502, 503, 504, 522 or 524 without Retry-After.
+Dispose the previous response before a bounded backoff. Every attempt must
+check the provider setting and share the original timeout and caller token.
+Keep redirects, malformed responses, POST batches and binary transfers outside
+this retry policy. Host and Native report a safe status and next action through
+the existing resource error routes, without logging request URLs or payloads.
 
 Only Modrinth may enter the fixed-expiry catalog cache. A hit never extends it.
 CurseForge requires verified permission for identified Worker access, a separate
@@ -209,6 +310,19 @@ authorize removal, replacement, or a name-based match. Only approved project
 pairs can merge. The launcher retains local file checks, dependency planning,
 explicit missing-file decisions and direct verified downloads. Never synthesize
 a restricted URL or relay a binary.
+
+The Resources owner may reuse a selected JAR in the chosen instance only after
+checking its enabled state, length and published digests against fresh local
+bytes. This proof belongs to the current operation. It never associates two
+remote projects or creates a persistent CurseForge identity. A reused file
+still participates in dependency traversal. Preview and execution use the
+same rule, and an empty reviewed download plan means already installed.
+Before committing, compare the retained local SHA-256 values with the live
+launch inventory. The metadata reader can supply the Resources owner with
+top-level basenames for conflict diagnostics in-process. Keep paths, filenames
+and fingerprints out of upstream traffic. Do not replace a disabled, changed
+or conflicting local file. The public command and plan wire formats are
+unchanged.
 
 Only tasks with a selected live add-on use install plan schema 3. The authenticated
 plan keeps a one-way digest of the user's file selection per loader and omits
@@ -269,6 +383,35 @@ discovery and compatibility selection through the existing inspection port. This
 strategy never scans global runtimes or silently downloads a replacement. Desktop
 exposes the strategy as “Instance Java” without showing the stored token. Native DTO
 shapes and operation IDs remain unchanged.
+
+### Unicode launch and wardrobe ownership (2026-12-26)
+
+The isolated Windows JVM Host opts into a UTF-8 process code page for modern
+HotSpot. Runtime-specific native encoding remains authoritative for older JVMs.
+Short paths are a compatibility fallback for actual paths and Forge file names
+only. The Windows JVM Host lists affected local classpath entries in temporary
+manifest-only JARs when supplementary characters break JDK file-URL decoding.
+Only local file URIs enter the manifest. The launcher restores the original
+Java classpath property in that JVM before game code runs. The parent owns a
+fresh private temporary directory for each affected launch. The host consumes
+its path before JVM startup and holds the manifest files open against writes.
+After process exit the parent removes only generated files from its own lease,
+leaving unrelated files, redirected directories and other launches untouched.
+The private UTF-8 bootstrap and UTF-16 game arguments retain the original
+text. Offline onboarding accepts Unicode letters and decimal digits
+plus underscore within the game's 16 UTF-16 unit limit. Online provider identity
+rules and ownership checks are unchanged.
+
+Accounts owns wardrobe admission, PNG validation and offline profile edits.
+Offline selections are account-local skin and cape bytes. They never enter the
+remote upload, cross-account history or public catalog flows. The existing
+loopback endpoint serves only an explicitly customized offline identity and
+local textures. Microsoft cape cards come exclusively from the owned inventory.
+LittleSkin OAuth cards come from the selected provider's closet. Desktop owns
+the model geometry and camera controls. The renderer receives presentation
+data only, without account services, file access or credentials.
+See [wardrobe and Unicode launch](wardrobe-unicode-launch.md) for service
+operations, compatibility limits and local verification.
 
 ## Complete launcher parity (2026-11-04)
 
@@ -545,6 +688,34 @@ per-guest cleanup registration. It allocates the wire lease ID before sending a
 preview and sends an idempotent end request after an uncertain result. It never
 retries activation automatically. Existing guest ABI and Host catalogs remain
 unchanged. Production worker composition is a separate migration step.
+
+## Temporary multiplayer endpoints
+
+Fast rooms use authenticated room membership and a single loopback proxy per
+guest. The owner explicitly chooses a local Java game port. The launcher
+neither scans for LAN worlds nor advertises the proxy during fast play.
+Minecraft controls its own LAN discovery and world sharing. Opening a world
+to LAN can also allow local network access independently of the launcher.
+IPv6 then IPv4 are attempted in both directions with a fresh TLS certificate
+pinned over the authenticated channel. Outbound WSS relay remains available
+when either NAT prevents direct play. Fast rooms require TLS 1.2 or 1.3 on
+every network hop. Local Minecraft traffic stays on loopback. Terracotta
+remains the separate, default compatibility option.
+
+Private Host command 5121 carries an activation-scoped, increasing lease ID
+and a loopback port, never a filesystem path or remote endpoint. Only the
+active publisher-verified Market process may call it. Host resolves the selected
+instance locally. A lease suspends launcher LAN discovery and cancels a pending
+listen. On exit, cancellation or session loss, Host retires the exact lease
+and restores discovery. Old clients keep their previous behavior.
+
+Minecraft.Management owns the bounded NBT operation for managed and native
+builds. This operation only inserts or retires a Host-generated temporary
+entry. It preserves unrelated data, rechecks revisions and refuses ambiguous
+ownership. Existing general save restrictions and the public Sidecar SDK
+stay unchanged. Optional live voice is off by default and requires explicit
+microphone consent per session. Audio stays inside the room transport and
+never enters launcher state, logs, notifications or persistent storage.
 
 ## Installation of received modpacks
 
@@ -884,3 +1055,50 @@ retain their v1 layouts for existing peers. Both ends retain at most one 4 MiB
 baseline between renders. A compact reply reconstructs the exact canonical scene
 packet before normal schema, sequence, resource and image admission. A missing
 acknowledgement resets the baseline. Large frames use the ordinary full transfer.
+
+## Catalog, instance and cloud boundaries
+
+NexaUnifiedSource supplies the launcher's resource metadata through the existing Cloudflare
+catalog. Provider identifiers, permitted file URLs, dependency edges and file hashes retain
+their original meanings. Resource UI offers one catalog and no provider priority control.
+Version filters list published Minecraft releases. Preview families are a presentation of the
+upstream game manifest and selectable rows always resolve to an actual manifest ID.
+The existing loader and game-download network policies remain separate.
+Worker snapshots contain the complete authorized project metadata, translated description
+when available, and file candidates. The launcher renders these fields without a per-card
+lookup or mirror URL rewrite. Translation is confined to public upstream descriptions and
+keyed by project, language, and the exact source digest. The Worker never wraps MCIM.
+For Modrinth, only an eligible mainland client that explicitly selects a mirror may use
+the alternate file URL. MCIM supplies live CurseForge metadata directly to clients
+in every region, and never receives Modrinth queries from the Worker. The launcher independently
+enforces HTTPS, host, filename, length and digest.
+Local file identity checks stay separate from public discovery and never go to the Worker.
+
+The library owns managed installation roots and the selected default. A discovered official
+Minecraft folder is optional and must exist before registration. Folder labels are metadata.
+Adding or renaming a label must not move files. Import and export dialogs reuse the current
+verified archives, file pickers and confirmation flows.
+
+Market owns the cloud and plugin management entry points. Plugin remains optional and owns
+guest execution. Only registered, admitted services may deliver or activate packages.
+Cloud sync is scoped to the authenticated account and defaults to favorites and safe profile
+descriptors. It excludes tokens, secrets, device credentials, private filesystem paths and
+world data. Large file sync is a separate, quota-checked operation, hidden by default with
+zero free storage. A local change or an offline session must not be discarded on a failed read.
+
+Cloud synchronization is owned by signed Market. The launcher exposes a bounded, versioned
+binary projection on private operation 5122 only to the active Market session. It contains
+stable provider identifiers and display names. Host commands use revision checks for favorites.
+New profile descriptors go through the account owner's additive import (native operation 203).
+A restore never replaces a local credential, changes a selection or claims ownership. The
+regional creation policy still applies. An online profile needs local authorization. No remote
+address can configure an authentication provider or an executable. A device binds its local
+sync baseline to one verified account. Switching accounts requires a deliberate rebind.
+The API stores each collection separately with optimistic revision checks. Only a successful
+round trip can advance the last common revision. Removing a cloud profile never deletes the
+credentials of another device. A file-sync grant has an independent byte limit of zero unless
+explicitly provisioned. It cannot be consumed by the metadata API.
+
+Only publisher-signed policy on the selected channel can require an upgrade. Discovery,
+asset verification and rollback retain their existing trust roots. Retiring full downloads
+does not authorize rewriting tags, removing update deltas or replacing signed checksums.

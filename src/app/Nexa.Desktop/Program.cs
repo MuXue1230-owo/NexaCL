@@ -105,7 +105,7 @@ internal static partial class Program
             return Nexa.Platform.WindowsMemoryElevationPort.RunWorkerAsync(memoryPipe, memoryParent).GetAwaiter().GetResult();
         if (args is [Nexa.Services.Minecraft.Process.MinecraftLaunchHookWorker.WorkerArgument])
             return Nexa.Services.Minecraft.Process.MinecraftLaunchHookWorker.RunWorkerAsync().GetAwaiter().GetResult();
-        if (RedirectUpdatedLauncher(args)) return 0;
+        if (args is not ["--configure-storage"] && RedirectUpdatedLauncher(args)) return 0;
         if (args is [Nexa.Services.Processes.OwnedInstallerProcess.WorkerArgument])
             return Nexa.Services.Processes.OwnedInstallerProcess.RunWorkerAsync().GetAwaiter().GetResult();
         return AvaloniaUiStartupSession.RunApplicationOnMainThread(() => MainAsync(args));
@@ -140,11 +140,18 @@ internal static partial class Program
         TaskScheduler.UnobservedTaskException += OnUnobserved;
         try
         {
-            AppFolders folders = AppFolders.ResolveDefault();
-            bool disableHardwareAcceleration = commandLine.SafeMode || HardwareAccelerationDisabled(folders.Root);
             bool validation = args.Contains("--validate-shell", StringComparer.OrdinalIgnoreCase)
                 || args.Contains("--validate-setup", StringComparer.OrdinalIgnoreCase)
                 || args.Contains("--validate-themes", StringComparer.OrdinalIgnoreCase);
+            // Validation never writes launcher state into the publisher's payload.
+            string? portableRoot = validation ? null : Nexa.Platform.Updates.PortableUpdateInstallation.DataRoot;
+            AppFolders folders = AppFolders.ResolveDefault(portableRoot);
+            bool locationLocked = folders.IsPortable || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("NEXA_DATA_DIR")
+                ?? Environment.GetEnvironmentVariable("PCL_NEXA_DATA_DIR"));
+            if (args is ["--configure-storage"] && (locationLocked || Nexa.Platform.Updates.PortableUpdateInstallation.IsElevated
+                || !new FirstRunService(folders.Root, folders.LocatorPath).Read().Required))
+                return 0;
+            bool disableHardwareAcceleration = commandLine.SafeMode || HardwareAccelerationDisabled(folders.Root);
             DesktopDestination destination = DesktopDestination.Activate;
             if (args.Contains("--install-theme", StringComparer.Ordinal)) destination = DesktopDestination.ThemeImport;
             else if (args.Contains("--install-modpack", StringComparer.Ordinal)) destination = DesktopDestination.Install;
@@ -159,7 +166,7 @@ internal static partial class Program
                 string? activationFile = destination is DesktopDestination.Extension or DesktopDestination.RunInstance
                     ? args.First(argument => DesktopActivation.TryPayload(destination, argument, out _))
                     : args.FirstOrDefault(argument => DesktopActivation.TryFile(argument, out _));
-                instance = await DesktopSingleInstance.AcquireAsync(Path.GetDirectoryName(LauncherStorageLocation.LocatorPath)!, destination, activationFile, forwardActivation: !commandLine.SafeMode).ConfigureAwait(false);
+                instance = await DesktopSingleInstance.AcquireAsync(Path.GetDirectoryName(folders.LocatorPath)!, destination, activationFile, forwardActivation: !commandLine.SafeMode).ConfigureAwait(false);
                 if (instance is null)
                 {
                     if (commandLine.SafeMode)
@@ -175,17 +182,15 @@ internal static partial class Program
                     ReadStartupAppearance(folders.Root, commandLine.SafeMode), localize: startupLanguage.Translate).ConfigureAwait(false);
                 mainToNativeSubmissionMs = System.Diagnostics.Stopwatch.GetElapsedTime(bootstrapStarted).TotalMilliseconds;
             }
-            bool locationLocked = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("NEXA_DATA_DIR")
-                ?? Environment.GetEnvironmentVariable("PCL_NEXA_DATA_DIR"));
             stage = "complete_storage_transaction";
             startup?.ReportStage(ProductPresentationText.Raw("program.copy.2a15327eaf386e37"));
             // Recover before opening logs, settings or any other root consumer. Await here,
             // before ApplicationSession starts its STA thread: the GUI bootstrap must not
             // resume on a thread-pool thread after asynchronous file copying.
             var storageStartup = await StoragePreferencesService.CompletePendingMigrationAsync(
-                folders.Root, LauncherStorageLocation.LocatorPath, locationLocked, startup?.CancellationToken ?? default).ConfigureAwait(false);
+                folders.Root, folders.LocatorPath, locationLocked, startup?.CancellationToken ?? default).ConfigureAwait(false);
             startup?.CancellationToken.ThrowIfCancellationRequested();
-            if (storageStartup.IsSuccess) folders = AppFolders.ResolveDefault();
+            if (storageStartup.IsSuccess) folders = AppFolders.ResolveDefault(portableRoot);
             else
             {
                 try { Console.Error.WriteLine(ProductPresentationText.Raw("program.copy.9da908e4aee4f152") + storageStartup.Error?.Message); }
@@ -302,10 +307,10 @@ internal static partial class Program
         // foundation module's state into one shared builder; phase two builds the store once
         // and constructs the services over it. Trim analysis therefore sees the real
         // foundation call graph, not an empty shell.
-        var setup = new FirstRunService(folders.Root, LauncherStorageLocation.LocatorPath, locationLocked, ResolveInformationalVersion());
+        var setup = new FirstRunService(folders.Root, folders.LocatorPath, locationLocked, ResolveInformationalVersion());
         bool validateSetup = args.Contains("--validate-setup", StringComparer.OrdinalIgnoreCase);
         // A failed queued move needs the source-root Settings UI so the user can cancel it.
-        if (validateSetup || (storageStartupError is null
+        if (validateSetup || (!folders.IsPortable && storageStartupError is null
             && !args.Contains("--validate-shell", StringComparer.OrdinalIgnoreCase)
             && !args.Contains("--validate-themes", StringComparer.OrdinalIgnoreCase) && setup.Read().Required))
         {
@@ -313,13 +318,26 @@ internal static partial class Program
             setStage("first_run");
             return await RunFirstRunAsync(args, setup, validateSetup, instance, disableHardwareAcceleration, startup, setStage).ConfigureAwait(false);
         }
+        if (args is ["--configure-storage"]) return 0;
         bool safeMode = args.Contains("--safe-mode", StringComparer.OrdinalIgnoreCase);
         string logDirectory = sink is null ? folders.ResolveSafePath(FolderNames.Logs, string.Empty) : Path.GetDirectoryName(sink.FilePath)!;
         setStage("ensure_settings_folder");
         string settingsFolder = folders.EnsureFolder(FolderNames.Settings);
         setStage("ensure_profiles_folder");
         string profilesFolder = folders.EnsureFolder(FolderNames.Profiles);
-        string minecraftRootDirectory = new DefaultMinecraftRootProvider().ResolveRoot();
+        string minecraftRootDirectory = folders.MinecraftRootDirectory;
+        // Create only our own or the installer-selected root. Merely discovering a
+        // missing official folder must never make it appear in the library.
+        if (startup is not null && !Directory.Exists(minecraftRootDirectory)
+            && !Nexa.Core.PathIdentity.Comparer.Equals(minecraftRootDirectory, MinecraftLibraryContract.OfficialDirectory))
+        {
+            try { Directory.CreateDirectory(minecraftRootDirectory); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // A detached game disk must not prevent access to the other saved roots.
+                WriteBootstrapLog(sink, LogLevel.Warn, "The selected Minecraft directory is not available.");
+            }
+        }
         string javaRuntimeRootDirectory = Path.Combine(minecraftRootDirectory, "runtime");
 
         setStage("declare_host_state");
@@ -349,7 +367,7 @@ internal static partial class Program
             declareHostState: LaunchPageState.DeclareState,
             minecraftRootDirectory: minecraftRootDirectory,
             javaRuntimeRootDirectory: javaRuntimeRootDirectory,
-            cacheDirectory: Path.Combine(folders.Root, "cache"),
+            cacheDirectory: folders.CacheDirectory,
             configureLogging: logging =>
             {
                 if (consoleAttached || buildInfo.DiagnosticsRequired) logging.MaximumLevel = LogLevel.RealTime;
@@ -364,11 +382,9 @@ internal static partial class Program
             host.Logging.Warn("Storage", "Startup storage recovery was not completed; retaining the source data root: " + storageStartupError.Message);
         await using var accountServiceLifetime = host.Accounts;
         using var telemetryLifetime = host.Telemetry;
-#if NEXA_NATIVE_SERVICES
         await using var networking = new LauncherNetworkRuntime(host, settingsFolder, buildInfo, SidecarStartup.ReadReleaseKey());
+#if NEXA_NATIVE_SERVICES
         await networking.Initialization.ConfigureAwait(false);
-#else
-        await using var networking = new LauncherNetworkRuntime(host, settingsFolder, buildInfo);
 #endif
         HttpClient updateHttp = networking.Http;
         string updateRid = networking.RuntimeId;
@@ -405,6 +421,13 @@ internal static partial class Program
         var sidecarBusiness = new Nexa.Services.Composition.Sidecars.SidecarBusinessApi(AuthorizeHost);
         var packInbox = new Nexa.Services.Composition.Sidecars.SidecarModpackInbox(
             caller => AuthorizeHost(caller, "minecraft.modpack.inbox.install"), host.StateStore);
+        var cloudSync = new Nexa.Services.Composition.Sidecars.SidecarCloudSync(caller =>
+            admittedSidecars is not null && admittedSidecars.TryGetSession(caller.PackageName, out var active)
+                && active!.SessionId == caller.SessionId ? active : null, settingsFolder);
+        await using var roomServers = new Nexa.Services.Composition.Sidecars.SidecarRoomServers(caller =>
+            admittedSidecars is not null && admittedSidecars.TryGetSession(caller.PackageName, out var active)
+                && active!.SessionId == caller.SessionId ? active : null, host.StateStore,
+            warning => host.Logging.Warn("Multiplayer", warning));
         var sidecarEffects = new Nexa.Services.Composition.Sidecars.SidecarEffectsApi(AuthorizeHost);
         var sidecarPresentation = new Nexa.Services.Composition.Sidecars.SidecarPresentationApi(caller =>
             admittedSidecars is not null && admittedSidecars.TryGetSession(caller.PackageName, out var active)
@@ -464,7 +487,7 @@ internal static partial class Program
                 && active!.SessionId == caller.SessionId ? active : null, dispatchObservation,
             error => host.Logging.Warn("Themes", error.Message));
         sidecarBusiness.BindState(host.StateStore);
-        await using var sidecars = SidecarStartup.Create(host.Logging, functionPatches.Admission, sidecarSignals.Admission, sidecarUi.Admission, sidecarUi.ModuleAdmission, sidecarNxml.Runtime, sidecarOverrides, new Nexa.Xsr.Runtime.SidecarHostRequestRouter(sidecarBusiness.Routes.Concat(sidecarEffects.Routes).Concat(sidecarPresentation.Routes).Concat(sidecarViewState.Routes).Concat(sidecarViewReconcile.Routes).Concat(sidecarPages.Routes).Concat(sidecarShortcuts.Routes).Concat(sidecarRasters.Routes).Concat(sidecarHttp.Routes).Concat(sidecarPeers.Routes).Concat(sidecarDialogs.Routes).Concat(sidecarDecisions.Routes).Concat(sidecarShell.Routes).Concat(sidecarThemeOptions.Routes).Concat(sidecarThemeActivation.Routes).Concat(sidecarNotifications.Routes).Concat(sidecarFilePicker.Routes).Concat(sidecarClipboard.Routes).Concat(sidecarContext.Routes).Append(packInbox.Route)));
+        await using var sidecars = SidecarStartup.Create(host.Logging, functionPatches.Admission, sidecarSignals.Admission, sidecarUi.Admission, sidecarUi.ModuleAdmission, sidecarNxml.Runtime, sidecarOverrides, new Nexa.Xsr.Runtime.SidecarHostRequestRouter(sidecarBusiness.Routes.Concat(sidecarEffects.Routes).Concat(sidecarPresentation.Routes).Concat(sidecarViewState.Routes).Concat(sidecarViewReconcile.Routes).Concat(sidecarPages.Routes).Concat(sidecarShortcuts.Routes).Concat(sidecarRasters.Routes).Concat(sidecarHttp.Routes).Concat(sidecarPeers.Routes).Concat(sidecarDialogs.Routes).Concat(sidecarDecisions.Routes).Concat(sidecarShell.Routes).Concat(sidecarThemeOptions.Routes).Concat(sidecarThemeActivation.Routes).Concat(sidecarNotifications.Routes).Concat(sidecarFilePicker.Routes).Concat(sidecarClipboard.Routes).Concat(sidecarContext.Routes).Append(packInbox.Route).Append(roomServers.Route).Append(cloudSync.Route)));
         admittedSidecars = sidecars;
         await using var sidecarNetwork = new DesktopSidecarNetwork(sidecars, host.StateStore);
         SidecarHostApi sidecarApi = new(sidecars, dispatchObservation);
@@ -485,7 +508,7 @@ internal static partial class Program
                     is not Nexa.Services.Minecraft.Launch.MinecraftLaunchProgressSnapshot { Active: true, IsLaunched: false };
         bool StorageIdle() => StorageIdleExcept(null);
         bool LauncherMigrationIdle() => StorageIdleExcept(LauncherMigrationRuntime.TaskPrefix);
-        using var storagePreferences = new StoragePreferencesService(folders, LauncherStorageLocation.LocatorPath, locationLocked, StorageIdle, host.Tasks);
+        using var storagePreferences = new StoragePreferencesService(folders, folders.LocatorPath, locationLocked, StorageIdle, host.Tasks);
         var contentBackups = new ContentBackupService(Path.Combine(folders.Root, "content-backups"), StorageIdle)
         {
             CloneFile = Nexa.Platform.PlatformFileClone.TryClone,
@@ -684,7 +707,8 @@ internal static partial class Program
         watchedThemes = themes;
         using var sidecarNxmlSession = sidecarNxml.Attach(shell, uiIntents, host.StateStore,
             message => { host.Logging.Warn("Sidecar", message); feedback.Warn(message); },
-            onboardingFallback: shell.Stage.Navigation.Current, onboarding: new DesktopOnboardingHistory(Path.Combine(folders.Root, "onboarding")), openLink: platformActions.OpenHttpsUri,
+            onboardingFallback: folders.IsPortable ? default : shell.Stage.Navigation.Current,
+            onboarding: folders.IsPortable ? null : new DesktopOnboardingHistory(Path.Combine(folders.Root, "onboarding")), openLink: platformActions.OpenHttpsUri,
             importTheme: (path, token) => themes.ImportAsync(path, Nexa.Services.Themes.ThemeSourceKind.Package, false, token),
             imported: () => feedback.Success(ProductPresentationText.Raw("program.theme.imported")),
             copyText: async text =>
@@ -730,7 +754,8 @@ internal static partial class Program
         installRun.Service.ResolveMissingModpackFilesAsync = (missing, token) =>
             ModpackMissingSelection.ChooseAsync(feedback, missing, platformActions.OpenHttpsUri, shell.Renderer.LocalizeText, token);
         var folderImports = MinecraftFolderImportRuntimeComposer.Compose(host, library.Service, installRun.Service, dispatchObservation);
-        using MinecraftDropController dropController = new(platformActions, folderImports, library.Commands, host.StateStore, feedback);
+        using MinecraftDropController dropController = new(platformActions, folderImports, library.Commands, host.StateStore, feedback)
+        { IsInteractionBlocked = () => uiIntents.RequiresDialogDecision };
         // A committed install grows the version library immediately: rescan the active root.
         installRun.Service.Installed += root => _ = library.Service.RefreshAsync();
         installRun.Service.Renamed += (root, previous, current) => _ = RememberLibraryRenameAsync(root, previous, current);
@@ -746,7 +771,7 @@ internal static partial class Program
             runtime.Commands,
             runtime.Host.StateStore,
             library, feedback, accountCommands: accounts.Commands,
-            directoryEffects: new NativeVersionDirectoryEffects(platformActions, dropController.OpenFile), installCatalogCommands: installCatalog.Commands, installCatalogQueries: installCatalog.Queries, installRunCommands: installRun.Commands, recoveryQueries: runtime.Queries);
+            directoryEffects: new NativeVersionDirectoryEffects(platformActions, dropController.OpenFile, dropController.OpenVersionFolder), installCatalogCommands: installCatalog.Commands, installCatalogQueries: installCatalog.Queries, installRunCommands: installRun.Commands, recoveryQueries: runtime.Queries);
         platformActions.ExtensionShortcutRequested = sidecarNxml.HandleShortcut;
         launchPage.CopyProcessLogText = platformActions.CopyTextAsync;
         using WardrobePageController wardrobePage = new(shell, uiIntents, accounts.Queries!, accounts.Commands, host.StateStore, feedback);
@@ -808,7 +833,14 @@ internal static partial class Program
         bool restartAfterUpdate = false, restartInTrayAfterUpdate = false;
         settingsPage.ConfigureUpdates(updateQueries, new(buildInfo.ProductVersion, updateRid, updateChannel), platformActions.OpenHttpsUri,
             automaticUpdate, () => { restartAfterUpdate = true; platformActions.RequestClose(); },
-            error => host.Logging.Error("Update", "自动更新失败。", ExceptionDiagnostics.Describe(error)));
+            error => host.Logging.Error("Update", "自动更新失败。", ExceptionDiagnostics.Describe(error)),
+            exit: () =>
+            {
+                // A pending game operation can veto an earlier restart request.
+                // The user's later explicit Exit choice wins in that case.
+                restartAfterUpdate = restartInTrayAfterUpdate = false;
+                platformActions.RequestClose();
+            });
         // Headless validation must not race a live release check: an installed build would otherwise
         // open the update offer dialog over the fixtures whenever the network answers in time.
         if (!args.Contains("--validate-shell", StringComparer.OrdinalIgnoreCase)
@@ -830,12 +862,14 @@ internal static partial class Program
         await resourcesRuntime.Initialization.ConfigureAwait(false);
 #endif
         sidecarBusiness.Bind("foundation", runtime.Commands, runtime.Queries);
+        roomServers.Bind(runtime);
         sidecarBusiness.Bind("accounts", accounts.Commands, accounts.Queries);
         sidecarBusiness.Bind("minecraft", minecraft.Commands, minecraft.Queries);
         sidecarBusiness.Bind("library", library.Commands, null);
         sidecarBusiness.Bind("catalog", resourcesRuntime.Commands, resourcesRuntime.Queries);
         sidecarBusiness.Bind("folders", folderImports.Commands, folderImports.Queries);
         packInbox.Bind(folderImports);
+        cloudSync.Bind(resourcesRuntime, host.StateStore, host.Accounts.RestoreCloudProfilesAsync);
         sidecarBusiness.Bind("install.catalog", installCatalog.Commands, installCatalog.Queries);
         sidecarBusiness.Bind("install.edit", installCatalog.Commands, installCatalog.Queries);
         sidecarBusiness.Bind("install.run", installRun.Commands, installRun.Queries);
@@ -846,7 +880,9 @@ internal static partial class Program
         sidecarBusiness.CompleteComposition();
         settingsPage.ConfigureOnlineContent(resourcesRuntime.Queries, platformActions.OpenHttpsUri, resourcesRuntime.Commands);
         using var resourcesPage = new ResourcesPageController(shell, uiIntents, resourcesRuntime.Queries,
-            host.StateStore, platformActions.OpenHttpsUri, functionPatches, sidecarSignals, sidecarUi);
+            host.StateStore, platformActions.OpenHttpsUri, functionPatches, sidecarSignals, sidecarUi,
+            mirrorEnabled: () => host.SettingsPolicy.Read(new()).Value?.Values.FirstOrDefault(item => item.Key == "network.provider-mirror")?.Value.Value != "false",
+            inlineTranslations: true);
         launchPage.ResourcesPage = resourcesPage.Page;
         resourcesPage.ConfigureDownloads(resourcesRuntime.Commands!, platformActions.PickDownloadDirectoryAsync, feedback);
         resourcesPage.ConfigureModpackRoot(() => ((MinecraftLibrarySnapshot?)host.StateStore.ReadAppliedValue(host.StateStore.Resolve(MinecraftLibraryContract.StateKey)))?.RootDirectory);
@@ -967,6 +1003,9 @@ internal static partial class Program
         using var launchExit = new DesktopLaunchExitCoordinator(() => minecraft.LaunchCoordinator!.HasPendingFinalization,
             minecraft.LaunchCoordinator!.WaitForFinalizationAsync, platformActions.PostToWindow, platformActions.RequestClose, feedback);
         platformActions.CloseRequested = () => installExit.CanClose() && launchExit.CanClose();
+        platformActions.ExitOnWindowClose = () => uiIntents.RequiresDialogDecision;
+        platformActions.DeferWindowClose = new DesktopClosePreference(feedback, runtime.Queries, runtime.Commands,
+            platformActions.RequestClose, platformActions.ConfirmBackgroundClose).Defer;
         await using var desktopIntegration = new DesktopIntegrationSession(shell, uiIntents, host.StateStore, platformActions, instance, args,
             message => { host.Logging.Warn("Desktop", message); feedback.Warn(message); }, openFile: dropController.OpenFile, registerProtocol: !safeMode, notify: message => feedback.Info(message), openExtension: sidecarNxml.EnqueueExternal, openTheme: settingsPage.ImportThemeFile, openInstance: launchPage.RunInstance,
             log: message => host.Logging.Warn("Desktop", message));
@@ -987,6 +1026,7 @@ internal static partial class Program
         int exitCode;
         try
         {
+            platformActions.InitialWindowPlacement = await ReadWindowPlacementAsync(folders).ConfigureAwait(false);
             await PrepareNormalStartupAsync(startup, shell, platformActions, launchPage, settingsPage, versionSettings,
                 resourcesPage, customAppearance, mediaSession, presentationSession, systemPreferences, setStage, host.Logging,
                 desktopIntegration, sidecarLifetime, host.StateStore, themes).ConfigureAwait(false);
@@ -1045,10 +1085,19 @@ internal static partial class Program
             installRecovery.Dispose();
             if (launcherMigrationLifetime is not null) await launcherMigrationLifetime.DisposeAsync().ConfigureAwait(false);
             await sidecarLifetime.DisposeAsync().ConfigureAwait(false);
+            await roomServers.DisposeAsync().ConfigureAwait(false);
             await Task.WhenAll(launchPage.DisposeAsync().AsTask(), installRecovery.DisposeAsync().AsTask()).ConfigureAwait(false);
             await host.Accounts.DisposeAsync().ConfigureAwait(false);
             await telemetry.DisposeAsync().ConfigureAwait(false);
             await networking.DisposeAsync().ConfigureAwait(false);
+        }
+        // A queued data move owns a frozen source revision until next startup.
+        if (platformActions.FinalWindowPlacement is { } placement && placement != platformActions.InitialWindowPlacement
+            && storagePreferences.ReadStatus() is { IsSuccess: true, Value.MigrationPending: false })
+        {
+            try { await SaveWindowPlacementAsync(folders, placement).ConfigureAwait(false); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+            { host.Logging.Warn("Desktop", "Could not persist window size."); }
         }
         setStage("shutdown");
         host.Logging.Info("Launcher", $"GUI lifetime completed exit_code={exitCode}; releasing session resources.");
@@ -1164,7 +1213,7 @@ internal static partial class Program
         int result = startup is not null
             ? AvaloniaUiShellHost.Run(startup, shell, platform)
             : AvaloniaUiShellHost.Run(shell, args, platform, disableHardwareAcceleration);
-        if (controller.Completed)
+        if (controller.Completed && args is not ["--configure-storage"])
         {
             // Avalonia has one application lifetime per process. Reopen after saving the
             // bootstrap locator so every service starts with the selected data root.

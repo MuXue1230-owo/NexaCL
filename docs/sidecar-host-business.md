@@ -1059,6 +1059,45 @@ operation ID. A status-only request may be retried if that service explicitly
 supports it. An installation service should verify its own signed data and keep
 its offline cache independent of the source Sidecar's lifetime.
 
+## Temporary multiplayer server
+
+Private command 5121 uses GeneratedDto v1, 16 bytes in little-endian order.
+The fields are a UInt32 version, positive Int64 increasing lease ID and
+Int32 operation. Zero begins a lease and pauses LAN discovery. A port from
+1024 to 65535 attaches one loopback server. Minus one ends the same lease
+and fences a delayed begin. A successful reply contains UInt32 version 1.
+The Host accepts calls only for the active, verified Market session.
+There are no path, address, name or file fields. A guest's selected instance
+is resolved locally by Host. Closing the room, losing the activation or
+retiring Host releases the lease. Cancellation after an uncertain reply
+requires an explicit idempotent end call with a separate time budget.
+
+### Migration and recovery
+
+The private command translates to Minecraft operation 239. The management
+owner resolves the instance isolation setting locally and writes a single
+entry at the start of the correct `servers.dat`. An exclusive marker
+(`.nexa-quick-room`) contains an owner-generated nonce and port. It carries
+neither server-list contents nor credentials. A later lease can retire a stale
+entry after a crash. Only an exact nonce-bearing name and loopback endpoint
+qualify, even if Minecraft has removed the extra NBT field. Ambiguous ownership
+or an invalid list fails closed. A changed name or address belongs to the
+player and survives cleanup.
+
+An unchanged list is restored byte for byte, including its original compression
+or absence. An edited list keeps all other entries and opaque tags. A guard
+on the game root serializes launcher mutations. The swap verifies both the
+expected revision and the actual displaced file. The game-owned
+`servers.dat_old` is never used for this operation. If listing is unavailable,
+the guest still has a manual loopback address. Minecraft may require reopening
+its multiplayer screen after an external list change. No game files are
+patched, and the launcher cannot disable Minecraft's own discovery UI.
+
+Managed coverage is in the `quick room`, `instance server list` and
+`parity LAN` Services tests. The independent native Minecraft caller checks
+the same insertion and cleanup over the generated wire. The public Sidecar
+packages and general server editor permissions remain unchanged.
+
 ## Modpack inbox
 
 Command 5120 uses the generated DTO codec and a five-minute deadline. Its

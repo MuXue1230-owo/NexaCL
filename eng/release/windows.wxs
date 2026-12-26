@@ -3,18 +3,23 @@
     <MajorUpgrade DowngradeErrorMessage="A newer version of Nexa is already installed." AllowSameVersionUpgrades="yes" />
     <MediaTemplate EmbedCab="yes" />
     <Icon Id="LauncherIcon" SourceFile="$(var.IconPath)" />
-    <Property Id="ARPPRODUCTICON" Value="LauncherIcon" />
+    <Icon Id="InstallerIcon" SourceFile="$(var.InstallerAssets)\installer.ico" />
+    <Property Id="ARPPRODUCTICON" Value="InstallerIcon" />
     <ui:WixUI Id="WixUI_FeatureTree" />
     <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.InstallerAssets)\wix-banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.InstallerAssets)\wix-dialog.bmp" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Open NexaCL" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
     <CustomAction Id="SetLaunchTarget" Property="WixShellExecTarget" Value="[INSTALLFOLDER]Nexa.Desktop.exe" />
     <CustomAction Id="LaunchNexaCL" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixShellExec" Impersonate="yes" />
+    <CustomAction Id="ConfigureStorage" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]Nexa.Desktop.exe&quot; --configure-storage" Impersonate="yes" Return="check" />
     <CustomAction Id="RegisterNativeExplorer" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]ShellIntegration\Nexa.ShellRegistration.exe&quot; --register" Impersonate="yes" Return="check" />
     <UI>
       <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="RegisterNativeExplorer" Order="0" Condition="&amp;ExplorerIntegration=3 AND NOT Installed" />
-      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="SetLaunchTarget" Order="1" Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
-      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchNexaCL" Order="2" Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="ConfigureStorage" Order="1" Condition="UILevel = 5 AND NOT Installed" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="SetLaunchTarget" Order="2" Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchNexaCL" Order="3" Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
     </UI>
     <StandardDirectory Id="ProgramFiles6432Folder">
       <Directory Id="INSTALLFOLDER" Name="NexaCL" />
@@ -23,6 +28,7 @@
     <StandardDirectory Id="DesktopFolder" />
     <ComponentGroup Id="Payload" Directory="INSTALLFOLDER"><Files Include="$(var.Payload)\**" /></ComponentGroup>
     <Component Id="MenuShortcut" Directory="INSTALLFOLDER" Guid="*">
+      <IniFile Id="InstallationKind" Name="NexaCL.install" Directory="INSTALLFOLDER" Section="Setup" Key="Scope" Value="machine" Action="addLine" />
       <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="NexaCL" Target="[INSTALLFOLDER]Nexa.Desktop.exe" WorkingDirectory="INSTALLFOLDER" Icon="LauncherIcon" />
       <RegistryValue Root="HKLM" Key="Software\Nexa" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
     </Component>
@@ -90,8 +96,11 @@
     <CustomAction Id="InstallShellTrust" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]ShellIntegration\Nexa.ShellRegistration.exe&quot; --install-trust" Execute="deferred" Impersonate="no" Return="check" />
     <CustomAction Id="RollbackShellTrust" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]ShellIntegration\Nexa.ShellRegistration.exe&quot; --remove-trust" Execute="rollback" Impersonate="no" Return="check" />
     <CustomAction Id="RemoveShellTrust" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]ShellIntegration\Nexa.ShellRegistration.exe&quot; --remove-trust" Execute="deferred" Impersonate="no" Return="check" />
-    <Feature Id="Launcher" Title="NexaCL" Level="1" AllowAbsent="no"><ComponentGroupRef Id="Payload" /><ComponentRef Id="MenuShortcut" /><ComponentRef Id="ZipContextMenu" /><ComponentRef Id="DocumentAssociations" /></Feature>
-    <Feature Id="ExplorerIntegration" Title="Windows 11 context menu" Description="Trusts the NexaCL signing certificate in Local Machine Trusted People for all users and enables the Explorer extension." Level="200"><ComponentRef Id="NativeExplorerRegistration" /></Feature>
+    <Feature Id="Launcher" Title="NexaCL" Level="1" AllowAbsent="no" ConfigurableDirectory="INSTALLFOLDER"><ComponentGroupRef Id="Payload" /><ComponentRef Id="MenuShortcut" /><ComponentRef Id="ZipContextMenu" /><ComponentRef Id="DocumentAssociations" /></Feature>
+    <Feature Id="ExplorerIntegration" Title="Windows 11 context menu (trust certificate for all users)" Description="Trusts the NexaCL signing certificate in Local Machine Trusted People for all users. Deselect to skip." Level="200">
+      <Level Value="1" Condition="UILevel = 5" />
+      <ComponentRef Id="NativeExplorerRegistration" />
+    </Feature>
     <Feature Id="DesktopShortcut" Title="Desktop shortcut" Level="1"><ComponentRef Id="DesktopShortcutComponent" /></Feature>
   </Package>
 </Wix>

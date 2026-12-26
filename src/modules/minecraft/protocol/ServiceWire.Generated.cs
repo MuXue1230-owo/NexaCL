@@ -1256,6 +1256,15 @@ internal sealed partial class ServiceWireWriter
         String(value.TargetFormat);
         String(value.Problem);
     }
+    internal void InstanceRoomServerCommand(global::Nexa.Services.Minecraft.Management.InstanceRoomServerCommand? value)
+    {
+        Boolean(value is not null); if (value is null) return;
+        using var scope = EnterValue();
+        String(value.InstanceDirectory);
+        Guid(value.LeaseId);
+        Int32(value.Port);
+        Boolean(value.Remove);
+    }
     internal void InstanceScreenshot(global::Nexa.Services.Minecraft.Management.InstanceScreenshot? value)
     {
         Boolean(value is not null); if (value is null) return;
@@ -4787,6 +4796,16 @@ internal sealed partial class ServiceWireReader
         var p3 = String() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
         return new global::Nexa.Services.Minecraft.Management.InstanceResourcePackConfiguration(p0!, p1!, p2!, p3!);
     }
+    internal global::Nexa.Services.Minecraft.Management.InstanceRoomServerCommand? InstanceRoomServerCommand()
+    {
+        if (!Boolean()) return null;
+        using var scope = EnterValue();
+        var p0 = String() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
+        var p1 = Guid();
+        var p2 = Int32();
+        var p3 = Boolean();
+        return new global::Nexa.Services.Minecraft.Management.InstanceRoomServerCommand(p0!, p1, p2, p3);
+    }
     internal global::Nexa.Services.Minecraft.Management.InstanceScreenshot? InstanceScreenshot()
     {
         if (!Boolean()) return null;
@@ -7101,5 +7120,5 @@ internal sealed partial class ServiceWireReader
 
 internal static class ServiceWireSchema
 {
-    internal const string Fingerprint = "443FA9BE46C5C7272DB6D3AF57727ED5145AF4BCFC58F9835ECC4FFE002422AC";
+    internal const string Fingerprint = "DEF6BC5AFE8BF911ED79C7F573B2E2904B984AF6D442B4776EEDC525104A3721";
 }

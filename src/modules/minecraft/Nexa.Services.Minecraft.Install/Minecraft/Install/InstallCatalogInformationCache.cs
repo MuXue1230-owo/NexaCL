@@ -105,7 +105,8 @@ public sealed class InstallCatalogInformationCache
 
     internal static bool IsLive(InstallDownload download) =>
         string.Equals(download.Source, "CurseForge", StringComparison.OrdinalIgnoreCase) ||
-        download.Url is { IsAbsoluteUri: true } uri && uri.IdnHost.EndsWith(".forgecdn.net", StringComparison.Ordinal);
+        download.Url is { IsAbsoluteUri: true } uri &&
+            (uri.IdnHost.EndsWith(".forgecdn.net", StringComparison.Ordinal) || McimCatalog.IsMirrorFile(uri));
 
     private static bool SafeIdentity(string? value) => value is { Length: > 0 and <= 256 } && MinecraftVersionPaths.IsSafeReference(value)
         && !value.Contains('|') && !value.Any(char.IsControl);

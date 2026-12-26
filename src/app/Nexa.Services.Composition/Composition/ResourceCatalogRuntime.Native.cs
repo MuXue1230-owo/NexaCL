@@ -11,6 +11,7 @@ public sealed class ResourceCatalogRuntime(XsrQueryRouter queries, XsrCommandRou
     public XsrQueryRouter Queries { get; } = queries;
     public XsrCommandRouter Commands { get; } = commands;
     public Task Initialization { get; } = initialization;
+    internal Func<ResourceFavoritesSnapshot, CancellationToken, Task>? RestoreFavorites { get; init; }
     public void Dispose() { }
 }
 public static class ResourceCatalogRuntimeComposer
@@ -37,7 +38,15 @@ public static class ResourceCatalogRuntimeComposer
             TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         XsrCommandRouterBuilder commands = new(); XsrQueryRouterBuilder queries = new();
         NativeResourceRouters.Register(commands, queries, client, initialization);
-        var dispatch = observer ?? new Observer(); return new(queries.Build(dispatch), commands.Build(dispatch), initialization);
+        var dispatch = observer ?? new Observer(); return new(queries.Build(dispatch), commands.Build(dispatch), initialization)
+        {
+            RestoreFavorites = async (snapshot, token) =>
+            {
+                await initialization.WaitAsync(token).ConfigureAwait(false);
+                var result = await client.RestoreFavoritesAsync(snapshot, token).ConfigureAwait(false);
+                if (!result.IsSuccess) throw new IOException("收藏夹已变化或无法保存。");
+            }
+        };
     }
     private sealed class Observer : IXsrDispatchObserver { public void OnCompleted(XsrDispatchObservation observation) { } }
 }

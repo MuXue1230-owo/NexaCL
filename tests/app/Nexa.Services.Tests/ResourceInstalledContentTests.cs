@@ -99,6 +99,7 @@ internal static partial class Program
     }
     private static async ValueTask ResourceModInstallationVerifiesActualDependenciesBeforeImport()
     {
+        await ResourceLocalDependencyReuseAsync();
         foreach (string scenario in new[] { "complete", "aliases", "missing", "old", "stale-plan" })
         {
             string root = CreateTempDirectory();
@@ -124,7 +125,7 @@ internal static partial class Program
                     return new(HttpStatusCode.OK) { Content = new StringContent(path.EndsWith("version_files", StringComparison.Ordinal) ? "{}" : "{\"data\":{\"exactMatches\":[]}}") };
                 }));
                 var builder = new XsrStateStoreBuilder(); DownloadService.DeclareState(builder); TaskCenterStateContract.DeclareState(builder);
-                var store = builder.Build(); var tasks = new TaskCenterService(store); var downloads = new DownloadService(store);
+                var store = builder.Build(); var tasks = new TaskCenterService(store); using var downloads = new DownloadService(store);
                 observedTasks = tasks;
                 using var installer = new MinecraftInstallService(tasks, downloads, http: http) { CountryPolicy = new("US") };
                 var service = new ResourceModInstallService(source, new(new(http, "")), new(source, downloads, tasks, http), new(tasks, store, installer), tasks);
@@ -147,6 +148,133 @@ internal static partial class Program
             finally { Directory.Delete(root, true); }
         }
     }
+    private static async Task ResourceLocalDependencyReuseAsync()
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            string instance = ResourceInstanceFixture(root), mods = Path.Combine(instance, "mods");
+            var bytes = new Dictionary<string, byte[]>(StringComparer.Ordinal)
+            {
+                ["shared.jar"] = ResourceJar("shared"),
+                ["first.jar"] = ResourceJar("first", "shared"),
+                ["second.jar"] = ResourceJar("second", "shared"),
+                ["third.jar"] = ResourceJar("third", "shared"),
+                ["fourth.jar"] = ResourceJar("fourth", "shared"),
+                ["legacy.jar"] = ResourceJar("legacy", version: "0.5.0"),
+                ["kept.jar"] = ResourceJar("kept", "legacy"),
+            };
+            async Task<ResourceVersion> Version(string id, string name, string? dependency, bool modrinth = false)
+            {
+                byte[] data = bytes[name];
+                using var stream = new MemoryStream(data);
+                var actual = await Nexa.Services.Files.ContentFingerprintReader.ReadAsync(stream, 1048576);
+                var url = modrinth ? "https://cdn.modrinth.com/data/" + name : "https://edge.forgecdn.net/files/1234/567/" + name;
+                return new(id + "1", id, "1.0.0", "正式版", ["1.21.1"], ["fabric"], "", "")
+                {
+                    Provider = modrinth ? ResourceProvider.Modrinth : ResourceProvider.CurseForge, ProjectId = id,
+                    File = new(name, url, data.Length, modrinth ? null : actual.Sha1, modrinth ? actual.Sha512 : null),
+                    Dependencies = dependency is null ? [] : [new(dependency, null, "required")]
+                };
+            }
+            var source = new DependencyCatalog([
+                await Version("101", "shared.jar", null), await Version("102", "first.jar", "101"),
+                await Version("103", "second.jar", "101"), await Version("Shared", "shared.jar", null, true),
+                await Version("Third", "third.jar", "Shared", true), await Version("104", "fourth.jar", "101"),
+                await Version("105", "legacy.jar", null), await Version("106", "kept.jar", "105")]);
+            List<string> requests = [];
+            Action? onTransfer = null;
+            using var http = new HttpClient(new ResourceHttp(request =>
+            {
+                if (request.RequestUri!.AbsolutePath.EndsWith("version_files", StringComparison.Ordinal))
+                    return new(HttpStatusCode.OK) { Content = new StringContent("{}") };
+                AssertEqual(HttpMethod.Get, request.Method);
+                string name = Path.GetFileName(request.RequestUri.AbsolutePath);
+                requests.Add(name);
+                onTransfer?.Invoke();
+                return new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes[name]) };
+            }));
+            var builder = new XsrStateStoreBuilder(); DownloadService.DeclareState(builder); TaskCenterStateContract.DeclareState(builder);
+            var store = builder.Build(); var tasks = new TaskCenterService(store); using var downloads = new DownloadService(store);
+            using var installer = new MinecraftInstallService(tasks, downloads, http: http) { CountryPolicy = new("US") };
+            using var instances = new ResourceInstanceService(new(http));
+            var service = new ResourceModInstallService(source, instances, new(source, downloads, tasks, http) { LiveCatalog = true },
+                new(tasks, store, installer), tasks);
+            var target = new ResourceInstanceQuery(root, "fixture", false);
+            async Task<int> Install(string id, ResourceProvider provider = ResourceProvider.CurseForge)
+            {
+                var request = new ResourceModInstallCommand(new(provider, id), null, target);
+                var snapshot = await instances.ReadForInstallAsync(target, default);
+                var plan = await new ResourceDependencyPlanner(source).PreviewLocalAsync(request, snapshot, default);
+                await service.InstallAsync(request with { ExpectedPlanFingerprint = ResourceInstallPlanIdentity.Fingerprint(plan.Versions) }, default);
+                return plan.Versions.Count;
+            }
+            AssertEqual(2, await Install("102"));
+            string original = Path.Combine(mods, "shared.jar"), renamed = Path.Combine(mods, "local.jar");
+            File.Move(original, renamed);
+            DateTime modified = File.GetLastWriteTimeUtc(renamed);
+            AssertEqual(1, await Install("103"));
+            AssertEqual(0, await Install("103"));
+            AssertTrue(tasks.ReadEntries().Any(e => e.State == TaskCenterEntryState.Finished && e.Detail.Contains("已安装", StringComparison.Ordinal)));
+            AssertEqual(1, await Install("Third", ResourceProvider.Modrinth));
+            AssertEqual("shared.jar,first.jar,second.jar,third.jar", string.Join(',', requests));
+            AssertFalse(File.Exists(original));
+            AssertEqual(modified, File.GetLastWriteTimeUtc(renamed));
+            AssertTrue((await File.ReadAllBytesAsync(renamed)).SequenceEqual(bytes["shared.jar"]));
+
+            async Task ExpectRejected(string project, params string[] text)
+            {
+                string? message = null;
+                try { await Install(project); }
+                catch (Exception error) when (error is IOException or InvalidDataException) { message = error.Message; }
+                AssertTrue(message is not null && !message.Contains(root, StringComparison.Ordinal)
+                    && message.Contains("未覆盖", StringComparison.Ordinal) && text.All(label => message.Contains(label, StringComparison.Ordinal)), message ?? "unexpected success");
+                AssertFalse(Directory.EnumerateDirectories(root, ".nexa-resource-*").Any());
+            }
+            File.Copy(renamed, original);
+            await ExpectRejected("103", "shared", "local.jar", "shared.jar");
+            File.Delete(original);
+            File.Move(renamed, renamed + ".disabled");
+            await ExpectRejected("103", "禁用", "local.jar.disabled", "shared.jar", "版本管理");
+            File.Move(renamed + ".disabled", renamed);
+            AssertEqual(4, requests.Count);
+            await File.WriteAllBytesAsync(renamed, ResourceJar("shared", version: "0.9.0"));
+            await ExpectRejected("103", "shared", "local.jar", "shared.jar", "0.9.0", "1.0.0", "版本管理");
+            foreach (string name in new[] { "old.jar.disabled", "old.disabled.jar" })
+            {
+                string disabled = Path.Combine(mods, name);
+                File.Move(renamed, disabled);
+                await ExpectRejected("103", "禁用", name, "shared.jar", "0.9.0", "1.0.0", "版本管理");
+                File.Move(disabled, renamed);
+            }
+            AssertFalse(File.Exists(original));
+            File.Move(renamed, original);
+            await File.WriteAllBytesAsync(original, ResourceJar("other", version: "2.0.0"));
+            await ExpectRejected("103", "文件名", "other", "shared", "2.0.0", "1.0.0");
+            AssertTrue(File.Exists(original));
+            File.Move(original, renamed);
+            byte[] altered = bytes["shared.jar"].ToArray();
+            altered[10] ^= 1; // ZIP local timestamp only. Same size and metadata, different bytes.
+            await File.WriteAllBytesAsync(renamed, altered);
+            File.SetLastWriteTimeUtc(renamed, modified);
+            await ExpectRejected("103", "shared", "local.jar", "1.0.0", "shared.jar");
+            AssertTrue((await File.ReadAllBytesAsync(renamed)).SequenceEqual(altered));
+            await File.WriteAllBytesAsync(renamed, bytes["shared.jar"]);
+            // Retaining an already installed primary still requires checking its real
+            // metadata against both a newly selected and a previously installed library.
+            await File.WriteAllBytesAsync(Path.Combine(mods, "kept.jar"), bytes["kept.jar"]);
+            await ExpectRejected("106", "kept", "legacy", ">=1.0.0");
+            AssertFalse(File.Exists(Path.Combine(mods, "legacy.jar")));
+            await File.WriteAllBytesAsync(Path.Combine(mods, "legacy.jar"), bytes["legacy.jar"]);
+            await ExpectRejected("106", "kept", "legacy", ">=1.0.0");
+            onTransfer = () => File.WriteAllBytes(renamed, altered);
+            await ExpectRejected("104", "变更");
+            AssertFalse(File.Exists(Path.Combine(mods, "fourth.jar")));
+            AssertTrue((await File.ReadAllBytesAsync(renamed)).SequenceEqual(altered));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     private static async ValueTask ResourceModRemovalPreservesSharedDependenciesAndRevalidates()
     {
         string root = CreateTempDirectory();

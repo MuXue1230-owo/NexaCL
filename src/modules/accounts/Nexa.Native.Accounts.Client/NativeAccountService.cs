@@ -122,6 +122,8 @@ public sealed partial class NativeAccountService : IAccountLaunchAccess, IAsyncD
     public ValueTask<XsrResult<LaunchProfile>> GetProfileAsync(int index, long expectedRosterRevision, CancellationToken cancellationToken = default) =>
         QueryAsync(202, writer => { writer.Int32(index); writer.Int64(expectedRosterRevision); }, reader => reader.LaunchProfile() ?? throw new InvalidDataException("Missing launch profile."), cancellationToken);
     public XsrResult<LaunchProfile> GetProfile(int index) => throw new NotSupportedException("Use asynchronous privileged account access.");
+    public ValueTask<XsrResult> RestoreCloudProfilesAsync(long revision, LaunchProfileSet snapshot, CancellationToken token) =>
+        CommandAsync(203, writer => { writer.Int64(revision); writer.LaunchProfileSet(snapshot); }, token);
     public ValueTask<XsrResult> UpsertAsync(Nexa.Services.Foundation.AccountUpsertProfileCommand command, CancellationToken token = default) =>
         CommandAsync(20, writer => writer.AccountUpsertProfileCommand(command), token);
     public ValueTask<XsrResult> SelectAsync(Nexa.Services.Foundation.AccountSelectProfileCommand command, CancellationToken token = default) =>

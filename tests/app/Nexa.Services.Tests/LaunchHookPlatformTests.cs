@@ -77,6 +77,8 @@ internal static partial class Program
             string command = await WriteHookPlatformBackgroundCommandAsync(root, 17);
             owned = await new SystemMinecraftLaunchHookPort().StartAsync(command, root, deadline.Token);
             using var worker = Process.GetProcessById(SystemMinecraftLaunchHookPort.GetWorkerProcessId(owned));
+            // Start the exit budget after child startup. The overall deadline still bounds both.
+            await WaitForHookPlatformMarkerAsync(root, "child-ready.txt", deadline.Token);
             // The child keeps stdout/stderr open while its parent shell has already exited.
             AssertEqual(17, await owned.WaitForExitAsync(deadline.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(2), deadline.Token));
             AssertTrue(File.Exists(Path.Combine(root, "child-ready.txt")));
@@ -158,6 +160,7 @@ internal static partial class Program
             string command = await WriteHookPlatformBackgroundCommandAsync(root, 23);
             session = await new SystemMinecraftLaunchHookPort().StartAsync(command, root, deadline.Token);
             worker = Process.GetProcessById(SystemMinecraftLaunchHookPort.GetWorkerProcessId(session));
+            await WaitForHookPlatformMarkerAsync(root, "child-ready.txt", deadline.Token);
             AssertEqual(23, await session.WaitForExitAsync(deadline.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(2), deadline.Token));
             AssertTrue(File.Exists(Path.Combine(root, "child-ready.txt")));
             AssertFalse(File.Exists(Path.Combine(root, "child-survived.txt")));

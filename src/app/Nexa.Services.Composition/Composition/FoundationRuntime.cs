@@ -30,6 +30,7 @@ public sealed class FoundationRuntime
     public XsrCommandRouter Commands { get; }
 
     public XsrQueryRouter Queries { get; }
+    internal RoomLanDiscovery? RoomLan { get; init; }
 }
 
 /// <summary>
@@ -101,6 +102,7 @@ public static class FoundationRuntimeComposer
         }
 #if NEXA_NATIVE_SERVICES
         NativeMinecraftManagementRouters.Register(commands, queries, host.NativeMinecraft);
+        var roomLan = new RoomLanDiscovery(host.NativeMinecraft.DiscoverLanGamesAsync);
         commands.Register<InstanceRecoveryRestoreCommand>(InstanceRecoveryContract.Restore, host.NativeMinecraft.RestoreRecoveryAsync);
         commands.Register<InstanceRecoveryResumeCommand>(InstanceRecoveryContract.Recover, host.NativeMinecraft.ResumeRecoveryAsync);
         queries.Register<InstanceRecoveryQuery, InstanceRecoveryReport>(InstanceRecoveryContract.Query, host.NativeMinecraft.ReadRecoveryAsync);
@@ -117,6 +119,8 @@ public static class FoundationRuntimeComposer
             async (command, token) => await exporter.ExportAsync(command, token).ConfigureAwait(false));
         commands.Register<InstanceServerListSaveCommand>(InstanceServerListContract.Save,
             async (command, token) => await InstanceServerListService.SaveAsync(command, host.StateStore, token).ConfigureAwait(false));
+        commands.Register<InstanceRoomServerCommand>(InstanceServerListContract.Room,
+            async (command, token) => await InstanceServerListService.ChangeRoomAsync(command, token).ConfigureAwait(false));
         commands.Register<InstanceRecoveryRestoreCommand>(InstanceRecoveryContract.Restore,
             async (command, token) => await recovery.RestoreAsync(command, token).ConfigureAwait(false));
         commands.Register<InstanceRecoveryResumeCommand>(InstanceRecoveryContract.Recover,
@@ -217,7 +221,7 @@ public static class FoundationRuntimeComposer
             async (query, token) => Nexa.Xsr.XsrResult.Success(await InstanceModpackExportService.LoadOptionsAsync(query, token).ConfigureAwait(false)));
         queries.Register<ContentInspectionQuery, ContentInspectionSnapshot>(ContentInspectionContract.Read,
             async (query, token) => Nexa.Xsr.XsrResult.Success(await ContentInspectionService.ReadAsync(query, token).ConfigureAwait(false)));
-        queries.Register<LanGameDiscoveryQuery, LanGameDiscoverySnapshot>(LanGameDiscoveryContract.Discover,
+        var roomLan = new RoomLanDiscovery(
             async (query, token) => Nexa.Xsr.XsrResult.Success(await LanGameDiscoveryService.DiscoverAsync(query, token).ConfigureAwait(false)));
         queries.Register<InstanceServerListQuery, InstanceServerList>(InstanceServerListContract.Read,
             async (query, token) => Nexa.Xsr.XsrResult.Success(await InstanceServerListService.ReadAsync(query, token).ConfigureAwait(false)));
@@ -283,10 +287,11 @@ public static class FoundationRuntimeComposer
             Nexa.Services.Network.NetworkDiagnosticsContract.Probe,
             async (_, token) => Nexa.Xsr.XsrResult.Success(await networkProbe.ProbeAsync(token).ConfigureAwait(false)));
 #endif
+        queries.Register<LanGameDiscoveryQuery, LanGameDiscoverySnapshot>(LanGameDiscoveryContract.Discover, roomLan.DiscoverAsync);
         configureRoutes?.Invoke(commands, queries);
         XsrCommandRouter commandRouter = commands.Build(dispatchObserver, timeProvider);
         XsrQueryRouter queryRouter = queries.Build(dispatchObserver, timeProvider);
 
-        return new FoundationRuntime(host, commandRouter, queryRouter);
+        return new FoundationRuntime(host, commandRouter, queryRouter) { RoomLan = roomLan };
     }
 }

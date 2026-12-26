@@ -57,6 +57,9 @@ public static class NexaJvmFixtureNativeEncoding {
     if (!$unicodeToken) { throw 'No exact non-ASCII fixture text for native runtime encoding' }
     $releaseVersion = (Get-Content -LiteralPath (Join-Path $JavaHome 'release') | Where-Object { $_.StartsWith('JAVA_VERSION=') } | Select-Object -First 1).Substring(13).Trim('"')
     $legacyEncoding = $releaseVersion.StartsWith('1.8.') -or ($releaseVersion -match '^17\.0\.([0-4])(?:\D|$)') -or $releaseVersion -eq '17'
+    # The JVM Host has its own UTF-8 manifest. Child java.exe still uses its
+    # own defaults, so keep the cross-process fixture text portable.
+    if (!$legacyEncoding -and [OperatingSystem]::IsWindowsVersionAtLeast(10, 0, 18362)) { $processCodePage = 65001 }
     $vmEncoding = [Text.Encoding]::GetEncoding($(if ($legacyEncoding) { $localeCodePage } else { $processCodePage }),
         [Text.EncoderExceptionFallback]::new(), [Text.DecoderExceptionFallback]::new())
     foreach ($candidate in @('private-vm-option-fixture-😀', 'private-vm-option-fixture-中文', 'private-vm-option-fixture-é')) {

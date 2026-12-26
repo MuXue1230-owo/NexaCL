@@ -139,6 +139,61 @@ internal static partial class Program
         AssertEqual(1, handler.LegacyCalls);
     }
 
+    private static async ValueTask DedicatedUpdateDiscoveryPinsBoundedPages()
+    {
+        var query = new NexaUpdateQuery("2.0.0.alpha.35", "win-x64", "alpha");
+        const string path = "https://api.github.com/repos/MuXue1230-owo/NexaCL/releases?per_page=10&page=";
+
+        static HttpResponseMessage Page(string version, int count = 10, int padding = 0, bool more = true)
+        {
+            var rows = new JsonArray(DistributionRelease(version));
+            while (rows.Count < count) rows.Add((JsonNode)new JsonObject { ["draft"] = true });
+            var response = new HttpResponseMessage(HttpStatusCode.OK)
+                { Content = new StringContent(new string(' ', padding) + rows.ToJsonString()) };
+            if (more) response.Headers.TryAddWithoutValidation("Link", "<https://untrusted.invalid/?page=42>; rel=\"next\"");
+            return response;
+        }
+
+        // More than 4 MiB in aggregate. A fourth page must never be requested.
+        using (var pages = new CatalogPageHandler(n => Page("2.0.0.alpha." + (35 + n), padding: 1_400_000)))
+        using (var http = new HttpClient(pages))
+        {
+            var result = await new NexaUpdateService(http).CheckAsync(query);
+            AssertEqual("2.0.0.alpha.38", result.Value!.Offer!.Version);
+            AssertTrue(pages.Reads.SequenceEqual(new[] { path + "1", path + "2", path + "3" }));
+        }
+        using (var single = new CatalogPageHandler(_ => Page("2.0.0.alpha.36", more: false)))
+        using (var http = new HttpClient(single))
+        {
+            AssertTrue((await new NexaUpdateService(http).CheckAsync(query)).IsSuccess);
+            AssertEqual(path + "1", single.Reads.Single());
+        }
+        foreach (var failure in new Func<HttpResponseMessage>[]
+        {
+            () => new HttpResponseMessage(HttpStatusCode.NotFound),
+            () => new HttpResponseMessage(HttpStatusCode.Forbidden),
+            () => Page("2.0.0.alpha.37", count: 11),
+            () => Page("2.0.0.alpha.37", padding: 4 * 1024 * 1024),
+        })
+        {
+            using var pages = new CatalogPageHandler(n => n == 1 ? Page("2.0.0.alpha.36") : failure());
+            using var http = new HttpClient(pages);
+            AssertFalse((await new NexaUpdateService(http).CheckAsync(query)).IsSuccess);
+            AssertTrue(pages.Reads.SequenceEqual(new[] { path + "1", path + "2" }));
+        }
+    }
+
+    private sealed class CatalogPageHandler(Func<int, HttpResponseMessage> page) : HttpMessageHandler
+    {
+        internal readonly List<string> Reads = [];
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            Reads.Add(request.RequestUri!.AbsoluteUri);
+            return Task.FromResult(page(Reads.Count));
+        }
+    }
+
     private sealed class DistributionDiscoveryHandler : HttpMessageHandler
     {
         internal string Body = "[]";
@@ -151,7 +206,7 @@ internal static partial class Program
             AssertTrue(request.Headers.Authorization is null);
             if (request.RequestUri!.Host == "api.github.com")
             {
-                AssertEqual("?per_page=30", request.RequestUri.Query);
+                AssertEqual("?per_page=10&page=1", request.RequestUri.Query);
                 AssertTrue(request.Headers.UserAgent.Count > 0);
                 if (request.RequestUri.AbsolutePath == "/repos/MuXue1230-owo/NexaCL-Update/releases")
                 {

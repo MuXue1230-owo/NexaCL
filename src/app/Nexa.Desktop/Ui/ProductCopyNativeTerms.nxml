@@ -12,6 +12,10 @@
   <Text Key="native.desktop.settings" Content="设置" />
   <Text Key="native.desktop.minimize" Content="最小化" />
   <Text Key="native.desktop.exit" Content="退出" />
+  <Text Key="native.desktop.close.title" Content="关闭窗口后继续运行？" />
+  <Text Key="native.desktop.close.message" Content="后台运行时可从托盘重新打开。以后可在常规设置中更改。" />
+  <Text Key="native.desktop.close.background" Content="后台运行" />
+  <Text Key="native.desktop.close.save-failed" Content="未能保存关闭偏好。再次关闭将退出启动器。" />
   <Text Key="native.desktop.unsupported-protocol" Content="不支持的 nexacl:// 链接。" />
   <Text Key="native.desktop.no-file-receiver" Content="当前界面尚不能接收整合包文件。" />
   <Text Key="native.media.play-pause" Content="音乐播放 / 暂停" />

@@ -39,6 +39,7 @@ internal static partial class Program
         ("LittleSkin refresh rejects stale generations at every stage", LittleSkinRefreshRejectsStaleGenerations),
         ("third-party launches refresh without changing identity or reviving stale sessions", ThirdPartyLaunchPreservesIdentityAndRejectsStaleSessions),
         ("first run persists storage and consent without overwriting", FirstRunPersistsChoiceAndPreservesExistingData),
+        ("first run separates cache and Minecraft roots across restarts and data moves", FirstRunSeparatesOwnedRoots),
         ("first run failed commit rolls back and can retry", FirstRunFailedCommitCanRetryWithoutOverwriting),
         ("instance settings reach the launch request", Sync(InstanceSettingsReachTheLaunchRequest)),
         ("Windows digitizer flags distinguish touch and pen", Sync(WindowsDigitizerFlagsDistinguishTouchAndPen)),
@@ -64,6 +65,8 @@ internal static partial class Program
         ("CPU quota precedes bootstrap and failure reaps Host", CpuQuotaPrecedesBootstrapAndFailureReapsHost),
         ("CPU quota validates kernel evidence and defaults", CpuQuotaValidatesKernelEvidenceAndDefaults),
         ("JVM host transport owns bootstrap and cancellation", JvmHostTransportOwnsBootstrapAndCancellation),
+        ("JVM classpath manifests preserve Unicode paths and local order", Sync(JvmClasspathManifestPreservesLocalOrder)),
+        ("JVM classpath lease reaps only its own names after Windows process exit", JvmClasspathLeaseFollowsProcess),
         ("Minecraft launch requires private argument transport", MinecraftLaunchRequiresPrivateArgumentTransport),
         ("JVM bootstrap preserves explicit boundaries and rejects malformed frames", JvmBootstrapPreservesBoundaryAndRejectsMalformedFrames),
     ];

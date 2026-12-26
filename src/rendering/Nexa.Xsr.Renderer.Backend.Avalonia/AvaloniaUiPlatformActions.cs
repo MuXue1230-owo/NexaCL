@@ -19,6 +19,8 @@ public sealed partial class AvaloniaUiPlatformActions
     private WindowState? _stateBeforeMinimize;
     private bool _startupHidden;
     private bool _nativeOpened;
+    public AvaloniaUiWindowPlacement? InitialWindowPlacement { get; set; }
+    public AvaloniaUiWindowPlacement? FinalWindowPlacement { get; private set; }
     private int _nativeWindowReady;
     /// <summary>True after native opening and startup presentation, until physical closure; safe to read off-thread.</summary>
     public bool IsNativeWindowReady => Volatile.Read(ref _nativeWindowReady) != 0;
@@ -58,7 +60,11 @@ public sealed partial class AvaloniaUiPlatformActions
         AttachThemeAppearance(owner);
         AvaloniaUiMotion.SetFrameRate(_animationFrameRate);
         if (owner is Window attachedWindow) attachedWindow.CanResize = _resizeEnabled;
-        if (owner is AvaloniaUiShellWindow shellWindow) shellWindow.CloseGuard = () => CloseRequested?.Invoke() ?? true;
+        if (owner is AvaloniaUiShellWindow shellWindow)
+        {
+            shellWindow.CloseGuard = () => CloseRequested?.Invoke() ?? true;
+            if (InitialWindowPlacement is { } placement) shellWindow.RestorePlacement(placement);
+        }
         owner.AddHandler(InputElement.PointerPressedEvent, OnPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
         owner.AddHandler(InputElement.PointerReleasedEvent, OnPointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
         owner.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -403,7 +409,7 @@ public sealed partial class AvaloniaUiPlatformActions
         if (_owner?.StorageProvider is not { } storage) throw new InvalidOperationException("The native file picker is not ready.");
         IReadOnlyList<IStorageFile> files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = LocalizeContentPicker?.Invoke("选择 Minecraft 皮肤") ?? "选择 Minecraft 皮肤",
+            Title = LocalizeContentPicker?.Invoke("选择 Minecraft 材质") ?? "选择 Minecraft 材质",
             AllowMultiple = false,
             FileTypeFilter = [new FilePickerFileType("PNG") { Patterns = ["*.png"] }],
         }).ConfigureAwait(true);

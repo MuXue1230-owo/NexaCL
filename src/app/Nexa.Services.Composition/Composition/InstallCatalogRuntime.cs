@@ -18,7 +18,7 @@ public static class InstallCatalogRuntimeComposer
     {
         HttpClient? http = source is null ? host.CreateHttpClient() : null;
         string sourceIdentity = source is null ? "official-install-providers-v1" : Guid.NewGuid().ToString("N");
-        InstallCatalogService service = new(host.StateStore, source ?? new HttpInstallCatalogSource(http!) { CatalogHttpFactory = host.CreateHttpClient },
+        InstallCatalogService service = new(host.StateStore, source ?? new HttpInstallCatalogSource(http!) { CatalogHttpFactory = host.CreateHttpClient, IsMcimEnabled = () => host.SettingsPolicy.Read(new()).Value?.Values.FirstOrDefault(item => item.Key == "network.provider-curseforge")?.Value.Value != "false" },
             host.SharedStateCache, () => sourceIdentity + "|" + Nexa.Services.RegionalPolicy.Current.CountryCode,
             host.CacheDirectory is null ? null : new InstallCatalogInformationCache(Path.Combine(host.CacheDirectory, "install-catalogs")))
         { WorkScheduler = host.Work };

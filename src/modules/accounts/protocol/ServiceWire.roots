@@ -18,6 +18,8 @@ Nexa.Services.Accounts.AccountWardrobeSnapshot
 Nexa.Services.Accounts.AccountWardrobeSkinQuery
 Nexa.Services.Accounts.AccountWardrobeSkinPreview
 Nexa.Services.Accounts.AccountWardrobeUploadSkinCommand
+Nexa.Services.Accounts.AccountWardrobeOfflineQuery
+Nexa.Services.Accounts.AccountWardrobeSetOfflineCommand
 Nexa.Services.Accounts.AccountWardrobeSetCapeCommand
 Nexa.Services.Accounts.AccountWardrobeApplyCardCommand
 Nexa.Services.Accounts.AccountWardrobeApplyPublicCommand

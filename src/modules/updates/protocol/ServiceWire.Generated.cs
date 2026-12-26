@@ -112,6 +112,7 @@ internal sealed partial class ServiceWireWriter
         String(value.InstallerUrl);
         String(value.PortableUrl);
         String(value.ReleaseUrl);
+        Boolean(value.IsRequired);
     }
     internal void NexaUpdateQuery(global::Nexa.Services.Updates.NexaUpdateQuery? value)
     {
@@ -303,7 +304,8 @@ internal sealed partial class ServiceWireReader
         var p1 = String() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
         var p2 = String() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
         var p3 = String() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
-        return new global::Nexa.Services.Updates.NexaUpdateOffer(p0!, p1!, p2!, p3!);
+        var p4 = Boolean();
+        return new global::Nexa.Services.Updates.NexaUpdateOffer(p0!, p1!, p2!, p3!) { IsRequired = p4 };
     }
     internal global::Nexa.Services.Updates.NexaUpdateQuery? NexaUpdateQuery()
     {
@@ -376,5 +378,5 @@ internal sealed partial class ServiceWireReader
 
 internal static class ServiceWireSchema
 {
-    internal const string Fingerprint = "1058A4F4B6C8F760BA7179FA5665DB7A245A22856F7FEC7A072066D8508E78AE";
+    internal const string Fingerprint = "B0942EEE3ED6EE8F41B596D668A3D8474BC1C4CEEA0CA2D19611FBD375C5009A";
 }

@@ -13,7 +13,10 @@ public sealed class ResourceInstanceService(ResourceProviderHttp http, ResourceO
     internal sealed record Fingerprint(string Name, long Size, long Modified, string Sha512, string Sha1, uint CurseForge, bool Enabled);
     private readonly ResourceOnlineInformationCache _information = information ?? new();
     public void Dispose() { if (information is null) _information.Dispose(); }
-    public Task<ResourceInstanceContext> ReadAsync(ResourceInstanceQuery query, CancellationToken token) => Task.Run(async () =>
+    public async Task<ResourceInstanceContext> ReadAsync(ResourceInstanceQuery query, CancellationToken token)
+        => (await ReadForInstallAsync(query, token).ConfigureAwait(false)).Context;
+
+    internal Task<ResourceInstallFiles> ReadForInstallAsync(ResourceInstanceQuery query, CancellationToken token) => Task.Run(async () =>
     {
         var edit = await MinecraftInstallEditService.ReadAsync(new(query.Root, query.InstanceId), token).ConfigureAwait(false);
         string instance = Path.Combine(Path.GetFullPath(query.Root), "versions", query.InstanceId);
@@ -24,7 +27,7 @@ public sealed class ResourceInstanceService(ResourceProviderHttp http, ResourceO
         if (!Directory.Exists(mods))
         {
             token.ThrowIfCancellationRequested();
-            return new ResourceInstanceContext(edit.GameVersion, loader, [], null) { GameDirectory = Path.GetDirectoryName(mods)! };
+            return new ResourceInstallFiles(new(edit.GameVersion, loader, [], null) { GameDirectory = Path.GetDirectoryName(mods)! }, []);
         }
         CheckLinks(mods);
         List<Fingerprint> files = [];
@@ -44,10 +47,10 @@ public sealed class ResourceInstanceService(ResourceProviderHttp http, ResourceO
         var installed = files.SelectMany(file => lookups.TryGetValue(file.Sha512, out var value)
             ? value.Files.Select(match => match with { FileName = file.Name, Enabled = file.Enabled }) : []).DistinctBy(f => (f.Source, f.FileName)).ToArray();
         token.ThrowIfCancellationRequested();
-        return new ResourceInstanceContext(edit.GameVersion, loader, installed,
+        return new ResourceInstallFiles(new(edit.GameVersion, loader, installed,
             lookups.Values.Any(value => value.IsStale) ? ResourceOnlineInformationCache.StaleNotice
             : complete && lookups.Values.All(r => r.Complete) ? null : "部分模组暂时无法识别，未识别的项目仍会显示。")
-        { GameDirectory = Path.GetDirectoryName(mods)! };
+        { GameDirectory = Path.GetDirectoryName(mods)! }, files);
     }, token);
     internal async Task<Fingerprint?> ReadFingerprintAsync(FileInfo file, CancellationToken token)
     {
@@ -168,7 +171,7 @@ public sealed class ResourceInstanceService(ResourceProviderHttp http, ResourceO
             ? new(file.Name, size, modified, identity.Sha512, identity.Sha1, identity.CurseForge, Enabled(file.Name)) : null;
     }
     private static bool Enabled(string name) => !name.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase) && !name.EndsWith(".disabled.jar", StringComparison.OrdinalIgnoreCase);
-    private static void CheckLinks(string path)
+    internal static void CheckLinks(string path)
     {
         for (string? current = path; current is not null; current = Path.GetDirectoryName(current))
             if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) throw new IOException("不能读取链接目录中的模组。");

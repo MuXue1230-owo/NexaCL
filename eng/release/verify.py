@@ -14,16 +14,26 @@ def expected_names(version):
             for platform, extensions in FORMATS.items() for arch in ("x64", "arm64") for extension in extensions}
 
 
-def verify(directory, version):
-    from manifest import MANIFEST_NAME, release_channel, write_manifest
+def verify(directory, version, *, required_update=False):
+    from manifest import MANIFEST_NAME, POLICY_NAME, release_channel, write_manifest, update_policy_bytes
     from delta import validate_index
     release_channel(version)
     expected = expected_names(version) | catalog_names(directory, version) | validate_index(directory, version)
     if any(not path.is_file() for path in directory.iterdir()):
         raise ValueError("Distribution contains a non-file entry")
-    actual = {path.name for path in directory.iterdir() if path.name not in ("SHA256SUMS", MANIFEST_NAME)}
+    generated = {"SHA256SUMS", MANIFEST_NAME}
+    if required_update:
+        generated.add(POLICY_NAME)
+    actual = {path.name for path in directory.iterdir() if path.name not in generated}
     if actual != expected:
         raise ValueError(f"Package set mismatch: missing={sorted(expected - actual)}, unexpected={sorted(actual - expected)}")
+    write_manifest(directory, version)
+    if required_update:
+        path = directory / POLICY_NAME
+        if path.is_symlink():
+            raise ValueError("Update policy must be a regular file")
+        path.write_bytes(update_policy_bytes(directory, version))
+        expected.add(POLICY_NAME)
     checksums = []
     for name in sorted(expected):
         path = directory / name
@@ -33,7 +43,6 @@ def verify(directory, version):
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         checksums.append(f"{digest}  {name}\n")
     (directory / "SHA256SUMS").write_text("".join(checksums), encoding="utf-8")
-    write_manifest(directory, version)
 
 
 if __name__ == "__main__":

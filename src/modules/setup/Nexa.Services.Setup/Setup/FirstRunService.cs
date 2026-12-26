@@ -1,5 +1,6 @@
 using Nexa.Services.Files;
 using Nexa.Services.Settings;
+using Nexa.Core;
 using Nexa.Xsr;
 
 namespace Nexa.Services.Setup;
@@ -32,11 +33,16 @@ public sealed class FirstRunService(string defaultDirectory, string locatorPath,
                     string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(command.DataDirectory));
                     string current = Path.TrimEndingDirectorySeparator(Path.GetFullPath(defaultDirectory));
                     var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-                    if (locationLocked && !root.Equals(current, comparison)) throw new IOException("数据位置由环境变量指定，不能在引导中更改。");
+                    if (locationLocked && (!root.Equals(current, comparison) || command.CacheDirectory is not null || command.MinecraftRootDirectory is not null))
+                        throw new IOException("数据位置由环境变量指定，不能在引导中更改。");
                     if (root.Equals(Path.GetPathRoot(root), comparison)) throw new IOException("请选择一个文件夹，不要直接使用磁盘根目录。");
+                    string cache = ValidateDirectory(command.CacheDirectory ?? Path.Combine(root, FolderNames.Cache));
+                    string minecraft = ValidateDirectory(command.MinecraftRootDirectory ?? Path.Combine(root, ".minecraft"));
+                    if (Overlaps(cache, minecraft) || !Admits(root, cache, FolderNames.Cache) || !Admits(root, minecraft, ".minecraft"))
+                        throw new IOException("请分别选择独立的配置、缓存和游戏文件夹。");
+                    ValidateDirectory(root);
                     Directory.CreateDirectory(root);
-                    for (string? ancestor = root; ancestor is not null; ancestor = Path.GetDirectoryName(ancestor))
-                        if ((File.GetAttributes(ancestor) & FileAttributes.ReparsePoint) != 0) throw new IOException("数据目录不能包含符号链接。");
+                    ValidateDirectory(root);
                     if (!root.Equals(current, comparison) && Directory.EnumerateFileSystemEntries(root).Any())
                         throw new IOException("请选择空文件夹，已有数据不会被覆盖或迁移。");
                     string settings = Path.Combine(root, FolderNames.Settings, "settings.json");
@@ -54,14 +60,16 @@ public sealed class FirstRunService(string defaultDirectory, string locatorPath,
                     new LauncherSettingsJsonPort(settings, LauncherDefaults.CreateSchema()).Save(
                         new Dictionary<string, string>(StringComparer.Ordinal) { ["TelemetryExperienceProgram"] = command.Telemetry || Read().TelemetryRequired ? "true" : "false" });
                     token.ThrowIfCancellationRequested();
-                    if (!locationLocked) LauncherStorageLocation.Save(locatorPath, root);
+                    if (!locationLocked) LauncherStorageLocation.Save(locatorPath, root,
+                        PathIdentity.Comparer.Equals(cache, Path.Combine(root, FolderNames.Cache)) ? null : cache,
+                        PathIdentity.Comparer.Equals(minecraft, Path.Combine(root, ".minecraft")) ? null : minecraft);
                     createdSettings = null;
                     createdSettingsFolder = null;
                     Volatile.Write(ref _completed, true);
                     return XsrResult.Success();
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { return XsrResult.Failure(XsrRuntimeErrors.Cancelled()); }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
+                catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
                 { return XsrResult.Failure(new XsrError(XsrErrorKind.Rejected, XsrSemanticId.Parse("setup.save_failed"), error.Message)); }
                 finally
                 {
@@ -70,4 +78,32 @@ public sealed class FirstRunService(string defaultDirectory, string locatorPath,
                 }
             }
         }, token);
+
+    // A data migration owns the whole data root. Keep a custom cache and an existing
+    // game library out of that transaction, and never mix game files with a scratch cache.
+    private static bool Admits(string root, string path, string defaultName) =>
+        PathIdentity.Comparer.Equals(path, Path.Combine(root, defaultName)) || !Overlaps(root, path);
+
+    private static bool Overlaps(string left, string right)
+    {
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return left.Equals(right, comparison) || left.StartsWith(right + Path.DirectorySeparatorChar, comparison)
+            || right.StartsWith(left + Path.DirectorySeparatorChar, comparison);
+    }
+
+    private static string ValidateDirectory(string directory)
+    {
+        if (!Path.IsPathFullyQualified(directory)) throw new IOException("请选择完整的文件夹路径。");
+        string path = PathIdentity.Normalize(directory);
+        if (PathIdentity.Comparer.Equals(path, Path.GetPathRoot(path))) throw new IOException("请选择一个文件夹，不要直接使用磁盘根目录。");
+        for (string? ancestor = path; ancestor is not null; ancestor = Path.GetDirectoryName(ancestor))
+        {
+            FileAttributes attributes;
+            try { attributes = File.GetAttributes(ancestor); }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { continue; }
+            if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != FileAttributes.Directory
+                && !PathIdentity.IsMacOSSystemDirectoryAlias(ancestor)) throw new IOException("请选择实际文件夹，不能使用文件或链接。");
+        }
+        return path;
+    }
 }

@@ -5,7 +5,7 @@ using Nexa.Xsr.State;
 
 namespace Nexa.Services.Minecraft.Management;
 
-public static class InstanceServerListService
+public static partial class InstanceServerListService
 {
     private const int Limit = 8 * 1024 * 1024;
     public static Task<InstanceServerList> ReadAsync(InstanceServerListQuery query, CancellationToken token = default) => Task.Run(async () =>
@@ -71,7 +71,7 @@ public static class InstanceServerListService
         }
         list = new(9, "servers", []) { ListType = 10 }; root.Children.Add(list); return list;
     }
-    private static async Task<(string Revision, ServerNbt Root)> ReadFileAsync(string path, CancellationToken token)
+    private static async Task<(string Revision, ServerNbt Root)> ReadFileAsync(string path, CancellationToken token, Action<byte[]>? capture = null)
     {
         RecoveryBlobStore.CheckLinks(path);
         if (!File.Exists(path)) return ("missing", new(10, "", []));
@@ -79,6 +79,7 @@ public static class InstanceServerListService
         if (file.Length > Limit) throw new InvalidDataException("服务器列表超过 8 MiB。");
         using var raw = new MemoryStream(); await CopyBounded(file, raw, token).ConfigureAwait(false);
         byte[] bytes = raw.ToArray(); string revision = Convert.ToHexString(SHA256.HashData(bytes));
+        capture?.Invoke(bytes);
         if (bytes.Length > 2 && bytes[0] == 31 && bytes[1] == 139)
         {
             raw.Position = 0; using var gzip = new GZipStream(raw, CompressionMode.Decompress); using var unpacked = new MemoryStream();

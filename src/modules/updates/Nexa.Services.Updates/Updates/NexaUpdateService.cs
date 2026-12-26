@@ -9,6 +9,7 @@ namespace Nexa.Services.Updates;
 public sealed class NexaUpdateService(HttpClient http, Rollouts.RolloutService? rollouts = null) : IUpdateTelemetrySource
 {
     public IWorkScheduler? WorkScheduler { get; init; }
+    public IUpdateSignatureVerifier? ReleaseVerifier { get; init; }
     public Action<string, string>? Record { get; set; }
     private const string Origin = "https://api.pcln.top";
     public async Task<XsrResult<NexaUpdateStatus>> CheckAsync(NexaUpdateQuery query, CancellationToken token = default)
@@ -27,7 +28,7 @@ public sealed class NexaUpdateService(HttpClient http, Rollouts.RolloutService? 
                 throw new InvalidDataException("此构建不支持在线更新检查。");
             using IDisposable? admission = WorkScheduler is null ? null
                 : await WorkScheduler.AcquireAsync(WorkPriority.Background, WorkResource.Http, token).ConfigureAwait(false);
-            if (await GitHubUpdateDiscovery.ReadAsync(http, query, current, token).ConfigureAwait(false) is { } published)
+            if (await GitHubUpdateDiscovery.ReadAsync(http, query, current, token, ReleaseVerifier).ConfigureAwait(false) is { } published)
                 return XsrResult.Success(published);
             using var response = await http.GetAsync($"{Origin}/v2/updates/latest?channel={query.Channel}&rid={query.RuntimeIdentifier}{(rollouts is null ? "" : "&rollout=1")}", HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.NoContent) return XsrResult.Success(new NexaUpdateStatus(null));

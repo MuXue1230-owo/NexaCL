@@ -9,7 +9,7 @@ internal sealed partial class ResourcesPageController
         for (int pass = 0; pass < 3; pass++)
         {
             OnFrame(this, EventArgs.Empty);
-            Task[] pending = new Task?[] { _searching, _reading, _favoritesReading, _contextReading, _instanceReading, _sourcePolicyReading }
+            Task[] pending = new Task?[] { _searching, _reading, _favoritesReading, _contextReading, _instanceReading }
                 .Concat(_retainedPages.Values.Select(static page => (Task?)page.Renewal).OfType<Task>())
                 .Concat(_icons.Select(static item => (Task)item.Read))
                 .Concat(_translations.Select(static item => (Task)item.Read))

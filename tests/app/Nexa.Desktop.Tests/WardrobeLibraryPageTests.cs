@@ -180,10 +180,12 @@ internal static partial class Program
         LibraryPump(fixture, () => catalogReads >= 3 && imageReads >= 2 && LibraryVisible(fixture, "WardrobeLibraryItems"));
         AssertTrue(oldImageToken.IsCancellationRequested);
         var currentPreview = FindEntity(fixture.Shell, "WardrobeLibraryCard.302.Preview");
-        string currentKey = fixture.Shell.Tree.GetComponent<XsrUiImage>(currentPreview)!.Raster!.Image.Key;
+        // No cape was returned. The empty slot must never become a player model,
+        // even when a retired skin request returns after the account switch.
+        AssertTrue(fixture.Shell.Tree.GetComponent<XsrUiImage>(currentPreview)!.Raster is null);
         oldImage.SetResult(XsrResult.Success(new AccountWardrobeResolvedTextures("old", null, true, WardrobeDesktopSkin(), null)));
         fixture.Shell.Render(new(810, 1200));
-        AssertEqual(currentKey, fixture.Shell.Tree.GetComponent<XsrUiImage>(currentPreview)!.Raster!.Image.Key);
+        AssertTrue(fixture.Shell.Tree.GetComponent<XsrUiImage>(currentPreview)!.Raster is null);
         var retiredApply = FindEntity(fixture.Shell, "WardrobeLibraryCard.302.Apply");
         fixture.Shell.Stage.Navigation.Replace(launchPage);
         fixture.Shell.Render(new(810, 1200));

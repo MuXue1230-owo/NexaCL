@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <NexaLauncherAssets>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '../../src/app/Nexa.Desktop/Assets'))</NexaLauncherAssets>
+    <NexaLauncherIcons>$(NexaLauncherAssets)</NexaLauncherIcons>
+    <NexaLauncherIcons Condition="'$(XsrVersionChannel)' == 'alpha'">$(NexaLauncherAssets)Distribution/alpha/</NexaLauncherIcons>
+    <NexaLauncherIcons Condition="'$(XsrVersionChannel)' == 'beta'">$(NexaLauncherAssets)Distribution/beta/</NexaLauncherIcons>
+    <ApplicationIcon>$(NexaLauncherIcons)icon.ico</ApplicationIcon>
+  </PropertyGroup>
+</Project>

@@ -7,9 +7,9 @@ namespace Nexa.Services;
 /// <summary>Shared, keyless client for the first-party metadata API. Live responses are operation-scoped.</summary>
 internal static class ResourceCatalogGateway
 {
-    internal const string Unavailable = "Alpha 35 暂不支持 CurseForge，请使用 Modrinth。";
+    internal const string Unavailable = "当前操作无法访问 CurseForge，请检查资源服务设置或稍后重试。";
     internal const string Host = "api.pcln.top";
-    // Alpha 35 ships the direct Modrinth catalog. Only test fixtures inject the preview adapter.
+    // Only the live CurseForge adapter is gated. Modrinth uses NexaUnifiedSource.
     internal static bool Enabled => false;
 
     internal static async Task<JsonDocument> ReadAsync(HttpClient http, string route, CancellationToken token,
@@ -25,6 +25,20 @@ internal static class ResourceCatalogGateway
         if (json is not null) request.Content = new StringContent(json, Encoding.UTF8, "application/json");
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
         if (response.RequestMessage?.RequestUri is { } final && final != url) throw Invalid();
+        if (response.StatusCode == System.Net.HttpStatusCode.Forbidden && response.Content.Headers.ContentLength is not > 4096)
+        {
+            try
+            {
+                using var reason = await ReadBoundedAsync(response, token).ConfigureAwait(false);
+                var record = reason.RootElement;
+                if (record.ValueKind == JsonValueKind.Object && record.TryGetProperty("error", out var code)
+                    && code.ValueKind == JsonValueKind.String && code.GetString() == "provider_disabled"
+                    && record.TryGetProperty("disabled", out var disabled) && disabled.ValueKind == JsonValueKind.Array
+                    && disabled.GetArrayLength() == 1 && disabled[0].ValueKind == JsonValueKind.String && disabled[0].GetString() == "curseforge")
+                    throw new CatalogSourceDisabledException();
+            }
+            catch (JsonException) { }
+        }
         response.EnsureSuccessStatusCode();
         var document = await ReadBoundedAsync(response, token).ConfigureAwait(false);
         try
@@ -79,6 +93,13 @@ internal static class ResourceCatalogGateway
     // another artifact, an expiring link or a different metadata provider.
     internal static void CheckFileRedirect(Uri original, Uri destination)
     {
+        if (McimCatalog.IsMirrorFile(original) || McimCatalog.IsMirrorFile(destination))
+        {
+            if (!McimCatalog.IsMirrorFile(original) || original.AbsolutePath != destination.AbsolutePath ||
+                !McimCatalog.IsDownload(destination, Uri.UnescapeDataString(original.Segments[^1])))
+                throw new InvalidDataException("MCIM 文件跳转未通过校验。");
+            return;
+        }
         if (!IsForgeCdn(original) && !IsForgeCdn(destination)) return;
         if (!IsForgeCdn(original) || original.AbsolutePath != destination.AbsolutePath ||
             !IsApprovedFile(destination.OriginalString, Uri.UnescapeDataString(original.Segments[^1])))
@@ -87,20 +108,34 @@ internal static class ResourceCatalogGateway
 
     private static InvalidDataException Invalid() => new("资源目录的响应、有效期或缓存策略无效。");
 
+    internal const int DocumentLimit = 8 * 1024 * 1024;
+
     internal static async Task<JsonDocument> ReadBoundedAsync(HttpResponseMessage response, CancellationToken token)
     {
-        const int limit = 8 * 1024 * 1024;
-        if (response.Content.Headers.ContentLength > limit) throw new InvalidDataException("资源站响应过大。");
+        if (response.Content.Headers.ContentLength > DocumentLimit) throw new InvalidDataException("资源站响应过大。");
         await using var input = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+        return await ReadBoundedAsync(input, token).ConfigureAwait(false);
+    }
+
+    internal static async Task<JsonDocument> ReadBoundedAsync(Stream input, CancellationToken token,
+        Action<ReadOnlyMemory<byte>>? validate = null)
+    {
+        const int limit = DocumentLimit;
         using var output = new MemoryStream();
         byte[] buffer = new byte[16384];
         while (true)
         {
+            token.ThrowIfCancellationRequested();
             int read = await input.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, limit - output.Length + 1)), token).ConfigureAwait(false);
             if (read == 0) break;
             if (output.Length + read > limit) throw new InvalidDataException("资源站响应过大。");
             output.Write(buffer, 0, read);
         }
-        return JsonDocument.Parse(output.GetBuffer().AsMemory(0, (int)output.Length), new() { MaxDepth = 32 });
+        token.ThrowIfCancellationRequested();
+        var bytes = output.GetBuffer().AsMemory(0, (int)output.Length);
+        validate?.Invoke(bytes);
+        return JsonDocument.Parse(bytes, new() { MaxDepth = 32 });
     }
 }
+
+internal sealed class CatalogSourceDisabledException() : IOException(ResourceCatalogGateway.Unavailable);

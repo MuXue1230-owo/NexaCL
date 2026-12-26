@@ -7,7 +7,8 @@ from pathlib import Path
 
 from delta import canonical_order
 from delta_history import history_publisher, validate_remote_manifest
-from manifest import MANIFEST_NAME, MAXIMUM_MANIFEST_BYTES, release_channel
+from manifest import (MANIFEST_NAME, MAXIMUM_MANIFEST_BYTES, MAXIMUM_POLICY_BYTES, POLICY_NAME,
+                      release_channel, validate_update_policy)
 from release_archive import (ALLOWED, archive_tag, assets, fetch_asset, gh, identifier, matches,
                              recovery, releases, root)
 from sign import gpg, import_public, keyring
@@ -63,16 +64,21 @@ def validate(repository, version, row, directory, *, partial=None):
     remaining = packages.intersection(full)
     if remaining != packages and partial is None:
         raise ValueError("Never retire packages in favor of an incomplete version")
-    inputs = packages | {MANIFEST_NAME, "SHA256SUMS"}
-    if not ({name + ".asc" for name in inputs} | {MANIFEST_NAME, "SHA256SUMS"}) <= set(full):
+    metadata = [MANIFEST_NAME, "SHA256SUMS"]
+    if POLICY_NAME in full or POLICY_NAME + ".asc" in full:
+        metadata.append(POLICY_NAME)
+    inputs = packages | set(metadata)
+    if not ({name + ".asc" for name in inputs} | set(metadata)) <= set(full):
         raise ValueError("Missing verification material")
     signer, key = history_publisher(version)
     with keyring() as home:
         import_public(home, key.read_bytes(), signer)
-        for name in [MANIFEST_NAME, "SHA256SUMS"]:
+        for name in metadata:
             for item in (name, name + ".asc"):
-                fetch_asset(repository, full[item], directory / item, MAXIMUM_MANIFEST_BYTES)
+                limit = MAXIMUM_POLICY_BYTES if item == POLICY_NAME else MAXIMUM_MANIFEST_BYTES
+                fetch_asset(repository, full[item], directory / item, limit)
             verify_publisher(home, directory, name, signer)
+        validate_update_policy(directory, version)
         signed = validate_remote_manifest((directory / MANIFEST_NAME).read_bytes(), version)
         for name in sorted(packages):
             source = full[name] if name in full else partial[name]

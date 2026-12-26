@@ -30,12 +30,15 @@ public sealed class MinecraftLibraryService : IDisposable, IMinecraftLibraryPort
     private readonly string _defaultDirectory;
 
     public MinecraftLibraryService(SettingsService settings, string defaultDirectory, IMinecraftInstanceSource source)
+        : this(settings, defaultDirectory, source, OfficialDirectory) { }
+
+    internal MinecraftLibraryService(SettingsService settings, string defaultDirectory, IMinecraftInstanceSource source, string officialDirectory)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _source = source ?? throw new ArgumentNullException(nameof(source));
         _state = settings.StateStore.Resolve(StateKey);
         _defaultDirectory = NormalizeDirectory(defaultDirectory);
-        _document = Load(_defaultDirectory);
+        _document = Load(_defaultDirectory, NormalizeDirectory(officialDirectory));
         _snapshot = new(0, Array.AsReadOnly(_document.Directories), _document.ActiveDirectory, [], "", false, _configurationError);
         Publish(_snapshot);
     }
@@ -343,7 +346,7 @@ public sealed class MinecraftLibraryService : IDisposable, IMinecraftLibraryPort
         if (result.IsSuccess) _document = document;
         return result;
     }
-    private MinecraftLibraryDocument Load(string fallback)
+    private MinecraftLibraryDocument Load(string fallback, string officialDirectory)
     {
         XsrResult<string> setting = _settings.GetValue<string>(SettingKey);
         if (setting.IsSuccess && !string.IsNullOrWhiteSpace(setting.Value))
@@ -365,7 +368,9 @@ public sealed class MinecraftLibraryService : IDisposable, IMinecraftLibraryPort
             catch (Exception exception) when (exception is JsonException or ArgumentException or NotSupportedException)
             { _configurationError = SettingsErrors.InvalidValue(SettingKey, "the saved library document is invalid or unsupported."); }
         }
-        return new(1, fallback, [new(fallback)]);
+        // Keep the launcher-owned root active. Never create a vanilla profile on discovery.
+        return new(1, fallback, !PathComparer.Equals(fallback, officialDirectory) && Directory.Exists(officialDirectory)
+            ? [new(fallback), new(officialDirectory)] : [new(fallback)]);
     }
     private void Publish(MinecraftLibrarySnapshot snapshot)
     { _snapshot = snapshot with { Revision = _snapshot.Revision + 1 }; _settings.StateStore.Publish(_state, _snapshot); }

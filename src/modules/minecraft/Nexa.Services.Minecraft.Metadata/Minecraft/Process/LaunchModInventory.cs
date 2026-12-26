@@ -20,12 +20,18 @@ public static partial class LaunchModInventoryReader
     internal static Task<LaunchModInventory> ReadSubsetAsync(string directory, IReadOnlySet<string> names, CancellationToken token)
         => ReadDirectoryCoreAsync(directory, names, token);
 
-    private static async Task<LaunchModInventory> ReadDirectoryCoreAsync(string directory, IReadOnlySet<string>? includedNames, CancellationToken token)
+    // Local install diagnostics only. Keep filenames out of the launch inventory and its wire contract.
+    internal static Task<LaunchModInventory> ReadForInstallAsync(string directory, Dictionary<string, string> fileDigests, CancellationToken token)
+        => ReadDirectoryCoreAsync(directory, null, token, fileDigests);
+
+    private static async Task<LaunchModInventory> ReadDirectoryCoreAsync(string directory, IReadOnlySet<string>? includedNames, CancellationToken token,
+        Dictionary<string, string>? fileDigests = null)
     {
         List<LaunchModIdentity> mods = []; int unknown = 0, files = 0, archives = 0; bool complete = true;
         var budget = new ArchiveReadBudget(16 * 1024 * 1024);
         var nestedBudget = new ArchiveReadBudget(64 * 1024 * 1024);
         var hashBudget = new ArchiveReadBudget(2L * 1024 * 1024 * 1024);
+        string? topLevelDigest = null;
         async Task ReadArchiveAsync(Stream input, bool enabled, int depth)
         {
             token.ThrowIfCancellationRequested();
@@ -35,6 +41,7 @@ public static partial class LaunchModInventoryReader
             await ArchiveReadBudget.CopyAsync(input, hashStream, input.Length, 256L * 1024 * 1024, hashBudget, token).ConfigureAwait(false);
             await hashStream.FlushFinalBlockAsync(token).ConfigureAwait(false);
             string digest = Convert.ToHexString(hash.Hash!);
+            if (depth == 0) topLevelDigest = digest;
             input.Position = 0;
             using var zip = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
             string? format = Formats.FirstOrDefault(name => zip.GetEntry(name) is not null);
@@ -118,6 +125,7 @@ public static partial class LaunchModInventoryReader
                 if (includedNames is not null && !includedNames.Contains(Path.GetFileName(path))) continue;
                 bool enabled = path.EndsWith(".jar", StringComparison.OrdinalIgnoreCase);
                 if (!enabled && !path.EndsWith(".jar.disabled", StringComparison.OrdinalIgnoreCase)) continue;
+                if (fileDigests is not null && path.EndsWith(".disabled.jar", StringComparison.OrdinalIgnoreCase)) enabled = false;
                 if (++files > 2048 || mods.Count >= 4096) { complete = false; break; }
                 try
                 {
@@ -125,9 +133,11 @@ public static partial class LaunchModInventoryReader
                     if ((info.Attributes & FileAttributes.ReparsePoint) != 0 || info.Length > 256 * 1024 * 1024) { unknown++; continue; }
                     long length = info.Length, stamp = info.LastWriteTimeUtc.Ticks;
                     await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
+                    topLevelDigest = null;
                     await ReadArchiveAsync(input, enabled, 0).ConfigureAwait(false);
                     info.Refresh();
                     if (!info.Exists || info.Length != length || info.LastWriteTimeUtc.Ticks != stamp) complete = false;
+                    else if (fileDigests is not null && topLevelDigest is not null) fileDigests[info.Name] = topLevelDigest;
                 }
                 catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
                 { unknown++; }

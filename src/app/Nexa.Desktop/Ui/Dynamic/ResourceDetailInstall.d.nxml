@@ -1,0 +1,7 @@
+<nxml-dynamic>
+  <StackPanel Key="ResourceDetailProgress" IsVisible="{data show}" Class="resource-row">
+    <ProgressRing Width="18" Height="18" IsVisible="{data busy}" VerticalAlignment="Center" />
+    <Text Key="ResourceModProgress" Weight="1" Content="{data caption}" Localize="false" MaxLines="1" TrimOverflow="true" LiveSetting="Polite" Class="resource-base resource-status" />
+    <Button Key="ResourceModProblem" IsVisible="{data failed}" Content="安装失败 · 查看原因" Command="ui.resources.action" Class="resource-base resource-button capsule" Label="安装失败 · 查看原因" />
+  </StackPanel>
+</nxml-dynamic>

@@ -21,7 +21,10 @@ public sealed partial class AvaloniaUiShellWindow
     private void InitializeBranding(Stream? fallback)
     {
         PropertyChanged += OnBrandThemeChanged;
-        if (AvaloniaUiBrandImages.TryLoadProduct() is { } images)
+        // Window/tray icons and the 112-DIP close mark need a smaller retained
+        // bitmap than the high-DPI splash. The original theme assets stay intact.
+        string variant = AvaloniaUiBrandImages.ProductVariant(_shell.Version);
+        if (AvaloniaUiBrandImages.TryLoadProduct(variant, decodeWidth: 256) is { } images)
             SetOwnedBuiltinBrandImages(images);
         else if (fallback is not null)
         {
@@ -46,7 +49,7 @@ public sealed partial class AvaloniaUiShellWindow
         if (!ReferenceEquals(previousBuiltin, previousBrand)) previousBuiltin?.Dispose();
     }
 
-    private AvaloniaUiBrandImages? SwapOwnedBrandImages(AvaloniaUiBrandImages images)
+    private AvaloniaUiBrandImages? SwapOwnedBrandImages(AvaloniaUiBrandImages? images)
     {
         AvaloniaUiBrandImages? previous = _brandImages;
         _brandImages = images;

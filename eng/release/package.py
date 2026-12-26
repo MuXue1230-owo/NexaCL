@@ -4,16 +4,49 @@ import fnmatch
 import os
 import plistlib
 import shutil
+import struct
 import subprocess
 import tarfile
 import tempfile
 import time
 from pathlib import Path
 from macos_bundle import bundle_info
-from metadata import LAUNCHER_REPOSITORY
+from metadata import LAUNCHER_REPOSITORY, TAG
 from publish_launcher import module_names
 
 ROOT = Path(__file__).resolve().parents[2]
+ASSETS = ROOT / "src/app/Nexa.Desktop/Assets"
+DISTRIBUTION = ASSETS / "Distribution"
+
+
+def launcher_icons(version):
+    match = TAG.fullmatch(version)
+    if not match:
+        raise ValueError("Expected a canonical launcher version")
+    channel = match.group(5)
+    return DISTRIBUTION / channel if channel else ASSETS
+
+
+def icon_frames(path):
+    """Unpack the original encoded PNG frames without resizing or re-encoding them."""
+    data = path.read_bytes()
+    if struct.unpack_from("<HHH", data) != (0, 1, 7):
+        raise ValueError(f"Invalid product icon directory: {path}")
+    entries = {}
+    for index, size in enumerate((16, 24, 32, 48, 64, 128, 256)):
+        width, height, _, _, _, depth, length, offset = struct.unpack_from("<BBBBHHII", data, 6 + 16 * index)
+        frame = data[offset:offset + length]
+        if ((width or 256) != size or (height or 256) != size or depth != 32 or len(frame) != length
+                or not frame.startswith(b"\x89PNG\r\n\x1a\n") or len(frame) < 26
+                or struct.unpack_from(">II", frame, 16) != (size, size)):
+            raise ValueError(f"Invalid {size}px product icon frame: {path}")
+        entries[size] = frame
+    return entries
+
+
+def verify_launcher_icon(payload, version):
+    if (payload / "Assets/icon.png").read_bytes() != (launcher_icons(version) / "icon.png").read_bytes():
+        raise ValueError("Launcher icon and release channel do not match")
 
 # Match individual path components, case-insensitively on every build runner.
 # Do not blanket-exclude DLL/JSON/XML: they can be runtime libraries or assets.
@@ -93,17 +126,17 @@ def windows(payload, output, work, base, version, prefix, arch):
     from build_windows_shell import build as build_shell
     build_shell(payload, arch)
     iscc = required_tool("NEXA_ISCC")
-    icon = ROOT / "src/app/Nexa.Desktop/Assets/icon.ico"
+    icon = launcher_icons(version) / "icon.ico"
     license_rtf = work / "license.rtf"
     license_text = (ROOT / "LICENSE").read_text(encoding="utf-8").replace('\\', '\\\\').replace('{', '\\{').replace('}', '\\}').replace('\n', '\\par\n')
     license_rtf.write_text('{\\rtf1\\ansi\n' + license_text + '}', encoding="ascii")
     run(iscc, f"/DPayload={payload}", f"/DProductVersion={version}", f"/DNumericVersion={prefix}",
         f"/DInstallArch={'arm64' if arch == 'arm64' else 'x64compatible'}", f"/DOutputDir={output}",
-        f"/DOutputName={base}.setup", f"/DIconPath={icon}", ROOT / "eng/release/windows.iss")
+        f"/DOutputName={base}.setup", f"/DInstallerAssets={DISTRIBUTION}", ROOT / "eng/release/windows.iss")
     run("wix", "build", ROOT / "eng/release/windows.wxs", "-arch", arch,
         "-ext", "WixToolset.UI.wixext", "-ext", "WixToolset.Util.wixext",
         "-d", f"LicenseRtf={license_rtf}", "-d", f"Payload={payload}", "-d", f"NumericVersion={prefix}", "-d", f"IconPath={icon}",
-                "-o", work / "launcher.msi")
+        "-d", f"InstallerAssets={DISTRIBUTION}", "-o", work / "launcher.msi")
     shutil.copy2(work / "launcher.msi", output / f"{base}.msi")
     archive(payload, output / f"{base}.portable.zip", "NexaCL")
 
@@ -179,11 +212,20 @@ def macos(payload, output, work, base, version, prefix, arch):
     resources.mkdir()
     iconset = work / "Launcher.iconset"
     iconset.mkdir()
+    icons = launcher_icons(version)
+    frames = icon_frames(icons / "icon.ico")
+    large = (ASSETS / "Brand" if icons == ASSETS else icons) / "neon-n-light.png"
     for size in (16, 32, 128, 256, 512):
         for scale in (1, 2):
             suffix = "@2x" if scale == 2 else ""
-            run("sips", "-z", size * scale, size * scale, ROOT / "src/app/Nexa.Desktop/Assets/icon.png",
-                "--out", iconset / f"icon_{size}x{size}{suffix}.png", stdout=subprocess.DEVNULL)
+            target = iconset / f"icon_{size}x{size}{suffix}.png"
+            pixels = size * scale
+            if pixels in frames:
+                target.write_bytes(frames[pixels])
+            elif pixels == 512:
+                shutil.copy2(large, target)
+            else:
+                run("sips", "-z", pixels, pixels, large, "--out", target, stdout=subprocess.DEVNULL)
     run("iconutil", "-c", "icns", iconset, "-o", resources / "Launcher.icns")
     for document_icon in (ROOT / "src/app/Nexa.Desktop/Assets/FileTypes").glob("*.icns"):
         shutil.copy2(document_icon, resources / document_icon.name)
@@ -223,7 +265,10 @@ fi
     run("pkgbuild", "--root", package_root, "--component-plist", component_plist,
         "--identifier", "org.nexacl.launcher", "--version", prefix,
         "--install-location", "/", "--ownership", "recommended", "--scripts", scripts, work / "Nexa-component.pkg")
-    run("productbuild", "--distribution", ROOT / "eng/release/macos-distribution.xml",
+    installer_resources = work / "installer-resources"
+    installer_resources.mkdir()
+    (installer_resources / "Installer.png").write_bytes(icon_frames(DISTRIBUTION / "installer.ico")[128])
+    run("productbuild", "--distribution", ROOT / "eng/release/macos-distribution.xml", "--resources", installer_resources,
         "--package-path", work, dmg_source / "NexaCL.pkg")
     create_dmg(dmg_source, output / f"{base}.dmg")
     archive(app, output / f"{base}.portable.tar.gz", app.name)
@@ -243,10 +288,12 @@ def linux(payload, output, work, base, version, prefix, arch):
         path = appdir / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(desktop, encoding="utf-8")
-    for relative in ("nexacl.png", "usr/share/icons/hicolor/256x256/apps/nexacl.png"):
-        path = appdir / relative
+    icons = launcher_icons(version)
+    shutil.copy2(icons / "icon.png", appdir / "nexacl.png")
+    for size, frame in icon_frames(icons / "icon.ico").items():
+        path = appdir / f"usr/share/icons/hicolor/{size}x{size}/apps/nexacl.png"
         path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ROOT / "src/app/Nexa.Desktop/Assets/icon.png", path)
+        path.write_bytes(frame)
     (appdir / "AppRun").write_text('#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\nexec "$HERE/usr/bin/nexacl" "$@"\n', encoding="utf-8")
     (appdir / "AppRun").chmod(0o755)
     run("desktop-file-validate", appdir / "nexacl.desktop")
@@ -297,6 +344,7 @@ def main():
     payload = work / "runtime"
     copy_runtime_payload(args.payload.resolve(), payload)
     validate_payload(payload, platform)
+    verify_launcher_icon(payload, args.version)
     globals()[{"win": "windows", "osx": "macos", "linux": "linux"}[platform]](
         payload, output, work, f"Nexa-{args.version}-{args.rid}", args.version, data["prefix"], arch)
 

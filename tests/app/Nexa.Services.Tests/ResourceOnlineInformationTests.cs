@@ -173,8 +173,8 @@ internal static partial class Program
             using var http = new HttpClient(new ResourceHttp(request =>
             {
                 string body;
-                if (request.RequestUri!.AbsolutePath.Contains("/translate/", StringComparison.Ordinal))
-                { translations++; body = "{\"original\":\"Description\",\"translated\":\"中文资料\"}"; }
+                if (request.RequestUri!.AbsolutePath.EndsWith("/translation", StringComparison.Ordinal))
+                { translations++; return WorkerReply("translation", "\"original\":\"Description\",\"translatedDescription\":\"中文资料\""); }
                 else
                 {
                     posts++;

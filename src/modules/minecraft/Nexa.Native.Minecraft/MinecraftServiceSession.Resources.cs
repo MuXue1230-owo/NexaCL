@@ -46,18 +46,21 @@ internal sealed partial class MinecraftServiceSession
             var installation = _installation ?? throw new InvalidOperationException("Installation is not configured.");
             var region = _installationRegion!;
             _resourceHttp = CreateInstallationHttp(false); _resourceHttp.Timeout = TimeSpan.FromSeconds(45);
-            bool Enabled(ResourceProvider provider) => provider == ResourceProvider.Modrinth && Volatile.Read(ref _resourcePolicy)?.Values
-                .FirstOrDefault(item => item.Key == "network.provider-modrinth")?.Value.Value != "false";
-            _resourceTransport = new(_resourceHttp) { SourcePriority = ResourcePriority, CountryPolicy = region, ProviderEnabled = Enabled };
+            bool Enabled(ResourceProvider provider) => Volatile.Read(ref _resourcePolicy)?.Values
+                .FirstOrDefault(item => item.Key == (provider == ResourceProvider.Modrinth ? "network.provider-modrinth" : "network.provider-curseforge"))?.Value.Value != "false";
+            bool MirrorEnabled() => Volatile.Read(ref _resourcePolicy)?.Values
+                .FirstOrDefault(item => item.Key == "network.provider-mirror")?.Value.Value != "false";
+            _resourceTransport = new(_resourceHttp) { SourcePriority = ResourcePriority, CountryPolicy = region, ProviderEnabled = Enabled, MirrorEnabled = MirrorEnabled };
             string? cache = _catalogCacheDirectory is null ? null : Path.GetDirectoryName(_catalogCacheDirectory);
             _resourceInformation = new(_cache, cache is null ? null : Path.Combine(cache, "resource-information"));
             string? Language() => Volatile.Read(ref _resourcePolicy)?.Values.FirstOrDefault(item => item.Key == "general.language")?.Value.Value;
             _resourceSource = reverse ? new ResourceSource(this) :
                 WorkerResourceCatalog.Compose(_resourceHttp, _resourceTransport, _resourceInformation, Language);
             _resourceTranslations = new(_resourceTransport, _resourceInformation) { Worker = _resourceSource as WorkerResourceCatalog };
-            _resourceIcons = new(_resourceHttp, _cache) { WorkScheduler = _work, SourcePriority = ResourcePriority, CountryPolicy = region };
+            _resourceIcons = new(_resourceHttp, _cache)
+            { WorkScheduler = _work, CountryPolicy = region, ProviderEnabled = Enabled, MirrorEnabled = MirrorEnabled };
             _resourceFavorites = new(favorites);
-            _resourceDownloads = new(_resourceSource, _sessionDownloads, _tasks, _resourceHttp) { SourcePriority = ResourcePriority, CountryPolicy = region };
+            _resourceDownloads = new(_resourceSource, _sessionDownloads, _tasks, _resourceHttp) { SourcePriority = ResourcePriority, CountryPolicy = region, MirrorEnabled = MirrorEnabled };
             _resourceInstances = new(_resourceTransport, _resourceInformation);
             _resourceContent = new(_resourceInstances, _resourceSource, _resourceTranslations);
             _resourceUpdates = new(_resourceContent, _resourceDownloads, _store);
@@ -71,7 +74,7 @@ internal sealed partial class MinecraftServiceSession
         => _resourceSource is IResourceChangelogSource logs ? await logs.ReadChangelogAsync(query, token).ConfigureAwait(false) : new("");
     private async Task<ResourceInstallPlan> PreviewResourcePlanAsync(ResourceModPlanQuery query, CancellationToken token)
         => await new ResourceDependencyPlanner(_resourceSource!) { AutoInstallDependencies = ResourceAutoDependencies() }
-            .PreviewAsync(query.Command, await _resourceInstances!.ReadAsync(query.Command.Instance, token).ConfigureAwait(false), token).ConfigureAwait(false);
+            .PreviewLocalAsync(query.Command, await _resourceInstances!.ReadForInstallAsync(query.Command.Instance, token).ConfigureAwait(false), token).ConfigureAwait(false);
     private async Task InstallResourcePackAsync(ResourceModpackInstallCommand command, CancellationToken token)
     {
         var result = await _resourcePacks!.InstallAsync(command, token).ConfigureAwait(false);
@@ -86,8 +89,11 @@ internal sealed partial class MinecraftServiceSession
     private static bool ExpectedResourceError(int operation, Exception error, CancellationToken token)
     {
         if (error is ResourceFailure) return true;
-        if (operation == MinecraftServiceProtocol.ResourceResourceFavoriteCommand)
-            return error is IOException or UnauthorizedAccessException or ArgumentException;
+        if (operation is MinecraftServiceProtocol.ResourceResourceSearchQuery or MinecraftServiceProtocol.ResourceResourceDetailQuery
+            or MinecraftServiceProtocol.ResourceResourceChangelogQuery)
+            return !token.IsCancellationRequested && (ResourceOnlineInformationCache.Recoverable(error) || error is ArgumentException);
+        if (operation is MinecraftServiceProtocol.ResourceResourceFavoriteCommand or MinecraftServiceProtocol.ResourceRestoreFavorites)
+            return error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException;
         if (operation is MinecraftServiceProtocol.ResourceResourceModpackInstallCommand or MinecraftServiceProtocol.ResourceResourceModpackUpdateCommand
             or MinecraftServiceProtocol.ResourceInspectModpack or MinecraftServiceProtocol.ResourceResourceModpackOnlineQuery or MinecraftServiceProtocol.ResourceResourceModpackPreviewQuery)
             return !token.IsCancellationRequested && (ResourceOnlineInformationCache.Recoverable(error) || error is ArgumentException);
@@ -103,7 +109,9 @@ internal sealed partial class MinecraftServiceSession
         if (error is ResourceFailure failure) return failure.Error;
         string? code = operation switch
         {
-            MinecraftServiceProtocol.ResourceResourceFavoriteCommand => "resources.favorite.failed",
+            MinecraftServiceProtocol.ResourceResourceFavoriteCommand or MinecraftServiceProtocol.ResourceRestoreFavorites => "resources.favorite.failed",
+            MinecraftServiceProtocol.ResourceResourceSearchQuery or MinecraftServiceProtocol.ResourceResourceDetailQuery
+                or MinecraftServiceProtocol.ResourceResourceChangelogQuery => "resources.catalog.failed",
             MinecraftServiceProtocol.ResourceResourceModPlanQuery => "resources.plan.failed",
             MinecraftServiceProtocol.ResourceResourceModInstallCommand => "resources.install.failed",
             MinecraftServiceProtocol.ResourceResourceDownloadCommand => "resources.download.failed",

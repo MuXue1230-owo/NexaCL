@@ -54,6 +54,9 @@ public sealed partial class MinecraftInstallService : IDisposable, IMinecraftIns
     public Func<bool, HttpClient>? HttpClientFactory { get; init; }
     internal bool LiveCatalog { get; init; } = ResourceCatalogGateway.Enabled;
     public RegionalPolicy CountryPolicy { get; init; } = RegionalPolicy.Current;
+    public Func<bool>? IsMcimEnabled { get; init; }
+    private bool CanUseMcim => IsMcimEnabled?.Invoke() == true;
+    private bool CanResolveCurseFiles => LiveCatalog || CanUseMcim;
 
     public MinecraftInstallService(
         TaskCenterService tasks,
@@ -631,7 +634,7 @@ public sealed partial class MinecraftInstallService : IDisposable, IMinecraftIns
         }
         if (addon.Downloads?.FirstOrDefault(InstallCatalogInformationCache.IsLive) is { } selectedLive)
             liveSelection ??= InstallTaskJournal.SelectionDigest(selectedLive);
-        if (liveSelection is not null && (!LiveCatalog || !InstallCatalogService.MayIncludeLive(addon.Kind)))
+        if (liveSelection is not null && (!CanResolveCurseFiles || !InstallCatalogService.MayIncludeLive(addon.Kind)))
             throw new InvalidOperationException("实时资源目录尚未启用，请重新选择附加组件。");
         if (liveSelection is null && addon.Downloads is { Count: > 0 })
         {
@@ -662,10 +665,11 @@ public sealed partial class MinecraftInstallService : IDisposable, IMinecraftIns
             if (version.Downloads is not { Count: > 0 } files) continue;
             if (files.Any(InstallCatalogInformationCache.IsLive))
             {
-                if (!LiveCatalog) continue;
+                if (!CanResolveCurseFiles) continue;
                 foreach (var file in files.Where(InstallCatalogInformationCache.IsLive))
                     if (file.Sha1 is { Length: 40 } hash && hash.All(char.IsAsciiHexDigit) && file.Size > 0 &&
-                        ResourceCatalogGateway.IsApprovedFile(file.Url.AbsoluteUri, file.FileName) &&
+                        (LiveCatalog ? ResourceCatalogGateway.IsApprovedFile(file.Url.AbsoluteUri, file.FileName)
+                            : McimCatalog.IsDownload(file.Url, file.FileName)) &&
                         (liveSelection is null || liveSelection == InstallTaskJournal.SelectionDigest(file)))
                         return [file];
                 continue;

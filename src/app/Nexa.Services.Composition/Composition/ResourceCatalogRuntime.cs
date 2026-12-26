@@ -14,6 +14,7 @@ public sealed class ResourceCatalogRuntime(XsrQueryRouter queries, HttpClient? o
     public ResourceCatalogRuntime(XsrQueryRouter queries, HttpClient? ownedHttp, ResourceIconService? icons = null)
         : this(queries, ownedHttp, icons, null) { }
     public XsrCommandRouter? Commands { get; init; }
+    internal Func<ResourceFavoritesSnapshot, CancellationToken, Task>? RestoreFavorites { get; init; }
     public XsrQueryRouter Queries { get; } = queries;
     public void Dispose() { ownedHttp?.Dispose(); icons?.Dispose(); ownedInformation?.Dispose(); }
 }
@@ -36,24 +37,28 @@ public static class ResourceCatalogRuntimeComposer
         string SourcePriority() => !RegionalPolicy.Current.IsMainlandChina ? "official-first"
             : host?.SettingsPolicy.Read(new()).Value?.Values.FirstOrDefault(item => item.Key == "network.resource-source")?.Value.Value ?? "follow-request";
         bool AutoDependencies() => host?.SettingsPolicy.Read(new()).Value?.Values.FirstOrDefault(item => item.Key == "network.auto-install-dependencies")?.Value.Value != "false";
-        bool Enabled(ResourceProvider provider) => provider == ResourceProvider.Modrinth && host?.SettingsPolicy.Read(new()).Value?.Values
-            .FirstOrDefault(item => item.Key == "network.provider-modrinth")?.Value.Value != "false";
-        var transport = http is null ? null : new ResourceProviderHttp(http) { SourcePriority = SourcePriority, ProviderEnabled = Enabled };
+        bool Enabled(ResourceProvider provider) => host?.SettingsPolicy.Read(new()).Value?.Values
+            .FirstOrDefault(item => item.Key == (provider == ResourceProvider.Modrinth ? "network.provider-modrinth" : "network.provider-curseforge"))?.Value.Value != "false";
+        bool MirrorEnabled() => host?.SettingsPolicy.Read(new()).Value?.Values
+            .FirstOrDefault(item => item.Key == "network.provider-mirror")?.Value.Value != "false";
+        var transport = http is null ? null : new ResourceProviderHttp(http) { SourcePriority = SourcePriority, ProviderEnabled = Enabled, MirrorEnabled = MirrorEnabled };
         var information = new ResourceOnlineInformationCache(host?.SharedStateCache,
             host?.CacheDirectory is null ? null : Path.Combine(host.CacheDirectory, "resource-information"));
         string? Language() => host?.SettingsPolicy.Read(new()).Value?.Values.FirstOrDefault(item => item.Key == "general.language")?.Value.Value;
         source ??= WorkerResourceCatalog.Compose(http!, transport!, information, Language);
         var translations = transport is null ? null : new ResourceTranslationService(transport, information) { Worker = source as WorkerResourceCatalog };
-        ResourceIconService? icons = http is null ? null : new(http, host?.SharedStateCache) { WorkScheduler = host?.Work, SourcePriority = SourcePriority };
+        ResourceIconService? icons = http is null ? null : new(http, host?.SharedStateCache)
+        { WorkScheduler = host?.Work, ProviderEnabled = Enabled, MirrorEnabled = MirrorEnabled };
         XsrQueryRouterBuilder queries = new();
         queries.Register<ResourceNetworkPolicyQuery, ResourceNetworkPolicySnapshot>(ResourceCatalogContract.NetworkPolicy,
             (_, _) => ValueTask.FromResult(XsrResult.Success(new ResourceNetworkPolicySnapshot(SourcePriority(), AutoDependencies(), transport?.LastResolution))));
         queries.Register<ResourceSearchQuery, ResourceSearchResult>(ResourceCatalogContract.Search,
-            async (query, token) => XsrResult.Success(await source.SearchAsync(query, token).ConfigureAwait(false)));
+            (query, token) => ReadCatalogAsync(() => source.SearchAsync(query, token), token));
         queries.Register<ResourceDetailQuery, ResourceDetail>(ResourceCatalogContract.Detail,
-            async (query, token) => XsrResult.Success(await source.DetailAsync(query, token).ConfigureAwait(false)));
+            (query, token) => ReadCatalogAsync(() => source.DetailAsync(query, token), token));
         queries.Register<ResourceChangelogQuery, ResourceChangelog>(ResourceCatalogContract.Changelog,
-            async (query, token) => XsrResult.Success(source is IResourceChangelogSource logs ? await logs.ReadChangelogAsync(query, token).ConfigureAwait(false) : new ResourceChangelog("")));
+            (query, token) => ReadCatalogAsync(() => source is IResourceChangelogSource logs
+                ? logs.ReadChangelogAsync(query, token) : Task.FromResult(new ResourceChangelog("")), token));
         queries.Register<ResourceIconQuery, ResourceIconResult>(ResourceCatalogContract.Icon,
             async (query, token) => XsrResult.Success(icons is null ? new ResourceIconResult(null) : await icons.ReadAsync(query, token).ConfigureAwait(false)));
         queries.Register<ResourceTranslationQuery, ResourceTranslation>(ResourceCatalogContract.Translate,
@@ -66,7 +71,7 @@ public static class ResourceCatalogRuntimeComposer
         { await favorites.SetAsync(command, token).ConfigureAwait(false); return XsrResult.Success(); });
         if (host is not null && http is not null)
         {
-            var downloader = new ResourceDownloadService(source, host.Downloads, host.Tasks, http) { SourcePriority = SourcePriority };
+            var downloader = new ResourceDownloadService(source, host.Downloads, host.Tasks, http) { SourcePriority = SourcePriority, MirrorEnabled = MirrorEnabled };
             var instances = new ResourceInstanceService(transport!, information);
             var content = new ResourceContentOnlineService(instances, source, translations);
             queries.Register<ResourceContentOnlineQuery, ResourceContentOnline>(ResourceCatalogContract.ContentOnline,
@@ -93,7 +98,7 @@ public static class ResourceCatalogRuntimeComposer
                 try
                 {
                     return XsrResult.Success(await new ResourceDependencyPlanner(source) { AutoInstallDependencies = AutoDependencies() }
-                    .PreviewAsync(query.Command, await instances.ReadAsync(query.Command.Instance, token).ConfigureAwait(false), token).ConfigureAwait(false));
+                    .PreviewLocalAsync(query.Command, await instances.ReadForInstallAsync(query.Command.Instance, token).ConfigureAwait(false), token).ConfigureAwait(false));
                 }
                 catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
                 { return XsrResult.Failure<ResourceInstallPlan>(new XsrError(XsrErrorKind.Rejected, XsrSemanticId.Parse("resources.plan.failed"), error.Message)); }
@@ -156,8 +161,23 @@ public static class ResourceCatalogRuntimeComposer
                 { return XsrResult.Failure(new XsrError(XsrErrorKind.Rejected, XsrSemanticId.Parse("resources.download.failed"), error.Message)); }
             });
         }
-        return new(queries.Build(observer ?? new Observer()), http, icons, information) { Commands = commands.Build(observer ?? new Observer()) };
+        return new(queries.Build(observer ?? new Observer()), http, icons, information) { Commands = commands.Build(observer ?? new Observer()), RestoreFavorites = favorites.RestoreAsync };
     }
+    private static async ValueTask<XsrResult<T>> ReadCatalogAsync<T>(Func<Task<T>> read, CancellationToken token)
+    {
+        try { return XsrResult.Success(await read().ConfigureAwait(false)); }
+        catch (Exception error) when (!token.IsCancellationRequested && (ResourceOnlineInformationCache.Recoverable(error) || error is ArgumentException))
+        {
+            string message = error switch
+            {
+                OperationCanceledException => "资源目录连接超时，请重试。",
+                HttpRequestException => "无法连接资源目录，请检查网络或代理设置。",
+                _ => error.Message
+            };
+            return XsrResult.Failure<T>(new(XsrErrorKind.Rejected, XsrSemanticId.Parse("resources.catalog.failed"), message));
+        }
+    }
+
     private sealed class Observer : IXsrDispatchObserver { public void OnCompleted(XsrDispatchObservation observation) { } }
 }
 

@@ -5,9 +5,11 @@ using Nexa.Core.Media;
 namespace Nexa.Xsr.Renderer.Backend.Avalonia;
 
 /// <summary>Bounded dynamic bitmap ownership. Pixel charge is not native/GPU telemetry.</summary>
-internal sealed partial class AvaloniaUiRasterPool(long byteBudget, int entryBudget)
+internal sealed partial class AvaloniaUiRasterPool(long byteBudget, int entryBudget, long idleByteBudget = long.MaxValue)
 {
-    internal static AvaloniaUiRasterPool Shared { get; } = new(64L * 1024 * 1024, 512);
+    // A large image may be needed while visible. Leaving a page must not let
+    // unreferenced artwork retain the entire active-image budget.
+    internal static AvaloniaUiRasterPool Shared { get; } = new(64L * 1024 * 1024, 512, 8L * 1024 * 1024);
     private readonly object _gate = new();
     private readonly Dictionary<Key, Entry> _entries = [];
     private readonly LinkedList<Entry> _idle = [];
@@ -16,6 +18,7 @@ internal sealed partial class AvaloniaUiRasterPool(long byteBudget, int entryBud
     private long _admissionBudget = byteBudget;
     private long? _gpuAvailableBudget;
     private long _bytes;
+    private long _idleBytes;
     private long _revision;
     private long _decodeAttempts;
     private long _disposedBitmaps;
@@ -43,7 +46,12 @@ internal sealed partial class AvaloniaUiRasterPool(long byteBudget, int entryBud
             Key key = new(image.Key, fit, width);
             if (_entries.TryGetValue(key, out Entry? retained))
             {
-                if (retained.Idle is { } idle) { _idle.Remove(idle); retained.Idle = null; }
+                if (retained.Idle is { } idle)
+                {
+                    _idle.Remove(idle);
+                    retained.Idle = null;
+                    _idleBytes -= retained.Bytes;
+                }
                 retained.References++;
                 return new(this, retained);
             }
@@ -135,6 +143,7 @@ internal sealed partial class AvaloniaUiRasterPool(long byteBudget, int entryBud
     private void Remove(Entry entry)
     {
         _idle.Remove(entry.Idle!);
+        _idleBytes -= entry.Bytes;
         _entries.Remove(entry.Identity);
         _bytes -= entry.Bytes;
         _revision++;
@@ -148,8 +157,10 @@ internal sealed partial class AvaloniaUiRasterPool(long byteBudget, int entryBud
         {
             if (--entry.References != 0) return;
             entry.Idle = _idle.AddLast(entry);
+            _idleBytes += entry.Bytes;
             _revision++;
-            while (_bytes > _admissionBudget && _idle.First is { } oldest) Remove(oldest.Value);
+            while ((_bytes > _admissionBudget || _idleBytes > idleByteBudget) && _idle.First is { } oldest)
+                Remove(oldest.Value);
         }
     }
 

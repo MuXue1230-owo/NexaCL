@@ -365,7 +365,12 @@ internal static partial class Program
                 new(new(16, 24, 32), new(240, 245, 250), new(34, 210, 140))).Snapshot();
             using var card = new AvaloniaUiStartupCard(text => text);
             card.SetThemeSnapshot(snapshot); card.ApplyAppearance(false, "2.0.0.alpha.6");
+            AssertTrue(card.Background is null);
+            var pill = card.GetVisualDescendants().OfType<Border>().Single(border => border.Child is Grid);
+            AssertEqual(Color.FromRgb(16, 24, 32), ((SolidColorBrush)AssertNotNull(pill.Background)).Color);
+            card.SetStage("Startup failed", true, true);
             AssertEqual(Color.FromRgb(16, 24, 32), ((SolidColorBrush)AssertNotNull(card.Background)).Color);
+            card.SetStage("Retry", false, false);
             AssertTrue(card.ProductIcon is not null);
             card.ApplySplashMotion(AvaloniaUiThemeSplashMotion.Breathe, false);
             AssertTrue(AvaloniaUiMotion.CaptureDiagnostics().ActiveTracks > 0);

@@ -52,6 +52,12 @@ public sealed partial class NativeMinecraftClient
         using var reader = new ServiceWireReader(bytes);
         var error = reader.XsrError(); reader.End(); return error is null ? XsrResult.Success() : XsrResult.Failure(error);
     }
+    public async ValueTask<XsrResult> DispatchInstanceRoomServerCommandAsync(InstanceRoomServerCommand value, CancellationToken token = default)
+    {
+        byte[] bytes = await InvokeAsync(MinecraftServiceProtocol.ManageInstanceRoomServerCommand, writer => writer.InstanceRoomServerCommand(value), token).ConfigureAwait(false);
+        using var reader = new ServiceWireReader(bytes);
+        var error = reader.XsrError(); reader.End(); return error is null ? XsrResult.Success() : XsrResult.Failure(error);
+    }
     public async ValueTask<XsrResult> DispatchInstanceServerListSaveCommandAsync(InstanceServerListSaveCommand value, CancellationToken token = default)
     {
         byte[] bytes = await InvokeAsync(MinecraftServiceProtocol.ManageInstanceServerListSaveCommand, writer => writer.InstanceServerListSaveCommand(value), token).ConfigureAwait(false);

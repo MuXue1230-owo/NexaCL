@@ -18,11 +18,16 @@ The current launcher commit identifies the application under test.
 Check both Sidecar reference files and the launcher package manifest before
 changing either lock. Updating the ABI requires reviewing both Sidecars together.
 
-Market 1.2.1 uses the Host's new action icons and keyboard hints. Its
-independent update requires at least 2.0.0.alpha.36. Alpha 35 keeps Market
-1.2.0 until the launcher is upgraded. The Plugin Worker still requires
-2.0.0.alpha.35 for the store delivery public key and permission dialogs.
-Alpha 34 keeps its original Market 1.1.2.
+Market 1.3.0 and Plugin 0.2.0-alpha.15 move plugin management into the
+store. Only Market publishes the entry. Missing or incompatible Plugin
+runtimes leave the store usable with installation unavailable. Both updates
+require NexaCL 2.0.0.alpha.37 so older launchers keep their navigation and
+cannot apply only one half of the change. The Host ABI stays pinned.
+The minimum identifies a compatibility boundary for the next build and does
+not initiate a release.
+
+Alpha 36 keeps Market 1.2.1 and Plugin 0.2.0-alpha.14. Alpha 35 keeps
+Market 1.2.0 and Alpha 34 keeps its original Market 1.1.2.
 
 ## Verify the three repositories without publishing
 

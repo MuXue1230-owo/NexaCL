@@ -73,6 +73,7 @@
     <Node Recipe="Text" Kind="ResourceTerm" Key="modpack.install" Content="安装整合包" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="modpack.select-root" Content="请先选择游戏目录，再安装整合包。" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="modpack.failed" Content="整合包安装失败。" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="mod.source" Content="文件原站" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="mod.queued" Content="等待安装" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="mod.planning" Content="正在检查依赖…" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="mod.selecting" Content="选择可选依赖" />
@@ -80,6 +81,8 @@
     <Node Recipe="Text" Kind="ResourceTerm" Key="mod.installed" Content="已安装" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="mod.failed" Content="安装失败 · 查看原因" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="mod.error" Content="模组安装失败" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="mod.retry" Content="重试" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="mod.versions" Content="选择版本" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="mod.close" Content="关闭" />
   </Page>
 </nxml-page>

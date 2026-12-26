@@ -11,25 +11,32 @@ namespace Nexa.Xsr.Renderer.Backend.Avalonia;
 /// <summary>Bounded native startup decoration using the shared presentation clock.</summary>
 internal sealed class AvaloniaUiStartupCard : Border, IDisposable
 {
-    internal const double WindowWidth = 480;
-    internal const double LoadingHeight = 272;
-    internal const double FailureHeight = 384;
-    internal const double PassiveHeight = 230;
+    internal const double WindowWidth = 384;
+    internal const double LoadingHeight = 276;
+    internal const double FailureHeight = 356;
+    internal const double PassiveHeight = LoadingHeight;
+    private const double MarkSize = 188;
+    private static readonly BoxShadows Shadow = new(new BoxShadow
+        { Blur = 16, OffsetY = 4, Color = Color.FromArgb(42, 0, 22, 32) });
 
-    private readonly AvaloniaUiBrandImages? _brand = AvaloniaUiBrandImages.TryLoadProduct();
+    private AvaloniaUiBrandImages? _brand;
+    private string _productVariant;
     private readonly Bitmap? _fallback;
     private AvaloniaUiBrandImages? _themeBrand;
     private AvaloniaUiThemeStartupSnapshot? _themeSnapshot;
     private AvaloniaUiThemeSplashMotion _splashMotion;
     private bool _splashReduced;
     private readonly Image _mark;
-    private readonly TextBlock _name, _edition, _version, _stage;
-    private readonly Border _rail;
+    private readonly TextBlock _name, _version, _stage;
+    private readonly StackPanel _identity;
+    private readonly Border _statusSurface;
+    private IBrush? _surface, _outline;
     private readonly AvaloniaUiProgressRing _statusRing;
     private readonly Grid _status;
     private readonly ScrollViewer _stageViewport;
     private readonly StackPanel _buttons;
-    private readonly Button _cancel, _retry, _logLink;
+    private readonly Button _cancel, _dismiss, _retry, _logLink;
+    private readonly bool _canCancel;
     private readonly TextBlock _logLabel;
     private string? _failureLog;
     private Func<string, string> _localize;
@@ -39,15 +46,15 @@ internal sealed class AvaloniaUiStartupCard : Border, IDisposable
     internal WindowIcon? ProductIcon => (_themeBrand ?? _brand)?.ResolveIcon(_dark);
 
     internal AvaloniaUiStartupCard(Func<string, string> localize, Action? cancel = null,
-        Action? retry = null, Stream? fallback = null, Action? openLog = null)
+        Action? retry = null, Stream? fallback = null, Action? openLog = null, string productVersion = "")
     {
         _localize = localize;
+        _canCancel = cancel is not null;
+        _productVariant = AvaloniaUiBrandImages.ProductVariant(productVersion);
+        _brand = AvaloniaUiBrandImages.TryLoadProduct(_productVariant);
         if (_brand is null && fallback is not null) _fallback = new Bitmap(fallback);
         Margin = new Thickness(12);
-        Padding = new Thickness(22);
         CornerRadius = new CornerRadius(22);
-        BorderThickness = new Thickness(1);
-        BoxShadow = new BoxShadows(new BoxShadow { Blur = 20, OffsetY = 6, Color = Color.FromArgb(42, 0, 22, 32) });
         var family = AvaloniaUiTypefaceCache.GetDefault(FontWeight.Normal).FontFamily;
         TextBlock Text(string text, double size, FontWeight weight = default) => new()
         {
@@ -57,49 +64,72 @@ internal sealed class AvaloniaUiStartupCard : Border, IDisposable
             FontWeight = weight == default ? FontWeight.Normal : weight,
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
-        _mark = new Image { Width = 76, Height = 76, Stretch = Stretch.Uniform, IsHitTestVisible = false };
+        _mark = new Image { Width = MarkSize, Height = MarkSize, Stretch = Stretch.Uniform, IsHitTestVisible = false };
         AutomationProperties.SetName(_mark, "NexaCL");
-        _name = Text("NexaCL", 28, FontWeight.SemiBold);
-        _edition = Text("Firefly", 12, FontWeight.Medium);
-        _version = Text("", 11);
-        var identity = new StackPanel
+        _name = Text("NexaCL", 23, FontWeight.SemiBold);
+        _version = Text("", 12);
+        _identity = new StackPanel
         {
-            Spacing = 4,
+            Spacing = 2,
+            Margin = new Thickness(12, 0, 0, 0),
+            IsVisible = false,
             VerticalAlignment = VerticalAlignment.Center,
-            Children = { _name, _edition, _version },
+            Children = { _name, _version },
         };
-        Grid.SetColumn(identity, 1);
+        Grid.SetColumn(_identity, 1);
         Header = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("92,*"),
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
             Background = Brushes.Transparent,
-            Children = { _mark, identity }
+            Children = { _mark, _identity }
         };
-        _rail = new Border { Height = 2, CornerRadius = new CornerRadius(1), IsHitTestVisible = false };
         _statusRing = new AvaloniaUiProgressRing
         {
-            Width = 24,
-            Height = 24,
+            Width = 18,
+            Height = 18,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _stage = Text(localize(_stageSource), 12);
-        _stage.TextWrapping = TextWrapping.Wrap;
-        _stage.TextTrimming = TextTrimming.None;
+        _stage = Text(localize(_stageSource), 13, FontWeight.Medium);
+        _stage.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetLiveSetting(_stage, AutomationLiveSetting.Polite);
         _stageViewport = new ScrollViewer
         {
             Content = _stage,
-            Height = 42,
+            Height = 24,
             HorizontalScrollBarVisibility = global::Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
-            VerticalScrollBarVisibility = global::Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = global::Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
             VerticalAlignment = VerticalAlignment.Center,
         };
         Grid.SetColumn(_stageViewport, 1);
+        _dismiss = new Button
+        {
+            Content = "×",
+            FontSize = 18,
+            Width = 32,
+            Height = 32,
+            Margin = new Thickness(8, 0, 0, 0),
+            Padding = new Thickness(0),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            CornerRadius = new CornerRadius(16),
+            BorderThickness = new Thickness(0),
+            Background = Brushes.Transparent,
+            IsVisible = _canCancel
+        };
+        AutomationProperties.SetName(_dismiss, localize("取消并退出"));
+        ToolTip.SetTip(_dismiss, localize("取消并退出"));
+        _dismiss.Click += (_, _) => cancel?.Invoke();
+        Grid.SetColumn(_dismiss, 2);
         _status = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("40,*"),
-            Children = { _statusRing, _stageViewport },
+            ColumnDefinitions = new ColumnDefinitions("28,*,Auto"),
+            Children = { _statusRing, _stageViewport, _dismiss },
+        };
+        _statusSurface = new Border
+        {
+            CornerRadius = new CornerRadius(22),
+            Child = _status
         };
         _cancel = new Button
         {
@@ -143,18 +173,18 @@ internal sealed class AvaloniaUiStartupCard : Border, IDisposable
             Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Right,
             Spacing = 8,
-            IsVisible = cancel is not null,
+            IsVisible = false,
             Children = { _retry, _cancel }
         };
-        // Keep the identity header as the native drag region. Recovery buttons and
-        // the scrollable hint remain outside it, aligned with the identity column.
-        var details = new StackPanel
+        // The artwork remains a drag region. The status pill and recovery controls
+        // receive their own pointer events, including when retrying a failed start.
+        Child = new StackPanel
         {
-            Spacing = 14,
-            Margin = new Thickness(92, 0, 0, 0),
-            Children = { _rail, _status, _logLink, _buttons },
+            VerticalAlignment = VerticalAlignment.Center,
+            Spacing = 10,
+            Children = { Header, _statusSurface, _logLink, _buttons },
         };
-        Child = new StackPanel { Spacing = 14, Children = { Header, details } };
+        ApplyLayout();
     }
 
     internal void ApplySplashMotion(AvaloniaUiThemeSplashMotion motion, bool reducedMotion)
@@ -168,10 +198,10 @@ internal sealed class AvaloniaUiStartupCard : Border, IDisposable
         if (motion == AvaloniaUiThemeSplashMotion.Breathe) Breathe(lower: true);
         else if (motion == AvaloniaUiThemeSplashMotion.Draw)
         {
-            var clip = new RectangleGeometry(new Rect(0, 0, 0, 76)); _mark.Clip = clip;
+            var clip = new RectangleGeometry(new Rect(0, 0, 0, _mark.Height)); _mark.Clip = clip;
             double progress = 0;
             AvaloniaUiMotion.Animate(this, "theme-splash-draw", () => progress,
-                value => { progress = value; clip.Rect = new Rect(0, 0, 76 * value, 76); }, 1, 600,
+                value => { progress = value; clip.Rect = new Rect(0, 0, _mark.Width * value, _mark.Height); }, 1, 600,
                 completed: () => { if (!_disposed && _splashMotion == motion) _mark.Clip = null; },
                 reducedMotion: () => _splashReduced || _disposed);
         }
@@ -202,38 +232,75 @@ internal sealed class AvaloniaUiStartupCard : Border, IDisposable
     internal void ApplyAppearance(bool dark, string version)
     {
         _dark = dark;
+        string variant = AvaloniaUiBrandImages.ProductVariant(version);
+        AvaloniaUiBrandImages? retired = null;
+        if (_productVariant != variant && AvaloniaUiBrandImages.TryLoadProduct(variant) is { } replacement)
+        {
+            retired = _brand;
+            _brand = replacement;
+            _productVariant = variant;
+        }
         _mark.Source = (_themeBrand ?? _brand)?.Resolve(dark) ?? _fallback;
+        retired?.Dispose();
         Color surface = dark ? Color.FromRgb(13, 26, 36) : Color.FromRgb(248, 252, 255);
-        Color lower = dark ? Color.FromRgb(9, 20, 29) : Color.FromRgb(232, 243, 250);
         Color mint = dark ? Color.FromRgb(80, 229, 195) : Color.FromRgb(14, 126, 134);
-        Color cyan = dark ? Color.FromRgb(48, 187, 239) : Color.FromRgb(38, 125, 194);
-        Background = Gradient(surface, lower, vertical: true);
-        BorderBrush = Gradient(Color.FromArgb(dark ? (byte)90 : (byte)100, mint.R, mint.G, mint.B),
-            Color.FromArgb(45, cyan.R, cyan.G, cyan.B));
-        _rail.Background = Gradient(mint, cyan);
+        _surface = new SolidColorBrush(surface);
+        _outline = new SolidColorBrush(dark ? Color.FromRgb(46, 65, 78) : Color.FromRgb(196, 216, 227));
         _name.Foreground = new SolidColorBrush(dark ? Color.FromRgb(231, 244, 249) : Color.FromRgb(25, 48, 64));
-        _edition.Foreground = new SolidColorBrush(mint);
+        _logLabel.Foreground = new SolidColorBrush(mint);
         _version.Foreground = new SolidColorBrush(dark ? Color.FromRgb(137, 166, 181) : Color.FromRgb(95, 119, 137));
         _version.Text = "v" + version;
-        string[] parts = version.Split('.');
-        _edition.Text = parts.Length == 5 && parts[3] is "alpha" or "beta"
-            ? "Firefly " + (parts[3] == "alpha" ? "Alpha " : "Beta ") + parts[4] : "Firefly";
-        _cancel.Background = Brushes.Transparent;
-        _cancel.BorderBrush = new SolidColorBrush(dark ? Color.FromRgb(46, 65, 78) : Color.FromRgb(196, 216, 227));
-        _cancel.Foreground = _version.Foreground;
-        _retry.Background = new SolidColorBrush(dark ? Color.FromRgb(20, 65, 70) : Color.FromRgb(210, 241, 244));
-        _retry.Foreground = _name.Foreground;
-        _logLabel.Foreground = _edition.Foreground;
+        ToolTip.SetTip(Header, "NexaCL " + _version.Text);
         if (_themeSnapshot?.Colors is { } colors)
         {
-            Background = ThemeBrush(colors.Background);
+            _surface = ThemeBrush(colors.Background);
+            _outline = ThemeBrush(colors.Accent with { Alpha = 90 });
             _name.Foreground = ThemeBrush(colors.Foreground);
-            _edition.Foreground = ThemeBrush(colors.Accent);
-            _rail.Background = ThemeBrush(colors.Accent);
+            _logLabel.Foreground = ThemeBrush(colors.Accent);
             _version.Foreground = ThemeBrush(colors.Foreground with { Alpha = 180 });
         }
-        _logLabel.Foreground = _edition.Foreground;
+        _dismiss.Foreground = _version.Foreground;
+        _cancel.Background = Brushes.Transparent;
+        _cancel.BorderBrush = _outline;
+        _cancel.Foreground = _name.Foreground;
+        _retry.Background = _logLabel.Foreground;
+        _retry.Foreground = _surface;
+        ApplyLayout();
         ApplyStatus();
+    }
+
+    private void ApplyLayout()
+    {
+        // The normal splash is a single floating brand mark. Expand into a full
+        // card only for recovery; never obscure a long diagnostic by ellipsizing it.
+        bool hasArtwork = _mark.Source is not null;
+        bool showIdentity = _failed || !hasArtwork;
+        _mark.IsVisible = hasArtwork;
+        _mark.Width = _mark.Height = _failed ? 56 : MarkSize;
+        _identity.IsVisible = showIdentity;
+        Header.ColumnDefinitions[0].Width = showIdentity ? GridLength.Auto : GridLength.Star;
+        Header.ColumnDefinitions[1].Width = showIdentity ? GridLength.Star : GridLength.Auto;
+        Header.HorizontalAlignment = !hasArtwork ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+        Background = showIdentity ? _surface : null;
+        BorderBrush = showIdentity ? _outline : null;
+        BorderThickness = new Thickness(showIdentity ? 1 : 0);
+        Padding = new Thickness(showIdentity ? 20 : 0);
+        BoxShadow = showIdentity ? Shadow : default;
+        _statusSurface.Background = showIdentity ? null : _surface;
+        _statusSurface.BorderBrush = showIdentity ? null : _outline;
+        _statusSurface.BorderThickness = new Thickness(showIdentity ? 0 : 1);
+        _statusSurface.BoxShadow = showIdentity ? default : Shadow;
+        _statusSurface.Padding = showIdentity ? default : new Thickness(16, 5, _canCancel ? 5 : 16, 5);
+        _statusSurface.HorizontalAlignment = showIdentity ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
+        _statusSurface.MaxWidth = showIdentity ? double.PositiveInfinity : 288;
+        _stage.TextWrapping = _failed ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        _stage.TextTrimming = _failed ? TextTrimming.None : TextTrimming.CharacterEllipsis;
+        _stageViewport.Height = _failed ? 120 : 24;
+        _stageViewport.VerticalScrollBarVisibility = _failed
+            ? global::Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
+            : global::Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled;
+        _buttons.IsVisible = _cancel.IsVisible = _canCancel && _failed;
+        _dismiss.IsVisible = _canCancel && !_failed;
     }
 
     private static SolidColorBrush ThemeBrush(XsrUiColor color) => new SolidColorBrush(Color.FromArgb(color.Alpha, color.Red, color.Green, color.Blue));
@@ -241,12 +308,11 @@ internal sealed class AvaloniaUiStartupCard : Border, IDisposable
     internal void SetStage(string stage, bool failed, bool canRetry)
     {
         _stageSource = stage;
-        _failed = failed;
+        if (_failed != failed) { _failed = failed; ApplyLayout(); }
         AutomationProperties.SetLiveSetting(_stage, failed ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
         string display = _localize(stage);
         _stage.Text = display.Length <= 1024 ? display : display[..1024];
-        _stageViewport.Height = failed ? 108 : 42;
-        _status.ColumnDefinitions[0].Width = new GridLength(40);
+        ToolTip.SetTip(_stageViewport, failed ? null : _stage.Text);
         _stageViewport.Offset = default;
         _retry.IsVisible = canRetry;
         _retry.IsEnabled = canRetry;
@@ -267,10 +333,10 @@ internal sealed class AvaloniaUiStartupCard : Border, IDisposable
     {
         Color ink = _failed ? (_dark ? Color.FromRgb(255, 186, 130) : Color.FromRgb(153, 74, 24))
             : _dark ? Color.FromRgb(179, 206, 219) : Color.FromRgb(74, 101, 121);
-        _stage.Foreground = new SolidColorBrush(ink);
-        _statusRing.Ink = _edition.Foreground ?? Brushes.DodgerBlue;
+        _stage.Foreground = !_failed || _themeSnapshot?.Colors is not null ? _name.Foreground : new SolidColorBrush(ink);
+        _statusRing.Ink = _logLabel.Foreground ?? Brushes.DodgerBlue;
         _statusRing.Failed = _failed;
-        _statusRing.Ink = _failed ? new SolidColorBrush(ink) : _statusRing.Ink;
+        if (_failed && _themeSnapshot?.Colors is null) _statusRing.Ink = new SolidColorBrush(ink);
         _statusRing.IsVisible = true;
         _statusRing.UpdateMotion();
     }
@@ -279,17 +345,12 @@ internal sealed class AvaloniaUiStartupCard : Border, IDisposable
     {
         _localize = localize;
         _cancel.Content = localize("取消并退出");
+        AutomationProperties.SetName(_dismiss, localize("取消并退出"));
+        ToolTip.SetTip(_dismiss, localize("取消并退出"));
         _retry.Content = localize("重试");
         SetFailureLog(_failureLog);
         SetStage(_stageSource, _failed, _retry.IsVisible);
     }
-
-    private static LinearGradientBrush Gradient(Color from, Color to, bool vertical = false) => new()
-    {
-        StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-        EndPoint = new RelativePoint(vertical ? 0 : 1, vertical ? 1 : 0, RelativeUnit.Relative),
-        GradientStops = [new GradientStop(from, 0), new GradientStop(to, 1)],
-    };
 
     public void Dispose()
     {

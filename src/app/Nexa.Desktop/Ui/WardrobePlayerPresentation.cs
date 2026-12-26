@@ -25,7 +25,7 @@ internal static class WardrobePlayerPresentation
     };
 
     public static XsrUiRasterImage Player(PngImage? skin, PngImage? cape, bool slim,
-        WardrobePlayerView view = WardrobePlayerView.Isometric)
+        WardrobePlayerView view = WardrobePlayerView.Isometric, XsrUiOrbit? orbit = null, bool spotlight = false)
     {
         skin = IsSkin(skin) ? skin! : slim ? Alex.Value : Steve.Value;
         bool modern = skin.Height == skin.Width;
@@ -50,22 +50,48 @@ internal static class WardrobePlayerPresentation
             AddBox(geometry, new Box(-4, 0, -2, 0, 12, 2).Expanded(.25), Limb(0, 32, 4), skin, true);
             AddBox(geometry, new Box(0, 0, -2, 4, 12, 2).Expanded(.25), Limb(0, 48, 4), skin, true);
         }
-        if (cape is not null)
-            AddBox(geometry, new(-5, 6.5, -2.8, 5, 22.5, -2.25),
-                new(new(0, 1, 1, 16), new(11, 1, 1, 16), new(1, 0, 10, 1), new(11, 0, 10, 1), new(1, 1, 10, 16), new(12, 1, 10, 16)), cape, false);
+        if (cape is not null) AddBox(geometry, new(-5, 7.5, -3.25, 5, 23.5, -2.25), CapeUvs, cape, false);
+        return Render(skin, geometry, view, orbit, player: true, spotlight);
+    }
 
-        Vertex camera = Camera(view);
+    // Cape cards have no player geometry or fallback skin. An unloaded/invalid cape
+    // keeps the image placeholder instead of displaying an unrelated default character.
+    public static XsrUiRasterImage? Cape(PngImage? cape, WardrobePlayerView view = WardrobePlayerView.Isometric,
+        XsrUiOrbit? orbit = null)
+    {
+        if (!IsCape(cape)) return null;
+        List<Face> geometry = new(6);
+        AddBox(geometry, new(-5, 0, -.5, 5, 16, .5), CapeUvs, cape!, false);
+        return Render(cape!, geometry, view, orbit, player: false, spotlight: false);
+    }
+
+    private static FaceUvs CapeUvs => new(new(0, 1, 1, 16), new(11, 1, 1, 16), new(1, 0, 10, 1),
+        new(11, 0, 10, 1), new(1, 1, 10, 16), new(12, 1, 10, 16));
+
+    private static XsrUiRasterImage Render(PngImage atlas, List<Face> geometry, WardrobePlayerView view,
+        XsrUiOrbit? orbit, bool player, bool spotlight)
+    {
+        // Orthographic orbit camera. Reproject every cuboid face from its 3D coordinates
+        // on input, including independent modern skin layers. At rest the recipe is reused.
+        var (yaw, pitch) = Angles(view);
+        yaw += orbit?.Yaw ?? 0;
+        pitch = Math.Clamp(pitch + (orbit?.Pitch ?? 0), -Math.PI / 2, Math.PI / 2);
+        var (sinYaw, cosYaw) = Math.SinCos(yaw);
+        var (sinPitch, cosPitch) = Math.SinCos(pitch);
+        Vertex camera = new(sinYaw * cosPitch, sinPitch, cosYaw * cosPitch);
+        XsrUiPoint Project(Vertex v) => new(cosYaw * v.X - sinYaw * v.Z,
+            sinPitch * (sinYaw * v.X + cosYaw * v.Z) - cosPitch * v.Y);
         Face[] visible = geometry.Where(face => Dot(face.Normal, camera) > .0001)
             .OrderBy(face => Dot(face.Center, camera)).ToArray();
         double left = double.PositiveInfinity, right = double.NegativeInfinity;
         double top = double.PositiveInfinity, bottom = double.NegativeInfinity;
         foreach (Face face in visible)
         {
-            Include(Project(face.Origin, view)); Include(Project(face.Across, view));
-            Include(Project(face.Down, view)); Include(Project(face.Across + face.Down - face.Origin, view));
+            Include(Project(face.Origin)); Include(Project(face.Across));
+            Include(Project(face.Down)); Include(Project(face.Across + face.Down - face.Origin));
         }
-        bool ground = view is not (WardrobePlayerView.Top or WardrobePlayerView.Bottom);
-        XsrUiPoint shadow = Project(new(0, -.45, 0), view);
+        bool ground = player && cosPitch > .4;
+        XsrUiPoint shadow = Project(new(0, -.45, 0));
         if (ground) { Include(new(shadow.X - 6.5, shadow.Y - 1.1)); Include(new(shadow.X + 6.5, shadow.Y + 1.1)); }
         const double padding = .03575;
         double scale = Math.Min((Aspect - padding * 2) / (right - left), (1 - padding * 2) / (bottom - top));
@@ -74,9 +100,9 @@ internal static class WardrobePlayerPresentation
         List<XsrUiImageLayer> layers = new(visible.Length);
         foreach (Face face in visible)
         {
-            XsrUiPoint origin = Canvas(Project(face.Origin, view));
-            XsrUiPoint across = Canvas(Project(face.Across, view));
-            XsrUiPoint down = Canvas(Project(face.Down, view));
+            XsrUiPoint origin = Canvas(Project(face.Origin));
+            XsrUiPoint across = Canvas(Project(face.Across));
+            XsrUiPoint down = Canvas(Project(face.Down));
             double ax = across.X - origin.X, ay = across.Y - origin.Y;
             double dx = down.X - origin.X, dy = down.Y - origin.Y;
             if (face.Texture.Flip)
@@ -87,16 +113,20 @@ internal static class WardrobePlayerPresentation
             var source = face.Texture.Region;
             layers.Add(new(new(source.X * pixels, source.Y * pixels, source.Width * pixels, source.Height * pixels), default)
             {
-                SourceImage = ReferenceEquals(face.Image, skin) ? null : face.Image,
+                SourceImage = ReferenceEquals(face.Image, atlas) ? null : face.Image,
                 Transform = new(ax, ay, dx, dy, origin.X, origin.Y),
                 Shade = face.Overlay ? XsrUiImageShade.None : Shade(face.Normal),
             });
         }
-        IReadOnlyList<XsrUiImageEllipse> ellipses = ground
-            ? Array.AsReadOnly(new[] { new XsrUiImageEllipse(new((shadow.X * scale + offsetX - 6.5 * scale) / Aspect,
-                shadow.Y * scale + offsetY - 1.1 * scale, 13 * scale / Aspect, 2.2 * scale), 0x22000000) })
-            : Array.Empty<XsrUiImageEllipse>();
-        return new(skin, layers.AsReadOnly()) { AspectRatio = Aspect, BackgroundEllipses = ellipses };
+        List<XsrUiImageEllipse> ellipses = new(3);
+        if (spotlight)
+        {
+            ellipses.Add(new(new(0, .14, 1, Aspect), 0x102486FA));
+            ellipses.Add(new(new(.09, .14 + .09 * Aspect, .82, .82 * Aspect), 0x112486FA));
+        }
+        if (ground) ellipses.Add(new(new((shadow.X * scale + offsetX - 6.5 * scale) / Aspect,
+            shadow.Y * scale + offsetY - 1.1 * scale, 13 * scale / Aspect, 2.2 * scale), 0x34547FAF));
+        return new(atlas, layers.AsReadOnly()) { AspectRatio = Aspect, BackgroundEllipses = ellipses.AsReadOnly() };
 
         void Include(XsrUiPoint point)
         {
@@ -141,25 +171,15 @@ internal static class WardrobePlayerPresentation
             => faces.Add(new(origin, across, down, normal, texture, image, overlay));
     }
 
-    private static XsrUiPoint Project(Vertex v, WardrobePlayerView view) => view switch
+    private static (double Yaw, double Pitch) Angles(WardrobePlayerView view) => view switch
     {
-        WardrobePlayerView.Isometric => new(.866025403784 * (v.X - v.Z), .5 * (v.X + v.Z) - v.Y),
-        WardrobePlayerView.Back => new(-v.X, -v.Y),
-        WardrobePlayerView.Left => new(-v.Z, -v.Y),
-        WardrobePlayerView.Right => new(v.Z, -v.Y),
-        WardrobePlayerView.Top => new(v.X, v.Z),
-        WardrobePlayerView.Bottom => new(v.X, -v.Z),
-        _ => new(v.X, -v.Y),
-    };
-    private static Vertex Camera(WardrobePlayerView view) => view switch
-    {
-        WardrobePlayerView.Isometric => new(1, 1, 1),
-        WardrobePlayerView.Back => new(0, 0, -1),
-        WardrobePlayerView.Left => new(1, 0, 0),
-        WardrobePlayerView.Right => new(-1, 0, 0),
-        WardrobePlayerView.Top => new(0, 1, 0),
-        WardrobePlayerView.Bottom => new(0, -1, 0),
-        _ => new(0, 0, 1),
+        WardrobePlayerView.Isometric => (.49, .155),
+        WardrobePlayerView.Back => (Math.PI, 0),
+        WardrobePlayerView.Left => (Math.PI / 2, 0),
+        WardrobePlayerView.Right => (-Math.PI / 2, 0),
+        WardrobePlayerView.Top => (0, Math.PI / 2),
+        WardrobePlayerView.Bottom => (0, -Math.PI / 2),
+        _ => (0, 0),
     };
     private static double Dot(Vertex a, Vertex b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     private static XsrUiImageShade Shade(Vertex normal) => normal.Y > .5 ? XsrUiImageShade.Highlight

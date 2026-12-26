@@ -18,9 +18,11 @@ public sealed partial class AvaloniaUiShellWindow
         _surface.Arrange(new Rect(viewport));
         _surface.CommitScene();
         // Rendering real controls populates their retained FormattedText and raster caches.
-        // The frame is bounded to the initial viewport and is never published to the screen.
-        using var frame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(width), (int)Math.Ceiling(height)),
-            new Vector(96, 96));
+        // The frame is never presented. Keep the same logical viewport, including
+        // its edges, without allocating a full 4K or 8K texture after a resize.
+        double scale = Math.Min(1, Math.Min(960 / width, 600 / height));
+        using var frame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(width * scale), (int)Math.Ceiling(height * scale)),
+            new Vector(96 * scale, 96 * scale));
         frame.Render(_surface);
     }
 

@@ -47,10 +47,11 @@ internal sealed partial class SettingsPageController
     private Action<Exception>? _updateFailure;
 
     internal void ConfigureUpdates(XsrQueryRouter queries, NexaUpdateQuery query, Action<Uri> open,
-        IAutomaticUpdateControl? automatic = null, Action? restart = null, Action<Exception>? failure = null)
+        IAutomaticUpdateControl? automatic = null, Action? restart = null, Action<Exception>? failure = null, Action? exit = null)
     {
         _updateQueries = queries; _updateQuery = _buildUpdateQuery = query; _openUpdateLink = open;
         _automaticUpdates = automatic; _restartForUpdate = restart; _updateFailure = failure;
+        _exitForRequiredUpdate = exit;
         if (automatic is not null) { _automaticReading = automatic.ReadAsync(_updateStop.Token); WakeOnPlatformCompletion(_automaticReading); }
     }
 
@@ -110,14 +111,15 @@ internal sealed partial class SettingsPageController
         _updateLastChecked = DateTimeOffset.Now; _updateCheckFailed = !PendingQuery.Succeeded(task);
         _updateOffer = PendingQuery.Succeeded(task) ? task.Result.Value!.Offer : null;
         _updateOfferChannel = _updateOffer is null ? null : _updateReadingQuery?.Channel;
+        SetRequiredUpdate(_updateOffer);
         _updateStatus = !PendingQuery.Succeeded(task) ? CustomCopy("update.checkFailed")
             : _updateOffer is null ? CustomCopy("update.noOffer") : CustomFormat("UpdateOffer", new() { ["version"] = _updateOffer.Version });
         if (_backgroundUpdateCheck)
         {
             _backgroundUpdateCheck = false;
-            _backgroundOfferPending = _backgroundUpdates && _updateOffer is not null;
-            AdvanceBackgroundUpdate();
+            _backgroundOfferPending = _backgroundUpdates && _updateOffer is { IsRequired: false };
         }
+        AdvanceBackgroundUpdate();
         if (_selected == "advanced") RefreshUpdateCard();
     }
 
@@ -159,6 +161,7 @@ internal sealed partial class SettingsPageController
             _updateReading = null; _updateReadingQuery = null;
             RetireUpdateQueue();
             _updateQuery = query; _updateOffer = null; _updateOfferChannel = null;
+            SetRequiredUpdate(null);
             if (!AutomaticUpdateInProgress && !UpdateNeedsRestart)
                 _updateStatus = CustomCopy("update.initial");
         }

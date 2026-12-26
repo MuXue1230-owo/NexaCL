@@ -42,7 +42,12 @@ public sealed partial class MinecraftInstallService
         for (int i = 0; i < files.Count; i++)
         {
             var file = files[i];
-            if (file.CurseSource is not null) throw new IOException(ResourceCatalogGateway.Unavailable);
+            if (file.CurseSource is not null)
+            {
+                if (!CanUseMcim || file.Urls.Any(url => !McimCatalog.IsDownload(new Uri(url), Path.GetFileName(file.Path))))
+                    throw new IOException(ResourceCatalogGateway.Unavailable);
+                continue;
+            }
             if (file.Urls is not { Length: > 0 and <= 16 }) throw new InvalidDataException("整合包下载地址无效。");
             var urls = file.Urls.Where(url => !new Uri(MinecraftModpackArchive.DownloadUrl(url)).IdnHost
                 .EndsWith(".forgecdn.net", StringComparison.Ordinal)).ToArray();
@@ -67,7 +72,7 @@ public sealed partial class MinecraftInstallService
                 throw new InvalidDataException("整合包文件来源无效。");
             if (file.Urls is not { Length: <= 16 } || file.Urls.Length == 0 && file.CurseSource is null)
                 throw new InvalidDataException("整合包下载源无效。");
-            foreach (string url in file.Urls) MinecraftModpackArchive.DownloadUrl(url);
+            foreach (string url in file.Urls) MinecraftModpackArchive.DownloadUrl(url, verifiedCatalog: file.CurseSource is not null);
         }
     }
 
@@ -138,6 +143,7 @@ public sealed partial class MinecraftInstallService
                 unresolved.Clear();
                 var resolved = await ResolveCurseForgePackFilesAsync(references, token, unresolved, task, policy.Concurrency).ConfigureAwait(false);
                 selection.Files.AddRange(resolved);
+                RestrictPackSources(selection.Files);
                 ValidatePackSelection(plan, selection.Files);
                 pending.AddRange(resolved);
             }
@@ -180,6 +186,7 @@ public sealed partial class MinecraftInstallService
             if (attempt > 0) await Task.Delay(FileRetryDelay, token).ConfigureAwait(false);
             foreach (string url in file.Urls)
             {
+                if (file.CurseSource is not null && !CanResolveCurseFiles) return ResourceCatalogGateway.Unavailable;
                 TryDelete(scratch);
                 var request = new DownloadRequest
                 {

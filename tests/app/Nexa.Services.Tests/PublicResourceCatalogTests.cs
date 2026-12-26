@@ -16,8 +16,8 @@ internal static partial class Program
             int attempts = 0;
             using var http = new HttpClient(new ResourceHttp(_ => { attempts++; throw new InvalidOperationException(); }));
             using var cache = new ResourceOnlineInformationCache();
-            var transport = new ResourceProviderHttp(http, "ignored-placeholder");
-            using var catalog = (MergedResourceCatalog)WorkerResourceCatalog.Compose(http, transport, cache, () => "en");
+            var transport = new ResourceProviderHttp(http, "ignored-placeholder") { ProviderEnabled = p => p == ResourceProvider.Modrinth };
+            var catalog = (WorkerResourceCatalog)WorkerResourceCatalog.Compose(http, transport, cache, () => "en");
             AssertTrue(catalog.ModrinthOnly);
             AssertFalse(new HttpInstallCatalogSource(http).LiveCatalog);
             var source = new ResourceReference(ResourceProvider.CurseForge, "123");
@@ -39,11 +39,48 @@ internal static partial class Program
                 catch (IOException error) when (error.Message == ResourceCatalogGateway.Unavailable) { disabled = true; }
                 AssertTrue(disabled);
             }
-            using var icons = new ResourceIconService(http);
+            using var icons = new ResourceIconService(http) { ProviderEnabled = transport.ProviderEnabled };
+            AssertTrue((await icons.ReadAsync(new("https://media.forgecdn.net/private/1/2/a.png"), default)).Image is null);
             AssertTrue((await icons.ReadAsync(new("https://media.forgecdn.net/avatars/1/2/a.png"), default)).Image is null);
             AssertEqual(0, attempts);
+            await CheckResourceIconOptOutAsync();
         }
         finally { Environment.SetEnvironmentVariable(flag, saved); }
+    }
+
+    private static async Task CheckResourceIconOptOutAsync()
+    {
+        bool enabled = true, mirror = false;
+        List<string> hosts = [];
+        using var http = new HttpClient(new ResourceHttp(request =>
+        {
+            var uri = request.RequestUri!;
+            hosts.Add(uri.IdnHost);
+            if (uri.AbsolutePath.Contains("redirect", StringComparison.Ordinal))
+                return new(System.Net.HttpStatusCode.Redirect)
+                { Headers = { Location = new("https://mod.mcimirror.top/data/redirect/to.png") } };
+            return new(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(BudgetIcon) };
+        }));
+        using var icons = new ResourceIconService(http)
+        {
+            CountryPolicy = new("CN"), ProviderEnabled = _ => enabled,
+            SourcePriority = () => "mirrors-first", MirrorEnabled = () => mirror,
+        };
+        var known = new ResourceIconQuery(IconUrl("known"));
+        AssertTrue((await icons.ReadAsync(known, default)).Image is not null);
+        AssertTrue((await icons.ReadAsync(new(IconUrl("redirect")), default)).Image is null);
+        AssertEqual("cdn.modrinth.com,cdn.modrinth.com", string.Join(',', hosts));
+        enabled = false;
+        AssertTrue((await icons.ReadAsync(known, default)).Image is null);
+        mirror = true;
+        AssertTrue((await icons.ReadAsync(new(IconUrl("unknown")), default)).Image is null);
+        var service = new ResourceProviderHttp(http)
+        { CountryPolicy = new("CN"), ProviderEnabled = _ => enabled, SourcePriority = () => "mirrors-first" };
+        bool rejected = false;
+        try { using var response = await service.ReadAsync(ResourceProvider.Modrinth, "search", true, default); }
+        catch (IOException) { rejected = true; }
+        AssertTrue(rejected);
+        AssertEqual(2, hosts.Count);
     }
 
     private static async ValueTask PublicCatalogChecksPackFiles()

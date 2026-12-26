@@ -19,6 +19,33 @@ public sealed class GitHubUpdateReleaseSource(HttpClient client) : IUpdateReleas
         byte[] signature = await ReadBoundedAsync(version, "Nexa-Release.json.asc", token).ConfigureAwait(false);
         return (manifest, signature);
     }
+
+    // Keep a policy and its proof on the exact catalog origin and tag. No
+    // repository fallback, caller-supplied URLs or binary package downloads.
+    internal async Task<byte[]> ReadPolicyAssetAsync(string repository, string tag,
+        GitHubUpdateDiscovery.AssetInfo asset, CancellationToken token)
+    {
+        if (repository != LauncherRepository.Url && repository != LauncherRepository.UpdatesUrl)
+            throw new InvalidDataException("更新策略来源无效。");
+        UpdateHighWaterJournal.ParseVersion(tag.StartsWith('v') ? tag[1..] : tag);
+        int limit = asset.Name switch
+        {
+            RequiredUpdatePolicy.Name => 1024,
+            RequiredUpdatePolicy.Name + ".asc" or "Nexa-Release.json.asc" => 128 * 1024,
+            "Nexa-Release.json" => 1024 * 1024,
+            _ => throw new InvalidDataException("更新策略文件名无效。"),
+        };
+        if (asset.Size <= 0 || asset.Size > limit) throw new InvalidDataException("更新策略文件长度无效。");
+        var uri = new Uri(repository + "/releases/download/" + tag + "/" + asset.Name);
+        using var response = await SendAssetAsync(uri, token).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        await using var input = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+        byte[] bytes = new byte[(int)asset.Size];
+        await input.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
+        if (await input.ReadAsync(new byte[1], token).ConfigureAwait(false) != 0)
+            throw new InvalidDataException("更新策略文件超出声明长度。");
+        return bytes;
+    }
     public Task<Stream> OpenPackageAsync(string version, string name, CancellationToken token)
     {
         UpdateHighWaterJournal.ParseVersion(version);

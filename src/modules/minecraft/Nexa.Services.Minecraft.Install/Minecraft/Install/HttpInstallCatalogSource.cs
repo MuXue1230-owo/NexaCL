@@ -12,6 +12,8 @@ public sealed partial class HttpInstallCatalogSource : IInstallCatalogSource
     private readonly RegionalPolicy _regionalPolicy;
     internal Func<bool, HttpClient>? CatalogHttpFactory { get; init; }
     internal bool LiveCatalog { get; init; } = ResourceCatalogGateway.Enabled;
+    public Func<bool>? IsMcimEnabled { get; init; }
+    private bool CanUseMcim => IsMcimEnabled?.Invoke() == true;
 
     // Preserve the old constructor ABI without retaining the obsolete argument.
     public HttpInstallCatalogSource(HttpClient http, string? curseForgeApiKey = null, RegionalPolicy? regionalPolicy = null)

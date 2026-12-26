@@ -76,12 +76,13 @@ internal static partial class Program
                 new("B", "B", "", "", 5, "https://modrinth.com/project/B") { Sources = [new(ResourceProvider.Modrinth, "B")], Kind = ResourceKind.Mod }
             ], 2, 0))));
         int plans = 0, installs = 0;
+        bool retryAllowed = false;
         var planning = new TaskCompletionSource<XsrResult<ResourceInstallPlan>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var installing = new TaskCompletionSource<XsrResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         queries.Register<ResourceModPlanQuery, ResourceInstallPlan>(ResourceCatalogContract.PlanMod, (query, _) =>
         {
             Interlocked.Increment(ref plans);
-            return query.Command.Source == source ? new(planning.Task) : ValueTask.FromResult(XsrResult.Failure<ResourceInstallPlan>(
+            return query.Command.Source == source || retryAllowed ? new(planning.Task) : ValueTask.FromResult(XsrResult.Failure<ResourceInstallPlan>(
                 new(XsrErrorKind.Unavailable, XsrSemanticId.Parse("test.mod.blocked"), "B needs another version")));
         });
         var commands = new XsrCommandRouterBuilder();
@@ -113,8 +114,25 @@ internal static partial class Program
         fixture.Shell.Render(new(1030, 720));
         var dialog = fixture.Feedback.Snapshot().Dialog!;
         AssertEqual("B needs another version", dialog.Message);
+        AssertTrue(dialog.Title.Contains('B'));
+        AssertTrue(fixture.Feedback.Snapshot().Notifications.Any(n => n.Message.Contains("B needs another version", StringComparison.Ordinal)));
+        AssertEqual("重试", dialog.AcceptLabel);
+        AssertEqual("选择版本", dialog.AlternateLabel);
+        retryAllowed = true;
         fixture.Feedback.ResolveDialog(dialog.Id, true);
+        AssertTrue(SpinWait.SpinUntil(() => { fixture.Shell.Render(new(1030, 720)); return installs == 2; }, TimeSpan.FromSeconds(5)));
+        AssertFalse(Visible("安装失败 · 查看原因"));
+        AssertEqual(3, plans);
+        AssertFalse(fixture.Feedback.Snapshot().Notifications.Any(n => n.Message.Contains("B needs another version", StringComparison.Ordinal)));
+        retryAllowed = false;
+        Click("B");
+        AssertTrue(SpinWait.SpinUntil(() => Visible("安装失败 · 查看原因"), TimeSpan.FromSeconds(5)));
+        Emit(fixture.Intents, "ui.resources.action", page.Find("ResourceInstallError.B"));
+        fixture.Shell.Render(new(1030, 720));
+        var obsolete = fixture.Feedback.Snapshot().Dialog!;
         instance = "different";
         AssertFalse(Visible("已安装")); AssertFalse(Visible("安装失败 · 查看原因"));
+        AssertFalse(fixture.Feedback.ResolveDialog(obsolete.Id, true));
+        AssertEqual(4, plans); AssertEqual(2, installs);
     }
 }

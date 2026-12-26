@@ -240,8 +240,43 @@ public sealed class AccountService : IAsyncDisposable, IAccountLaunchAccess
         }
     }
 
+    /// <summary>Import missing public identities without rewriting any local credential or selection.</summary>
+    public ValueTask<XsrResult> RestoreCloudProfilesAsync(long revision, LaunchProfileSet snapshot, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        lock (_gate)
+        {
+            token.ThrowIfCancellationRequested();
+            var current = _store.ReadCollection<LaunchProfileView>(_profilesId, token);
+            if (LoadError is not null || current.Availability != XsrStateAvailability.Available ||
+                current.Revision != revision || snapshot.Profiles.Count > 256)
+                return ValueTask.FromResult(XsrResult.Failure(AccountErrors.InvalidProfile("档案已变化或尚未就绪。")));
+            List<LaunchProfile> additions = [];
+            foreach (var entry in snapshot.Profiles)
+            {
+                if (!Enum.IsDefined(entry.Kind) || !Guid.TryParseExact(entry.Uuid, "N", out var uuid) || uuid == Guid.Empty ||
+                    !CloudProfileIdentity.ValidName(entry.Username))
+                    return ValueTask.FromResult(XsrResult.Failure(AccountErrors.InvalidProfile("云端档案格式无效。")));
+                if (_profiles.Any(p => p.Kind == entry.Kind && Guid.TryParse(p.Uuid, out var id) && id == uuid)) continue;
+                additions.Add(new()
+                {
+                    Username = entry.Username, Kind = entry.Kind, Uuid = uuid.ToString("N"),
+                    Info = entry.Kind == LaunchProfileKind.Offline ? "离线" : "需要重新登录",
+                    OfflineCustomUuid = entry.Kind == LaunchProfileKind.Offline &&
+                        !string.Equals(Minecraft.Launch.MinecraftOfflineIdentity.UuidFromName(entry.Username), entry.Uuid, StringComparison.OrdinalIgnoreCase)
+                });
+            }
+            if (_profiles.Count + additions.Count > 256)
+                return ValueTask.FromResult(XsrResult.Failure(AccountErrors.InvalidProfile("档案数量已达上限。")));
+            var saved = ImportProfilesCore(additions, selectFirst: false);
+            return ValueTask.FromResult(saved.IsSuccess ? XsrResult.Success() : XsrResult.Failure(saved.Error!));
+        }
+    }
+
     /// <summary>Imports a fully validated batch in one durable write, preserving existing identities.</summary>
-    public XsrResult<int> ImportProfiles(IReadOnlyList<LaunchProfile> profiles)
+    public XsrResult<int> ImportProfiles(IReadOnlyList<LaunchProfile> profiles) => ImportProfilesCore(profiles, selectFirst: true);
+
+    private XsrResult<int> ImportProfilesCore(IReadOnlyList<LaunchProfile> profiles, bool selectFirst)
     {
         ArgumentNullException.ThrowIfNull(profiles);
         if (profiles.Count > 256) return XsrResult.Failure<int>(AccountErrors.InvalidProfile("Too many imported profiles."));
@@ -281,7 +316,7 @@ public sealed class AccountService : IAsyncDisposable, IAccountLaunchAccess
             XsrResult saved = Persist(merged);
             if (!saved.IsSuccess) return XsrResult.Failure<int>(saved.Error!);
             _profiles = merged;
-            if (_selectedIndex < 0) _selectedIndex = 0;
+            if (selectFirst && _selectedIndex < 0) _selectedIndex = 0;
             PublishAll();
             PublishSelection();
             _log?.Info("Account", $"Profile import completed added={added} count={_profiles.Count}");

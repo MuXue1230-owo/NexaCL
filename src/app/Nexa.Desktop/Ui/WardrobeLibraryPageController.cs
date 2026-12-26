@@ -72,7 +72,8 @@ internal sealed class WardrobeLibraryPageController : IDisposable
         internal XsrUiEntityId Container { get; } = container;
         internal XsrUiEntityId Preview { get; } = preview;
         internal XsrUiEntityId ViewButton { get; set; }
-        internal WardrobePlayerView View { get; set; } = item.Kind == WardrobeCatalogKind.Cape ? WardrobePlayerView.Back : WardrobePlayerView.Isometric;
+        internal WardrobePlayerView View { get; set; } = WardrobePlayerView.Isometric;
+        internal required WardrobeModelPreview Model { get; init; }
         internal AccountWardrobeResolvedTextures? Loaded { get; set; }
         internal bool Attempted { get; set; }
         internal Dictionary<string, string> Projection = [];
@@ -124,6 +125,7 @@ internal sealed class WardrobeLibraryPageController : IDisposable
         if (_disposed) return;
         string copy = _shell.Renderer.LocalizeText(Raw("read-account")); if (copy != _copyStamp) { _copyStamp = copy; _dirty = true; }
         if (!IsCurrent) { if (_visible) Retire(); _visible = false; return; }
+        foreach (var card in _cards) card.Model.UpdateCamera();
         long selections = Volatile.Read(ref _selectionEvents), rosters = Volatile.Read(ref _rosterEvents);
         double offset = _shell.Tree.GetComponent<XsrUiScroll>(_nodes["WardrobeLibraryBody"])!.OffsetY;
         if (_visible && (_accountLoaded || _accountReading is not null) && !_dirty && _pending.IsEmpty && LayoutCurrent && _scrollOffset == offset
@@ -417,11 +419,13 @@ internal sealed class WardrobeLibraryPageController : IDisposable
     }
     private void CreateCard(XsrUiEntityId parent, WardrobeCatalogItem item)
     {
-        var data = CardProjection(item, item.Kind == WardrobeCatalogKind.Cape ? WardrobePlayerView.Back : WardrobePlayerView.Isometric);
+        var data = CardProjection(item, WardrobePlayerView.Isometric);
         var card = _dynamic.Append(parent, DesktopMarkup.Dynamic("WardrobeLibraryCard.d.nxml", data));
         _shell.Tree.Walk(card, node => { _nodes[_shell.Tree.Name(node)] = node; return true; });
         string prefix = data["prefix"];
-        var visual = new CardVisual(item, card, _nodes[prefix + ".Preview"]) { ViewButton = _nodes[prefix + ".View"], Projection = data }; _cards.Add(visual); PresentImage(visual);
+        var preview = _nodes[prefix + ".Preview"];
+        var visual = new CardVisual(item, card, preview) { Model = new(_shell, preview), ViewButton = _nodes[prefix + ".View"], Projection = data };
+        _cards.Add(visual); PresentImage(visual);
         _actions[visual.ViewButton] = () => { visual.View = (WardrobePlayerView)(((int)visual.View + 1) % 7); PresentImage(visual); _dirty = true; };
         _actions[_nodes[prefix + ".Apply"]] = () => Apply(item);
         _actions[_nodes[prefix + ".Details"]] = () => { if (_site is { } site && item.DetailsUri.Host.Equals(site.BaseUri.Host, StringComparison.OrdinalIgnoreCase)) Open(item.DetailsUri); };
@@ -589,8 +593,11 @@ internal sealed class WardrobeLibraryPageController : IDisposable
             _images.Add(new(card, stop, read)); Wake(read, stop.Token);
         }
     }
-    private void PresentImage(CardVisual card) => _shell.Tree.GetComponent<XsrUiImage>(card.Preview)!.Raster
-        = WardrobePlayerPresentation.Player(card.Loaded?.Skin, card.Loaded?.Cape, card.Item.Model == "alex", card.View);
+    private static void PresentImage(CardVisual card)
+    {
+        bool cape = card.Item.Kind == WardrobeCatalogKind.Cape;
+        card.Model.Show(cape ? null : card.Loaded?.Skin, cape ? card.Loaded?.Cape : null, card.Item.Model == "alex", card.View, cape);
+    }
     private static string ViewLabel(WardrobePlayerView view) => view switch
     { WardrobePlayerView.Isometric => Raw("copy.bc295ff5696c"), WardrobePlayerView.Front => Raw("copy.740f5e8102e0"), WardrobePlayerView.Back => Raw("copy.2d270b6ce44a"), WardrobePlayerView.Left => Raw("copy.6a24b14f33c7"), WardrobePlayerView.Right => Raw("copy.1cf1d4d0b24b"), WardrobePlayerView.Top => Raw("copy.6f2a4a02e60e"), _ => Raw("copy.3f049887991b") };
     private void ClearImages()

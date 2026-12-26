@@ -33,7 +33,8 @@ public sealed partial class AvaloniaUiStartupSession
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = Brushes.Transparent;
             TransparencyLevelHint = [WindowTransparencyLevel.Transparent, WindowTransparencyLevel.None];
-            _card = new AvaloniaUiStartupCard(localize, Close, retry, openLog: OpenFailureLog);
+            _card = new AvaloniaUiStartupCard(localize, Close, retry, openLog: OpenFailureLog,
+                productVersion: appearance.ProductVersion);
             // Apply this before attaching the card: otherwise its progress ring starts
             // the shared clock briefly, even when startup motion is disabled.
             if (appearance.ReducedMotion)

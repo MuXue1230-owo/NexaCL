@@ -267,7 +267,7 @@ internal static partial class Program
         foreach (var (header, buttons) in new[]
         {
             ("WardrobeSkinHeader", new[] { "WardrobeRefresh", "WardrobeSkinPrevious", "WardrobeSkinNext" }),
-            ("WardrobeCapeHeader", new[] { "WardrobeCapePrevious", "WardrobeCapeNext", "WardrobeCapeClear" })
+            ("WardrobeCapeHeader", new[] { "WardrobeCapeClear" })
         })
         {
             var bounds = scene.Nodes.Single(node => node.Entity == FindEntity(fixture.Shell, header)).Rect;
@@ -277,6 +277,8 @@ internal static partial class Program
                 AssertEqual("", WardrobeText(fixture, button));
             }
         }
+        AssertFalse(WardrobeVisible(fixture, "WardrobeCapePrevious"));
+        AssertFalse(WardrobeVisible(fixture, "WardrobeCapeNext"));
         var recipe = preview.RasterImage;
         for (int frame = 0; frame < 20; frame++) fixture.Shell.Render(new(800, 600));
         AssertTrue(ReferenceEquals(recipe, fixture.Shell.Tree.GetComponent<XsrUiImage>(preview.Entity)!.Raster));
@@ -285,7 +287,7 @@ internal static partial class Program
         var cardPadding = fixture.Shell.Tree.GetComponent<XsrUiElement>(historyCard.Entity)!.Padding;
         AssertTrue(settledCard.Rect.Height + cardPadding.Vertical >= 150);
         AssertEqual(settledCard.Rect, fixture.Shell.Render(new(800, 600)).Nodes.Single(node => node.Entity == historyCard.Entity).Rect);
-        string[] views = ["背面", "左侧", "右侧", "顶部", "底部", "立体", "正面"];
+        string[] views = ["正面", "背面", "左侧", "右侧", "顶部", "底部", "立体"];
         foreach (string view in views)
         {
             WardrobeEmit(fixture, "ui.wardrobe.view.current", "WardrobeCurrentView"); fixture.Shell.Render(new(800, 600));
@@ -293,7 +295,7 @@ internal static partial class Program
             AssertTrue(fixture.Shell.Tree.GetComponent<XsrUiImage>(preview.Entity)!.Raster!.Layers.Count > 0);
         }
         WardrobeEmit(fixture, "ui.wardrobe.view.card", "WardrobeSkinView.history"); fixture.Shell.Render(new(800, 600));
-        AssertEqual("背面 · 切换视角", fixture.Shell.Tree.GetComponent<XsrUiSemantic>(FindEntity(fixture.Shell, "WardrobeSkinView.history"))!.Label);
+        AssertEqual("正面 · 切换视角", fixture.Shell.Tree.GetComponent<XsrUiSemantic>(FindEntity(fixture.Shell, "WardrobeSkinView.history"))!.Label);
         WardrobeEmit(fixture, "ui.wardrobe.library", "WardrobeLibrary"); fixture.Shell.Render(new(800, 600));
         AssertEqual(1, libraries); AssertEqual(FindEntity(fixture.Shell, "WardrobeLibrary"), page.LibraryButton);
         double contentWidth = scene.Nodes.Single(node => node.Entity == FindEntity(fixture.Shell, "WardrobeContent")).Rect.Width;

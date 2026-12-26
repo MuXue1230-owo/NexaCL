@@ -7,6 +7,7 @@ public sealed partial class HttpInstallCatalogSource
     private async Task<IReadOnlyList<InstallCatalogVersion>> ReadOptiFabricAsync(string game, CancellationToken token)
     {
         var versions = await ReadCurseForgeAddonAsync(InstallLoader.OptiFabric, game, token).ConfigureAwait(false);
+        if (versions.Count == 0) return [];
         using var direct = CatalogHttpFactory?.Invoke(false);
         using SemaphoreSlim gate = new(2);
         async Task<InstallCatalogVersion?> Read(InstallCatalogVersion version)
@@ -14,6 +15,7 @@ public sealed partial class HttpInstallCatalogSource
             await gate.WaitAsync(token).ConfigureAwait(false);
             try
             {
+                if (!LiveCatalog && !CanUseMcim) return null;
                 InstallDownload file = version.Downloads![0];
                 using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
                 timeout.CancelAfter(TimeSpan.FromSeconds(30));

@@ -43,3 +43,25 @@ notes and tags remain public. No release or tag is deleted or rewritten.
 If an upload is interrupted a retry can reuse only identical bytes. The signed
 manifest remains authoritative when building future deltas from a recovery draft.
 The updater only accepts the existing pinned publishers.
+
+### Required updates
+
+The reviewed [update policy](../eng/release/update-policy.json) contains a single
+`requiredVersion` field. Leave it null for ordinary releases. To require a new
+release for earlier clients on the same channel, set the exact dotted version
+without a tag prefix in the source revision for that release. CI versions are
+ineligible. A later release needs a new explicit decision. Never attach a
+policy to an existing release.
+
+The publisher signs `Nexa-Update-Policy.json` alongside the unchanged release
+manifest. The independent mirror checks both signatures and copies the same
+files. Older clients continue to offer a normal update. A supported client
+enforces the policy only after a successful check and verification. A failed
+automatic install offers retry, manual installation from the release page or
+exit. Keep the user's data folder when installing manually.
+
+With all six platforms, both Sidecars and five source versions for deltas,
+the mirror accepts 138 signed assets, or 140 including a required policy
+and its detached signature. Discovery reads up to three pages of ten releases.
+Alpha 36 checks a single page of 30 with a 4 MiB limit and ignores the policy.
+If discovery fails there, install the latest signed build manually.

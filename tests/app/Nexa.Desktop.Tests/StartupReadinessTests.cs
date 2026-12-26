@@ -79,17 +79,21 @@ internal static partial class Program
             fixture.Foundation.Commands, fixture.Store, fixture.Feedback);
         settings.PrepareStartupAsync(default).GetAwaiter().GetResult();
         List<string> navigation = [];
+        List<Nexa.Xsr.Renderer.XsrUiEntityId> sections = [];
         fixture.Shell.Tree.Walk(settings.Page, entity =>
         {
             string name = fixture.Shell.Tree.Name(entity);
             if (name.StartsWith("SettingsNav.", StringComparison.Ordinal)) navigation.Add(name);
+            if (name == "SettingsSections") sections.Add(entity);
             return true;
         });
         AssertTrue(navigation.Contains("SettingsNav.general") && navigation.Contains("SettingsNav.java"));
+        AssertTrue(sections.Count > 0 && sections.All(page => fixture.Shell.Tree.Children(page).Count == 0));
         settings.PrepareStartupAsync(default).GetAwaiter().GetResult();
         fixture.Controller.SettingsPage = settings.Page;
         fixture.Intents.Emit(XsrSemanticId.Parse("ui.navigation.settings"), default, XsrCorrelationId.Create());
         var scene = fixture.Shell.Render(new Nexa.Xsr.Renderer.XsrUiSize(850, 500));
         AssertTrue(scene.Count > 0 && fixture.Shell.Stage.Navigation.Current == settings.Page);
+        AssertTrue(sections.Any(page => fixture.Shell.Tree.Children(page).Count > 0));
     }
 }

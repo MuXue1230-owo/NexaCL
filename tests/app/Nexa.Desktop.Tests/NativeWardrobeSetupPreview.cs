@@ -37,11 +37,13 @@ internal static partial class Program
                 Emit(fixture.Intents, "ui.account.close"); fixture.Shell.Render(new(1000, 640));
             }
             var queries = new XsrQueryRouterBuilder();
-            var current = new AccountWardrobeResolvedTextures(null, null, true, null, null);
+            var current = new AccountWardrobeResolvedTextures(null, null, true, null, WardrobeDesktopCape());
             queries.Register<AccountWardrobeQuery, AccountWardrobeSnapshot>(AccountWardrobeContract.Read, (_, _) =>
                 ValueTask.FromResult(XsrResult.Success(WardrobeDesktopSnapshot(fixture, "原版披风") with
                 {
                     Current = current,
+                    CapeCards = [new AccountWardrobeCard("owned", "原版披风", "正版账户已获得",
+                        current with { Skin = null }, true, CapeId: "owned") { Kind = AccountWardrobeTextureKind.Cape }],
                     Skins = Enumerable.Range(0, 6).Select(i => new AccountWardrobeCard("skin" + i,
                         "MUXUE1230", "其他档案", current with { IsSlim = i % 2 == 0 }, true)).ToArray()
                 })));
@@ -55,6 +57,20 @@ internal static partial class Program
                 fixture.Shell.Renderer.ColorScheme = new(dark);
                 await Capture(fixture.Shell, "wardrobe-" + (dark ? "dark" : "light"));
                 await Capture(fixture.Shell, "wardrobe-compact-" + (dark ? "dark" : "light"), 800, 600);
+            }
+            DragWardrobeModel(fixture, "WardrobePlayerPreview", 1000, 640);
+            await Capture(fixture.Shell, "wardrobe-orbit");
+            using (var local = new OfflineWardrobeFixture(equipped: true))
+            {
+                foreach (bool dark in WardrobePreviewThemes)
+                {
+                    local.App.Shell.Renderer.ColorScheme = new(dark);
+                    await Capture(local.App.Shell, "wardrobe-offline-" + (dark ? "dark" : "light"));
+                }
+                local.SelectedPath = @"C:\我的游戏\自绘披风.png";
+                WardrobeEmit(local.App, "ui.wardrobe.browse.cape", "WardrobeBrowseCape");
+                WardrobePump(local.App, () => WardrobeEnabled(local.App, "WardrobeUpload"));
+                await Capture(local.App.Shell, "wardrobe-cape-preview", 800, 600);
             }
             fixture.Shell.Stage.Navigation.Replace(wardrobe.Page);
             WardrobeEmit(fixture, "ui.wardrobe.browse", "WardrobeBrowse"); fixture.Shell.Render(new(1000, 640));

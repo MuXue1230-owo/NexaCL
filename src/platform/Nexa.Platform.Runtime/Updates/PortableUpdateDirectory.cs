@@ -21,6 +21,8 @@ public sealed partial class PortableUpdateDirectory : IUpdateDirectory
         string full = System.IO.Path.GetFullPath(path);
         if (PortableUpdateInstallation.IsSystemPath(full))
             throw new UnauthorizedAccessException("系统安装必须使用受保护的更新 helper。");
+        if (PortableUpdateInstallation.HasInstallerMarker(full))
+            throw new UnauthorizedAccessException("自定义安装目录请使用官方安装包手动升级。");
         ValidateTree(full);
         return new PortableUpdateDirectory(full, false);
     }

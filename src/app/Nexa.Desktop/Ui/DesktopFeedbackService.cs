@@ -19,6 +19,7 @@ internal sealed record DesktopNotification(Guid Id, DesktopNotificationLevel Lev
 }
 
 internal sealed record DesktopDialogLink(string Label, Action Open);
+internal enum DesktopDialogIcon { Info, Power, Download, Retry, Complete, ExternalLink }
 
 /// <summary>One immutable modal decision request. The callback never runs under the service lock.</summary>
 internal sealed record DesktopDialog(
@@ -35,6 +36,8 @@ internal sealed record DesktopDialog(
     bool LocalizeTitle = true)
 {
     public bool IsLoading { get; init; }
+    public bool RequiresExplicitChoice { get; init; }
+    public DesktopDialogIcon Icon { get; init; }
     public IReadOnlyList<DesktopDialogLink> Links { get; init; } = [];
 }
 
@@ -223,7 +226,8 @@ internal sealed class DesktopFeedbackService : IDisposable
     /// <summary>Admits a decision only when no modal is active; existing Host decisions are never displaced.</summary>
     public bool TryShowDecisionDialog(string key, string title, string message, string acceptLabel,
         string cancelLabel, Action<bool> resolve, out Guid dialogId, bool localizeMessage = true, bool localizeTitle = true,
-        string? alternateLabel = null, Action? alternate = null, IReadOnlyList<DesktopDialogLink>? links = null)
+        string? alternateLabel = null, Action? alternate = null, IReadOnlyList<DesktopDialogLink>? links = null,
+        bool requiresExplicitChoice = false, bool isLoading = false, DesktopDialogIcon icon = DesktopDialogIcon.Info)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
@@ -238,7 +242,7 @@ internal sealed class DesktopFeedbackService : IDisposable
             dialogId = Guid.NewGuid();
             _dialog = new DesktopDialog(dialogId, key, title, message, acceptLabel, cancelLabel, resolve,
                 alternateLabel, alternate, localizeMessage, localizeTitle)
-            { Links = links ?? [] };
+            { Links = links ?? [], RequiresExplicitChoice = requiresExplicitChoice, IsLoading = isLoading, Icon = icon };
         }
         RaiseChanged();
         return true;
@@ -318,7 +322,7 @@ internal sealed class DesktopFeedbackService : IDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_dialog is { } current && string.Equals(current.Key, key, StringComparison.Ordinal))
+            if (_dialog is { RequiresExplicitChoice: false } current && string.Equals(current.Key, key, StringComparison.Ordinal))
             {
                 id = current.Id;
                 // A same-key refresh updates presentation while retaining the original
@@ -334,7 +338,9 @@ internal sealed class DesktopFeedbackService : IDisposable
             _dialog = new DesktopDialog(id, key, title, message, acceptLabel, cancelLabel, resolve, alternateLabel, alternate, localizeMessage, localizeTitle);
         }
 
-        replaced?.Resolve(false);
+        // Replacing a required decision (e.g. with a pending install's exit
+        // confirmation) must never count as the user pressing its Exit button.
+        if (replaced is { RequiresExplicitChoice: false }) replaced.Resolve(false);
         RaiseChanged();
         return id;
     }
@@ -377,6 +383,11 @@ internal sealed class DesktopFeedbackService : IDisposable
         lock (_gate) { if (_disposed || _dialog?.Id != id) return false; action = _dialog.Alternate; }
         action?.Invoke();
         return action is not null;
+    }
+
+    internal bool IsShowing(Guid id)
+    {
+        lock (_gate) return !_disposed && _dialog?.Id == id;
     }
 
     /// <summary>Dismisses a dialog whose underlying state already resolved, without re-callback.</summary>

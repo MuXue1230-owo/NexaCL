@@ -76,6 +76,7 @@ public sealed partial class AccountWardrobeService(AccountService accounts, Http
             }
             IReadOnlyList<AccountWardrobeCape> capes = [];
             IReadOnlyList<LittleSkinClosetItem> closetSkins = [];
+            long activeSkin = 0;
             if (capeState == AccountWardrobeCapeState.Loaded && current.Profile.Kind == LaunchProfileKind.Microsoft)
             {
                 var owned = await ReadMicrosoftOwnedCapesAsync(current, cancellationToken).ConfigureAwait(false);
@@ -88,13 +89,16 @@ public sealed partial class AccountWardrobeService(AccountService accounts, Http
                 {
                     var inventory = await RetryLittleSkinAsync(current, littleSkinRetry, async (admitted, inventoryOperation) =>
                     {
-                        var owned = await ReadCapes(admitted.Profile, inventoryOperation.Token).ConfigureAwait(false);
+                        var player = await ReadPlayer(admitted.Profile, inventoryOperation.Token).ConfigureAwait(false);
+                        inventoryOperation.Admit();
+                        var owned = await ReadCapes(admitted.Profile, inventoryOperation.Token, player).ConfigureAwait(false);
                         inventoryOperation.Admit();
                         var ownedSkins = await littleSkin!.GetClosetItemsAsync(admitted.Profile.ProviderAccessToken,
                             LittleSkinTextureKind.Skin, inventoryOperation.Token).ConfigureAwait(false);
-                        return (Capes: owned, Skins: ownedSkins);
+                        return (Capes: owned, Skins: ownedSkins, player.SkinTextureId);
                     }, cancellationToken).ConfigureAwait(false);
                     current = inventory.Capture; capes = inventory.Value.Capes; closetSkins = inventory.Value.Skins;
+                    activeSkin = inventory.Value.SkinTextureId;
                 }
                 catch (Exception error) when (Recoverable(error) && error is not OperationCanceledException and not StaleWardrobeException)
                 {
@@ -105,7 +109,7 @@ public sealed partial class AccountWardrobeService(AccountService accounts, Http
                 }
             }
             using var operation = new Operation(accounts, current, cancellationToken);
-            var snapshot = await ProjectAsync(current, capes, closetSkins, capeState, providerStatus, operation).ConfigureAwait(false);
+            var snapshot = await ProjectAsync(current, capes, closetSkins, activeSkin, capeState, providerStatus, operation).ConfigureAwait(false);
             operation.Admit();
             lock (_cardsGate)
             {
@@ -385,16 +389,17 @@ public sealed partial class AccountWardrobeService(AccountService accounts, Http
             }
         }
     }
-    private async Task<IReadOnlyList<AccountWardrobeCape>> ReadCapes(LaunchProfile profile, CancellationToken token)
+    private async Task<IReadOnlyList<AccountWardrobeCape>> ReadCapes(LaunchProfile profile, CancellationToken token, LittleSkinPlayer? player = null)
     {
         if (profile.Kind == LaunchProfileKind.Microsoft)
             return Array.AsReadOnly((await _cape.GetOwnedCapesAsync(profile.AccessToken, token).ConfigureAwait(false))
                 .Select(c => new AccountWardrobeCape(c.Id, c.Alias, c.TextureAddress, c.IsActive)).ToArray());
-        var player = await ReadPlayer(profile, token).ConfigureAwait(false);
+        player ??= await ReadPlayer(profile, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         var closet = await littleSkin!.GetClosetItemsAsync(profile.ProviderAccessToken, LittleSkinTextureKind.Cape, token).ConfigureAwait(false);
         if (closet.Count > 256) throw new InvalidDataException("账户披风数量超过读取限制。");
-        return Array.AsReadOnly(closet.Where(c => c.TextureId > 0).DistinctBy(c => c.TextureId).Select(c => new AccountWardrobeCape(
+        return Array.AsReadOnly(closet.Where(c => c.TextureId > 0 && c.Kind == LittleSkinTextureKind.Cape)
+            .DistinctBy(c => c.TextureId).Select(c => new AccountWardrobeCape(
             c.TextureId.ToString(CultureInfo.InvariantCulture), c.Name, c.TextureAddress, c.TextureId == player.CapeTextureId)).ToArray());
     }
     private async Task<(AccountWardrobeCapture Capture, IReadOnlyList<AccountWardrobeCape> Capes,

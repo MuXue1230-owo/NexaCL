@@ -17,13 +17,25 @@ public sealed class NssThemeStyleProgram : IXsrUiThemeStyleProgram
         ArgumentNullException.ThrowIfNull(context);
         XsrUiComputedStyle computed = XsrUiComputedStyle.Empty;
         foreach (var rule in _rules)
-            if (rule.Conditions.All(condition => condition.Matches(context)) && rule.Selector.Matches(context))
-                foreach (var declaration in rule.Declarations) computed = declaration.Apply(computed);
+        {
+            if (!rule.Matches(context)) continue;
+            for (int i = 0; i < rule.Declarations.Count; i++)
+                computed = rule.Declarations[i].Apply(computed);
+        }
         return computed;
     }
 }
 
-internal sealed record ThemeRule(ThemeSelector Selector, IReadOnlyList<ThemeDeclaration> Declarations, IReadOnlyList<ThemeCondition> Conditions);
+internal sealed record ThemeRule(ThemeSelector Selector, IReadOnlyList<ThemeDeclaration> Declarations, IReadOnlyList<ThemeCondition> Conditions)
+{
+    public bool Matches(XsrUiThemeStyleContext context)
+    {
+        for (int i = 0; i < Conditions.Count; i++)
+            if (!Conditions[i].Matches(context)) return false;
+        return Selector.Matches(context);
+    }
+}
+
 internal sealed record ThemeDeclaration(string Name, object Value)
 {
     public static ThemeDeclaration Compile(string name, string value,

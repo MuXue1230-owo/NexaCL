@@ -80,6 +80,7 @@ internal static class MinecraftServiceProtocol
     internal const int ManageInstanceWorldSnapshotVerifyQuery = 236;
     internal const int ManageInstanceWorldRenameCommand = 237;
     internal const int ManageInstanceWorldDataPackOrderCommand = 238;
+    internal const int ManageInstanceRoomServerCommand = 239;
     internal const int LibraryConfigure = 400, LibraryRefresh = 401, LibraryDirectory = 402, LibraryForget = 403, LibrarySelect = 404, LibraryRename = 405, LibraryDelete = 406, LibraryRememberRenamed = 407, LibraryState = 408;
     internal const int EnvironmentFacts = 450, LocalDocuments = 451;
     internal const int MigrationReceiptAuthorize = 452, MigrationReceiptVerify = 453;
@@ -104,4 +105,5 @@ internal static class MinecraftServiceProtocol
     internal const int ResourceResourceDownloadCommand = 327;
     internal const int ResourceResourceModpackInstallCommand = 328;
     internal const int ResourceResourceModpackUpdateCommand = 329;
+    internal const int ResourceRestoreFavorites = 330;
 }

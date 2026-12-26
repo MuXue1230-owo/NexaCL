@@ -51,13 +51,14 @@ internal static partial class Program
         AssertEqual(DesktopDestination.Launch, SystemPreferencesSession.StartupDestination(null));
     }
 
-    private static void ResourceSourcePolicyDisablesLocalOverrideAndRestoresIt()
+    private static void ResourceUnifiedCatalogIgnoresLegacyPriorityWithoutSourceSelector()
     {
         using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
         AssertTrue(fixture.Foundation.Commands.TryResolve(SettingsPolicyContract.SetCommand, out var set));
         var queries = new XsrQueryRouterBuilder(); int searches = 0;
+        ResourceSearchQuery? last = null;
         queries.Register<ResourceSearchQuery, ResourceSearchResult>(ResourceCatalogContract.Search,
-            (_, _) => { searches++; return new(XsrResult.Success(new ResourceSearchResult([], 0, 0))); });
+            (query, _) => { last = query; Interlocked.Increment(ref searches); return new(XsrResult.Success(new ResourceSearchResult([], 0, 0))); });
         queries.Register<ResourceNetworkPolicyQuery, ResourceNetworkPolicySnapshot>(ResourceCatalogContract.NetworkPolicy, (_, _) =>
         {
             var values = fixture.Foundation.Host.SettingsPolicy.Read(new()).Value!.Values;
@@ -67,28 +68,20 @@ internal static partial class Program
         using var page = new ResourcesPageController(fixture.Shell, fixture.Intents, queries.Build(new NoopDispatchObserver()), fixture.Store, _ => { });
         fixture.Shell.Renderer.ReducedMotion = true; fixture.Shell.Stage.Navigation.Replace(page.Page);
         var scene = fixture.Shell.Render(new(1000, 800));
-        var sourceTrack = fixture.Shell.Tree.GetComponent<XsrUiSegmentedTrack>(page.Find("ResourceNetwork"))!;
-        AssertEqual(page.Find("ResourceNetwork.0"), sourceTrack.Selected);
-        bool Enabled() => fixture.Shell.Tree.GetComponent<XsrUiInput>(page.Find("ResourceNetwork.0"))!.Enabled;
-        void Apply(string priority, bool expected)
+        AssertTrue(SpinWait.SpinUntil(() => { scene = fixture.Shell.Render(new(1000, 800)); return Volatile.Read(ref searches) == 1; }, TimeSpan.FromSeconds(5)));
+        AssertTrue(last is { MirrorFirst: false, Provider: null });
+        void Apply(string priority)
         {
+            int before = searches;
             AssertTrue(fixture.Foundation.Commands.Dispatch(set, new SettingsMutation("network.resource-source", SettingsLayer.Global,
                 new(SettingsOverrideMode.Custom, priority))).Completion.GetAwaiter().GetResult().IsSuccess);
-            AssertTrue(SpinWait.SpinUntil(() => { scene = fixture.Shell.Render(new(1000, 800)); return Enabled() == expected; }, TimeSpan.FromSeconds(5)));
+            for (int i = 0; i < 5; i++) scene = fixture.Shell.Render(new(1000, 800));
+            AssertEqual(before, Volatile.Read(ref searches));
+            AssertTrue(scene.Nodes.Any(node => node.Text == "NexaUnifiedSource"));
+            AssertFalse(scene.Nodes.Any(node => fixture.Shell.Tree.Name(node.Entity) is "ResourceNetwork" or "ResourceProvider"));
         }
-        AssertTrue(Enabled()); Apply("official-first", false);
-        AssertFalse(scene.Nodes.Any(node => node.Text == "资源站使用全局官方优先。"));
-        AssertTrue(fixture.Shell.Tree.GetComponent<XsrUiSelection>(page.Find("ResourceNetwork.1"))!.IsSelected);
-        AssertEqual(page.Find("ResourceNetwork.1"), sourceTrack.Selected);
-        int before = searches; Emit(fixture.Intents, "ui.resources.action", page.Find("ResourceNetwork.0"));
-        fixture.Shell.Render(new(1000, 800)); AssertEqual(before, searches);
-        AssertTrue(fixture.Shell.Tree.GetComponent<XsrUiSelection>(page.Find("ResourceNetwork.1"))!.IsSelected);
-        AssertEqual(page.Find("ResourceNetwork.1"), sourceTrack.Selected);
-        Apply("follow-request", true);
-        AssertEqual(page.Find("ResourceNetwork.0"), sourceTrack.Selected);
-        AssertFalse(scene.Nodes.Any(node => node.Text is "资源站使用全局官方优先。" or "资源站使用全局镜像优先。"));
-        Emit(fixture.Intents, "ui.resources.action", page.Find("ResourceNetwork.1"));
-        AssertTrue(SpinWait.SpinUntil(() => { fixture.Shell.Render(new(1000, 800)); return searches > before; }, TimeSpan.FromSeconds(5)));
+        Apply("official-first");
+        Apply("follow-request");
     }
 
     private static void MediaMenuDeduplicatesAndRetiresOnlyOwnedItems()

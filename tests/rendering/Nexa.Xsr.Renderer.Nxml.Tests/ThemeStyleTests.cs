@@ -33,6 +33,35 @@ internal static partial class Program
         AssertFalse(program.Compute(context with { Parents = [new("Intermediate", null, [], null), new("Panel", null, [], null)] }).Padding.HasValue);
     }
 
+    private static void ThemeSelectorMissesDoNotAllocatePerRule()
+    {
+        var selectors = string.Join('\n', Enumerable.Range(0, 128)
+            .Select(index => $"Button.primary.missing{index} {{ Height: 9; }}"));
+        var program = NssThemeCompiler.Compile($$"""
+            @when platform = linux {
+                @viewport width >= 900 {
+                    {{selectors}}
+                    Panel.outer.host > Button.primary.action[role=Button]:hover { Height: 40; }
+                }
+            }
+            """);
+        var context = ThemeContext(classes: ["action", "Primary"], state: XsrUiThemeInteractionState.Hover,
+            parents: [new("Panel", null, ["host", "outer"])]);
+        AssertTrue(ReferenceEquals(XsrUiComputedStyle.Empty, program.Compute(context)));
+        var matching = context with { Identity = context.Identity with { Classes = ["action", "primary"] } };
+        AssertEqual(40d, program.Compute(matching).Height!.Value);
+        AssertFalse(program.Compute(matching with { Parents = [new("Panel", null, ["host"])] }).Height.HasValue);
+        AssertFalse(program.Compute(matching with { InteractionState = default }).Height.HasValue);
+
+        // No declarations apply, so scanning 8,256 rules should not create per-rule delegates or enumerators.
+        var misses = matching with { InteractionState = default };
+        for (int i = 0; i < 8; i++) program.Compute(misses);
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 64; i++) program.Compute(misses);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+        if (allocated > 4096) throw new InvalidOperationException($"Selector misses allocated {allocated} bytes.");
+    }
+
     private static void ThemeCompilerRejectsUnmatchedProtectedAndInvalidDeclarations()
     {
         foreach (string property in new[] { "Command", "Recipe", "Key", "Role", "IsVisible", "Enabled", "Selected", "Password", "Anchor", "ModalLayer", "DismissCommand", "Bindings", "Children" })

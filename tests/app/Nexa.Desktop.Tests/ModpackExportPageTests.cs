@@ -10,6 +10,45 @@ namespace Nexa.Desktop.Tests;
 
 internal static partial class Program
 {
+    private static void VersionLibraryExportsCurrentInstanceWithOptionalWorlds()
+    {
+        var item = Instance("中文版本");
+        using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([item]));
+        fixture.Controller.WaitUntilIdle().GetAwaiter().GetResult();
+        var queries = new XsrQueryRouterBuilder();
+        queries.Register<InstanceModpackExportQuery, InstanceModpackExportPreview>(InstanceModpackExportContract.Preview, (query, _) =>
+            ValueTask.FromResult(XsrResult.Success(new InstanceModpackExportPreview(query.InstanceDirectory,
+                [new("mods", "模组", 1, 100), new("saves", "存档", 1, 50)]))));
+        var commands = new XsrCommandRouterBuilder(); InstanceModpackExportCommand? saved = null;
+        commands.Register<InstanceModpackExportCommand>(InstanceModpackExportContract.Export, (command, _) =>
+        { saved = command; return ValueTask.FromResult(XsrResult.Success()); });
+        var observer = new NoopDispatchObserver();
+        fixture.Controller.Versions.ConfigureExport(commands.Build(observer), queries.Build(observer));
+        var shell = fixture.Shell;
+        shell.Renderer.ReducedMotion = true;
+        var scene = shell.Render(new(850, 500));
+        void Click(string key)
+        {
+            AssertTrue(shell.Renderer.Activate(FindByKey(shell, scene, key).Entity));
+            fixture.Controller.Versions.WaitUntilIdle().GetAwaiter().GetResult();
+            scene = shell.Render(new(850, 500));
+        }
+        Click("InstanceListButton");
+        Click("LibraryExport");
+        AssertTrue(HasKey(shell, scene, "LibraryExportDialog"));
+        AssertTrue(FindByKey(shell, scene, "LibraryExportCategory.kind:mods").IsChecked is true);
+        AssertTrue(FindByKey(shell, scene, "LibraryExportCategory.kind:saves").IsChecked is false);
+        string path = Path.Combine(fixture.TemporaryDirectory, "中文包.mrpack");
+        shell.Renderer.SetTextInputValue(FindByKey(shell, scene, "LibraryExportPath").Entity, path);
+        Click("LibraryExportZip");
+        Click("LibraryExportSave");
+        AssertEqual(InstanceExportFormat.Zip, saved!.Format);
+        AssertEqual(Path.ChangeExtension(path, ".zip"), saved.DestinationPath);
+        AssertEqual("mods", saved.Categories.Single());
+        AssertEqual(item.Id, saved.Name);
+        AssertFalse(HasKey(shell, scene, "LibraryExportDialog"));
+    }
+
     private static void ModpackExportPagePreservesFieldsAndDispatchesSelectedScope()
     {
         using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));

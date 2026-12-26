@@ -11,6 +11,109 @@ namespace Nexa.Services.Tests;
 
 internal static partial class Program
 {
+    // Opt-in integration: install into one disposable game version without ever executing a mod.
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5350", Justification = "Verify the official file digest supplied for CurseForge test downloads.")]
+    private static async Task LiveUnifiedHostInstall(bool sequential)
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromMinutes(6));
+        string temp = CreateTempDirectory();
+        try
+        {
+            await using var host = FoundationComposer.Compose(new InMemorySettingsPort(), LauncherDefaults.CreateSchema(),
+                new LaunchProfileFilePort(Path.Combine(temp, "profiles.json")), minecraftRootDirectory: temp);
+            using var installer = new MinecraftInstallService(host.Tasks, host.Downloads);
+            using var app = ResourceCatalogRuntimeComposer.Compose(host: host, favoritesPath: Path.Combine(temp, "bookmarks.json"), installer: installer);
+            string instance = ResourceInstanceFixture(temp);
+            AssertTrue(app.Queries.TryResolve(ResourceCatalogContract.Search, out var search));
+            AssertTrue(app.Queries.TryResolve(ResourceCatalogContract.Detail, out var detail));
+            AssertTrue(app.Queries.TryResolve(ResourceCatalogContract.PlanMod, out var plan));
+            AssertTrue(app.Commands!.TryResolve(ResourceCatalogContract.InstallMod, out var install));
+            var query = new ResourceSearchQuery(ResourceKind.Mod, sequential ? "" : "Fabric API", "1.21.1", "fabric",
+                sequential ? ResourceOrder.Downloads : ResourceOrder.Relevance);
+            var result = await app.Queries.QueryAsync<ResourceSearchQuery, ResourceSearchResult>(search, query, cancellationToken: stop.Token);
+            AssertTrue(result.IsSuccess, result.Error?.Message ?? "search");
+            var projects = result.Value!.Projects;
+            bool Has(ResourceProvider provider) => projects.Any(p => p.Sources.Any(s => s.Provider == provider));
+            Console.WriteLine($"sources modrinth={Has(ResourceProvider.Modrinth)} curseforge={Has(ResourceProvider.CurseForge)}");
+            AssertTrue(Has(ResourceProvider.Modrinth) && Has(ResourceProvider.CurseForge), result.Value.Notice ?? "missing provider");
+            var testSources = sequential ? projects.Take(3).Select(p => p.Sources[0]).ToArray() :
+                projects.SelectMany(row => row.Sources).Where(s => s is { Provider: ResourceProvider.CurseForge, ProjectId: "306612" }).Take(1).ToArray();
+            AssertEqual(sequential ? 3 : 1, testSources.Length);
+            var requested = new ResourceInstanceQuery(temp, "fixture", false);
+            int attempted = 0, completed = 0;
+            var prior = new List<ResourceFile>();
+            static string Label(string text) => new(text.Take(96).Select(c =>
+                char.IsLetterOrDigit(c) || " .-_+[]()".Contains(c) ? c : '_').ToArray());
+            foreach (var source in testSources)
+            {
+                attempted++;
+                string title = projects.First(row => row.Sources.Contains(source)).Title;
+                Console.WriteLine($"row {attempted} {source.Provider} {Label(title)}");
+                var versions = await app.Queries.QueryAsync<ResourceDetailQuery, ResourceDetail>(detail,
+                    new(source.ProjectId, query.GameVersion, query.Loader) { Sources = [source] }, cancellationToken: stop.Token);
+                AssertTrue(versions.IsSuccess, versions.Error?.Message ?? "detail");
+                var compatible = versions.Value!.Versions;
+                AssertTrue(compatible.All(v => v.Provider == source.Provider && v.ProjectId == source.ProjectId &&
+                    v.Games.Contains(query.GameVersion) && v.Loaders.Contains(query.Loader, StringComparer.OrdinalIgnoreCase)));
+                var version = compatible.FirstOrDefault(v => v.File is not null && v.Channel == "正式版") ?? compatible.FirstOrDefault(v => v.File is not null);
+                if (!sequential) AssertTrue(version?.File is { Sha1.Length: 40 });
+                if (version is null)
+                {
+                    Console.WriteLine($"row {attempted} {source.Provider} no distributable build, skipped");
+                    continue;
+                }
+                var command = new ResourceModInstallCommand(source, sequential ? null : version.Id, requested);
+                var check = await app.Queries.QueryAsync<ResourceModPlanQuery, ResourceInstallPlan>(plan, new(command), cancellationToken: stop.Token);
+                AssertTrue(check.IsSuccess, check.Error?.Message ?? "plan");
+                var selected = check.Value!.Versions;
+                AssertTrue(selected.Count > 0);
+                foreach (var item in selected)
+                {
+                    var file = item.File!;
+                    Console.WriteLine($"  {item.Provider} {(item.ProjectId == source.ProjectId ? "main" : "dependency")} {Label(file.Name)}");
+                    AssertFalse(prior.Any(p => p.Size == file.Size && (p.Sha512 is { Length: 128 } &&
+                        p.Sha512.Equals(file.Sha512, StringComparison.OrdinalIgnoreCase) || p.Sha1 is { Length: 40 } &&
+                        p.Sha1.Equals(file.Sha1, StringComparison.OrdinalIgnoreCase))));
+                }
+                var installed = await app.Commands.Dispatch(install, command with
+                { ExpectedPlanFingerprint = ResourceInstallPlanIdentity.Fingerprint(selected) }, cancellationToken: stop.Token).Completion;
+                AssertTrue(installed.IsSuccess, installed.Error?.Message ?? "install");
+                prior.AddRange(selected.Select(v => v.File!));
+                AssertEqual(prior.Count, Directory.EnumerateFiles(Path.Combine(instance, "mods"), "*.jar").Count());
+                foreach (var file in prior)
+                {
+                    await using var input = File.OpenRead(Path.Combine(instance, "mods", file.Name));
+                    AssertEqual(file.Size, input.Length);
+                    string digest = file.Sha512 is { Length: 128 }
+                        ? Convert.ToHexString(await SHA512.HashDataAsync(input, stop.Token))
+                        : Convert.ToHexString(await SHA1.HashDataAsync(input, stop.Token));
+                    AssertTrue(digest.Equals(file.Sha512 ?? file.Sha1, StringComparison.OrdinalIgnoreCase));
+                }
+                completed++;
+                Console.WriteLine($"PASS row {attempted}, {source.Provider}, size and hash verified, installed {selected.Count}, total {prior.Count}");
+            }
+            AssertEqual(attempted, completed);
+        }
+        finally { Directory.Delete(temp, true); }
+    }
+
+    private static async Task LiveUnifiedResourceMetadata()
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        await using var host = FoundationComposer.Compose(new InMemorySettingsPort(), LauncherDefaults.CreateSchema(),
+            new LaunchProfileFilePort(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "profiles.json")));
+        using var http = host.CreateHttpClient(allowAutoRedirect: false);
+        using var cache = new ResourceOnlineInformationCache();
+        var transport = new ResourceProviderHttp(http);
+        var catalog = WorkerResourceCatalog.Compose(http, transport, cache, () => "zh-Hans");
+        var results = await catalog.SearchAsync(new(ResourceKind.Mod, "sodium", "1.21.1", "fabric"), stop.Token);
+        var project = results.Projects.Single(row => row.Id == "AANobbMI");
+        AssertTrue(project.Sources is [{ Provider: ResourceProvider.Modrinth }]);
+        var detail = await catalog.DetailAsync(new(project.Id, "1.21.1", "fabric") { Sources = project.Sources }, stop.Token);
+        AssertTrue(detail.Versions.Any(row => row.File is { Sha512.Length: 128 }));
+        Console.WriteLine($"PASS NexaUnifiedSource projects={results.Projects.Count} versions={detail.Versions.Count} title={project.Title}");
+    }
+
     // Use the same Host queries and download command as the desktop, with an empty profile.
     private static async Task LiveModrinthHostSmoke()
     {
@@ -28,7 +131,7 @@ internal static partial class Program
             var results = await app.Queries.QueryAsync<ResourceSearchQuery, ResourceSearchResult>(search,
                 new(ResourceKind.Mod, "sodium", "1.21.1", "fabric"), cancellationToken: stop.Token);
             AssertTrue(results.IsSuccess, results.Error?.Message ?? "search");
-            AssertTrue(results.Value!.Projects.All(row => row.Sources is [{ Provider: ResourceProvider.Modrinth }]));
+            AssertTrue(results.Value!.Projects.Any(row => row.Sources is [{ Provider: ResourceProvider.Modrinth }]));
             var project = results.Value.Projects.Single(row => row.Id == "AANobbMI");
             var versions = await app.Queries.QueryAsync<ResourceDetailQuery, ResourceDetail>(detail,
                 new(project.Id, "1.21.1", "fabric") { Sources = project.Sources }, cancellationToken: stop.Token);

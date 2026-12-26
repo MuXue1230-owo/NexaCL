@@ -104,7 +104,8 @@ internal sealed partial class SettingsPageController : IDisposable
                 RetireDeveloperDiagnostics(); RetireRuntimeDiagnostics(); RetireRuntimeTrace(); CancelAdvancedWorkspace();
             }
             _visible = visible;
-            if (visible && _catalog is not null && DeveloperDiagnosticsVisible) BuildSections();
+            if (visible && _catalog is not null && (_deferredStartupSection || DeveloperDiagnosticsVisible))
+                BuildSections();
             _shell.Tree.MarkDirty(_shell.Content, XsrUiDirtyKinds.Layout);
         }
         bool deferFactUpdates = visible && !_pending.IsEmpty;
@@ -296,6 +297,7 @@ internal sealed partial class SettingsPageController : IDisposable
 
     private void BuildSections(bool navigating = false)
     {
+        _deferredStartupSection = false;
         if (!navigating && (TryReloadThemeSettings() || TryReloadContentManagement() || TryReloadRecoveryStorage()))
         {
             UpdateEditors();
@@ -348,10 +350,12 @@ internal sealed partial class SettingsPageController : IDisposable
             && (_instanceDirectory is not null || (item.SettingKey != "general.launch-hints" || item.Page == "general")
                 && (item.SettingKey != "network.background-download" || item.Page == "network"))).ToArray();
         var available = entries.Where(item => IsEditableSetting(item)
+            && item.SettingKey != "diagnostics.telemetry"
             && (_region.IsMainlandChina || item.SettingKey is not ("network.game-source" or "network.resource-source" or "network.provider-mirror"))
             && item.SettingKey is not ("network.proxy-mode" or "network.proxy-address" or "network.proxy-user" or "network.proxy-password"
                 or "appearance.theme-pack-id" or "appearance.launcher-icon-mode" or "appearance.launcher-icon-path")).ToArray();
-        if (available.Length == 0 && _selected != "advanced" && !transfer)
+        if (_instanceDirectory is null && _selected == "privacy") BuildPrivacySharing(entries);
+        if (available.Length == 0 && _selected is not ("advanced" or "privacy") && !transfer)
         {
             _dynamic.Append(_sections, DesktopMarkup.Dynamic("SettingsCategoryEmpty.d.nxml", new Dictionary<string, string>
             { ["label"] = Pages.First(page => page.Id == _selected).Label }));
@@ -523,6 +527,7 @@ internal sealed partial class SettingsPageController : IDisposable
     };
     public void Dispose()
     {
+        SetRequiredUpdate(null);
         RetireThemeScope();
         CancelContentIntegrity();
         RetireDeveloperDiagnostics(); RetireRuntimeDiagnostics(); RetireRuntimeTrace(); CancelAdvancedWorkspace();

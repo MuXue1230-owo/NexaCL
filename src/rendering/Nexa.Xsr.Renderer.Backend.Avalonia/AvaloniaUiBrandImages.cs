@@ -13,11 +13,15 @@ internal sealed class AvaloniaUiBrandImages : IDisposable
     private WindowIcon? _darkIcon;
     internal bool IsDisposed { get; private set; }
 
-    private AvaloniaUiBrandImages(Stream light, Stream dark)
+    private AvaloniaUiBrandImages(Stream light, Stream dark, int? decodeWidth = null)
     {
-        _light = new Bitmap(light);
-        try { _dark = new Bitmap(dark); }
+        _light = Decode(light);
+        try { _dark = Decode(dark); }
         catch { _light.Dispose(); throw; }
+
+        Bitmap Decode(Stream stream) => decodeWidth is { } width
+            ? Bitmap.DecodeToWidth(stream, width, BitmapInterpolationMode.MediumQuality)
+            : new Bitmap(stream);
     }
 
     private AvaloniaUiBrandImages(Bitmap light, Bitmap dark) { _light = light; _dark = dark; }
@@ -31,12 +35,25 @@ internal sealed class AvaloniaUiBrandImages : IDisposable
         return new(light, dark);
     }
 
-    internal static AvaloniaUiBrandImages? TryLoadProduct()
+    internal static string ProductVariant(string version)
     {
-        using Stream? light = AvaloniaUiShellHost.TryOpenProductAsset("Nexa.Desktop.Assets.Brand.neon-n-light.png");
-        using Stream? dark = AvaloniaUiShellHost.TryOpenProductAsset("Nexa.Desktop.Assets.Brand.neon-n-dark.png");
+        // The native UI and Artwork engine deliberately have stable assembly
+        // stamps. Use the host's product identity, never an update preference.
+        var parts = version.Split('.');
+        if (parts.Length != 5 || parts[4].Length == 0 || parts[4][0] == '0') return "";
+        for (int i = 0; i < parts.Length; i++)
+            if (i != 3 && (parts[i].Length == 0 || parts[i].AsSpan().IndexOfAnyExceptInRange('0', '9') >= 0))
+                return "";
+        return parts[3] switch { "alpha" => "alpha.", "beta" => "beta.", _ => "" };
+    }
+
+    internal static AvaloniaUiBrandImages? TryLoadProduct(string variant, int? decodeWidth = null)
+    {
+        using Stream? light = AvaloniaUiShellHost.TryOpenProductAsset($"Nexa.Desktop.Assets.Brand.{variant}neon-n-light.png");
+        using Stream? dark = AvaloniaUiShellHost.TryOpenProductAsset($"Nexa.Desktop.Assets.Brand.{variant}neon-n-dark.png");
+        if ((light is null || dark is null) && variant.Length != 0) return TryLoadProduct("", decodeWidth);
         if (light is null || dark is null) return null;
-        try { return Load(light, dark); }
+        try { return new(light, dark, decodeWidth); }
         catch (Exception error) when (error is IOException or ArgumentException or InvalidOperationException or NotSupportedException)
         { return null; }
     }

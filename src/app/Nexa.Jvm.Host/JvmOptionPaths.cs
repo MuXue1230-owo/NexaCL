@@ -26,8 +26,12 @@ internal static partial class JvmOptionPaths
         {
             if (representable(result[index])) continue;
             string value = result[index];
-            foreach ((string name, string alias) in names.OrderByDescending(static pair => pair.Key.Length))
-                value = value.Replace(name, alias, StringComparison.OrdinalIgnoreCase);
+            // An account name or another arbitrary property can be identical to a folder name.
+            // Only Forge's list of file names follows a classpath alias, and only by exact match.
+            const string ignoreList = "-DignoreList=";
+            if (value.StartsWith(ignoreList, StringComparison.Ordinal))
+                value = ignoreList + string.Join(',', value[ignoreList.Length..].Split(',')
+                    .Select(name => names.GetValueOrDefault(name, name)));
             if (!representable(value)) throw new EncoderFallbackException("Unsupported JVM native option encoding.");
             result[index] = value;
         }

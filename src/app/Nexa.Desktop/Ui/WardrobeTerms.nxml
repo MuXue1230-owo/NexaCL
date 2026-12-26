@@ -4,6 +4,21 @@
   <Node Recipe="Text" Key="card-title-center" Content="wardrobe-base wardrobe-card-title wardrobe-card-text-center" Localize="false" />
   <Node Recipe="Text" Key="card-title-start" Content="wardrobe-base wardrobe-card-title wardrobe-card-text-start" Localize="false" />
   <Node Recipe="Text" Key="classic-model" Content="Classic" Localize="false" />
+  <Node Recipe="Text" Key="local-skin" Content="选择本地皮肤" Localize="false" />
+  <Node Recipe="Text" Key="local-cape" Content="选择本地披风" Localize="false" />
+  <Node Recipe="Text" Key="skin-title" Content="皮肤" Localize="false" />
+  <Node Recipe="Text" Key="closet-title" Content="LittleSkin 皮肤" Localize="false" />
+  <Node Recipe="Text" Key="closet-empty" Content="衣柜中还没有皮肤。" Localize="false" />
+  <Node Recipe="Text" Key="offline-skin" Content="本地皮肤" Localize="false" />
+  <Node Recipe="Text" Key="offline-cape" Content="本地披风" Localize="false" />
+  <Node Recipe="Text" Key="no-offline-skin" Content="默认皮肤" Localize="false" />
+  <Node Recipe="Text" Key="no-offline-cape" Content="未穿戴披风" Localize="false" />
+  <Node Recipe="Text" Key="offline-save" Content="保存到档案" Localize="false" />
+  <Node Recipe="Text" Key="offline-check" Content="正在校验材质…" Localize="false" />
+  <Node Recipe="Text" Key="offline-format-skin" Content="PNG · 64×64 或经典 64×32 · 最大 1 MiB" Localize="false" />
+  <Node Recipe="Text" Key="offline-format-cape" Content="PNG · 64×32 或整数倍 · 最大 1 MiB" Localize="false" />
+  <Node Recipe="Text" Key="skin-upload" Content="上传皮肤" Localize="false" />
+  <Node Recipe="Text" Key="skin-format" Content="支持 64×64 或经典模型的 64×32 PNG 皮肤，最大 1 MiB。" Localize="false" />
   <Node Recipe="Text" Key="copy.00e98e4bc87c" Content="皮肤已验证，可以上传。" Localize="false" />
   <Node Recipe="Text" Key="copy.09301ef42513" Content="应用外观需要皮肤站的独立授权。" Localize="false" />
   <Node Recipe="Text" Key="copy.0a69a3749a9e" Content="外观操作未完成。" Localize="false" />

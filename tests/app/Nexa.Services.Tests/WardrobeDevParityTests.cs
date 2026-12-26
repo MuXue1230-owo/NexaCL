@@ -182,7 +182,7 @@ internal static partial class Program
 
     private static async ValueTask WardrobeMissingPortsAndThirdPartyHandoffsStayTruthful()
     {
-        foreach (var kind in new[] { LaunchProfileKind.LittleSkin, LaunchProfileKind.NCloud, LaunchProfileKind.Offline, LaunchProfileKind.ThirdParty })
+        foreach (var kind in new[] { LaunchProfileKind.LittleSkin, LaunchProfileKind.NCloud, LaunchProfileKind.ThirdParty })
         {
             var accounts = WardrobeAccounts(); AddFixtureProfile(accounts, WardrobeMicrosoft() with { Kind = kind });
             using var handler = new ParityWardrobeHttp(); using var http = new HttpClient(handler);
@@ -451,7 +451,7 @@ internal static partial class Program
     {
         private readonly List<ParityWardrobeRequest> _requests = [];
         private int _capeReads;
-        internal bool SessionTextures, EmptyCapes, FailCapes, RejectFirstCapeRead, PublicCape, IgnoreApply, PausePublicImage;
+        internal bool SessionTextures, EmptyCapes, FailCapes, RejectFirstCapeRead, PublicCape, IgnoreApply, PausePublicImage, ClosetInventory;
         internal string? FaultPath, FailPublicPath;
         internal bool Forbidden, RepeatedUnauthorized, FaultOnlyReadback, PauseProviderRefresh, FailInventoryAfterRefresh;
         private bool _applied;
@@ -505,6 +505,10 @@ internal static partial class Program
                 }
                 return CatalogJson("""{"code":0}""");
             }
+            if (path == "/api/closet" && ClosetInventory && request.Method == HttpMethod.Get)
+                return CatalogJson(uri.Query.Contains("category=cape", StringComparison.Ordinal)
+                    ? $$"""{"last_page":1,"data":[{"tid":22,"name":"Owned cape","type":"cape","hash":"{{new string('b', 64)}}"},{"tid":33,"type":"steve","hash":"{{new string('c', 64)}}"}]}"""
+                    : $$"""{"last_page":1,"data":[{"tid":11,"name":"Own skin","type":"alex","hash":"{{new string('a', 64)}}"},{"tid":44,"type":"cape","hash":"{{new string('d', 64)}}"}]}""");
             if (path == "/api/closet")
                 return CatalogJson(request.Method == HttpMethod.Post ? """{"code":0}""" : """{"last_page":1,"data":[]}""");
             if (path == "/skinlib/info/42")
@@ -515,6 +519,7 @@ internal static partial class Program
                 return new(HttpStatusCode.OK)
                 {
                     Content = new ByteArrayContent(path.Contains("cape", StringComparison.Ordinal)
+                    || ClosetInventory && path.EndsWith(new string('b', 64), StringComparison.Ordinal)
                     || PublicCape && uri.Host == "littleskin.cn" ? WardrobeCreatePng(height: 32) : SkinFixture())
                 };
             return CatalogJson("{}");

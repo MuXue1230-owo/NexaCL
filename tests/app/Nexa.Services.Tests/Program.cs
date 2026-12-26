@@ -99,6 +99,9 @@ internal static partial class Program
         if (args.Contains("--live-install-catalog")) { await LiveInstallCatalogSmoke(); return 0; }
         if (args is ["--resource-worker-live-preview", var livePort]) { await WorkerCatalogPreview(livePort, live: true); return 0; }
         if (args is ["--resource-worker-preview", var port]) { await WorkerCatalogPreview(port); return 0; }
+        if (args is ["--live-unified-install"]) { await LiveUnifiedHostInstall(false); return 0; }
+        if (args is ["--live-unified-sequential"]) { await LiveUnifiedHostInstall(true); return 0; }
+        if (args is ["--live-unified-resource-metadata"]) { await LiveUnifiedResourceMetadata(); return 0; }
         if (args is ["--live-modrinth-host"]) { await LiveModrinthHostSmoke(); return 0; }
         if (args.Contains("--live-resource-catalog")) { await LiveResourceCatalogSmoke(); return 0; }
         int shard = 1, shards = 1;

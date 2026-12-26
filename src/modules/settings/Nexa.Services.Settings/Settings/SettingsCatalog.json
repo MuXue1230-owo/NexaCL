@@ -1473,7 +1473,7 @@
     "kind": "Setting",
     "key": "network.provider-curseforge",
     "developer": false,
-    "availability": "TemporarilyUnavailable"
+    "availability": "Available"
   },
   {
     "id": "global.network.fb11a5bd57dd",

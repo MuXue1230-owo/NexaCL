@@ -13,6 +13,7 @@ internal static class NativeMinecraftManagementRouters
         commands.Register<InstanceExportOptionsSave>(InstanceModpackExportContract.SaveOptions, client.DispatchInstanceExportOptionsSaveAsync);
         commands.Register<InstanceModpackExportCommand>(InstanceModpackExportContract.Export, client.DispatchInstanceModpackExportCommandAsync);
         commands.Register<InstanceServerListSaveCommand>(InstanceServerListContract.Save, client.DispatchInstanceServerListSaveCommandAsync);
+        commands.Register<InstanceRoomServerCommand>(InstanceServerListContract.Room, client.DispatchInstanceRoomServerCommandAsync);
         commands.Register<InstanceModEnabledCommand>(InstanceManagementContract.SetModEnabled, client.DispatchInstanceModEnabledCommandAsync);
         commands.Register<InstanceContentRemoveCommand>(InstanceManagementContract.RemoveContent, client.DispatchInstanceContentRemoveCommandAsync);
         commands.Register<InstanceModRemovalCommand>(InstanceManagementContract.RemoveMod, client.DispatchInstanceModRemovalCommandAsync);
@@ -44,7 +45,6 @@ internal static class NativeMinecraftManagementRouters
         queries.Register<InstanceModpackExportQuery, InstanceModpackExportPreview>(InstanceModpackExportContract.Preview, client.QueryInstanceModpackExportQueryAsync);
         queries.Register<InstanceExportOptionsQuery, InstanceExportOptions>(InstanceModpackExportContract.LoadOptions, client.QueryInstanceExportOptionsQueryAsync);
         queries.Register<ContentInspectionQuery, ContentInspectionSnapshot>(ContentInspectionContract.Read, client.InspectContentAsync);
-        queries.Register<LanGameDiscoveryQuery, LanGameDiscoverySnapshot>(LanGameDiscoveryContract.Discover, client.DiscoverLanGamesAsync);
         queries.Register<InstanceServerListQuery, InstanceServerList>(InstanceServerListContract.Read, client.QueryInstanceServerListQueryAsync);
         queries.Register<InstanceServerStatusQuery, InstanceServerStatus>(InstanceServerListContract.Status, client.QueryInstanceServerStatusQueryAsync);
         queries.Register<InstanceModRemovalQuery, InstanceModRemovalPreview>(InstanceManagementContract.ModRemovalPreview, client.QueryInstanceModRemovalQueryAsync);

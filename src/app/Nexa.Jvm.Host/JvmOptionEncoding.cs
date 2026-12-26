@@ -27,7 +27,7 @@ internal static unsafe class JvmOptionEncoding
             if (localeCodePage == 65001) throw Unsupported();
             return localeCodePage == 0 ? 65001 : localeCodePage;
         }
-        if (javaMajor == 17 && javaUpdate >= 5 || javaMajor is 21 or 25) return processCodePage;
+        if (javaMajor == 17 && javaUpdate >= 5 || javaMajor >= 19) return processCodePage;
         if (processCodePage == localeCodePage && processCodePage != 65001) return processCodePage;
         // Earlier update lines differ in whether the GetACP fix was backported.
         throw Unsupported();

@@ -37,6 +37,8 @@ internal static partial class Program
         var popup = FindEntity(shell, "LibraryDropdownLayer"); AssertTrue(shell.Tree.GetComponent<NxmlDynamicSlot>(shell.Tree.Parent(popup)) is not null);
         var rename = scene.Nodes.First(node => shell.Tree.Name(node.Entity).StartsWith("LibraryDirectoryRename:", StringComparison.Ordinal));
         shell.Renderer.Activate(rename.Entity); scene = shell.Render(new(850, 500));
+        AssertFalse(HasKey(shell, scene, "LibraryDropdownCard"));
+        AssertTrue(shell.Tree.GetComponent<XsrUiOverlayLayer>(FindEntity(shell, "LibraryDialog"))!.IsModal);
         var input = FindByKey(shell, scene, "LibraryNameInput").Entity;
         shell.Renderer.SetTextInputValue(input, literal); shell.Renderer.Focus(input, showIndicator: false); shell.Renderer.EditText(XsrUiTextEdit.Left);
         var draft = shell.Tree.GetComponent<XsrUiTextInput>(input)!; int caret = draft.SelectionEnd;
@@ -48,14 +50,20 @@ internal static partial class Program
         language.SetLanguage("zh-Hant"); scene = shell.Render(new(810, 470));
         AssertEqual(input, FindByKey(shell, scene, "LibraryNameInput").Entity); AssertEqual(input, shell.Renderer.Focused);
         AssertEqual(literal, draft.ReadDraft()); AssertEqual(caret, draft.SelectionEnd);
-        AssertTrue(ReferenceEquals(scroll, shell.Tree.GetComponent<XsrUiScroll>(directories))); AssertTrue(scroll.ShowsVerticalIndicator);
-        AssertTrue(scroll.OffsetY >= 17);
+        AssertTrue(ReferenceEquals(scroll, shell.Tree.GetComponent<XsrUiScroll>(directories)));
         var anchor = shell.Tree.GetComponent<XsrUiAnchoredOverlay>(FindEntity(shell, "LibraryDropdownCard"))!;
         AssertEqual(FindEntity(shell, "LibraryChooseDirectory"), anchor.Anchor);
         // A covered row cannot select an instance while the directory modal is open.
         Emit(fixture.Intents, "ui.versions.select", row); shell.Render(new(810, 470)); AssertEqual(fixture.Controller.Versions.Page, shell.Stage.Navigation.Current);
         AssertTrue(shell.Renderer.HandleKey(XsrUiKey.Escape)); scene = shell.Render(new(850, 500));
         AssertFalse(HasKey(shell, scene, "LibraryNameInput"));
+        AssertTrue(shell.Renderer.Activate(FindByKey(shell, scene, "LibraryChooseDirectory").Entity));
+        scene = shell.Render(new(810, 470));
+        AssertTrue(scroll.ShowsVerticalIndicator);
+        scroll.OffsetY = 17;
+        scene = shell.Render(new(810, 470));
+        AssertTrue(scroll.OffsetY >= 17);
+        AssertTrue(shell.Renderer.HandleKey(XsrUiKey.Escape)); shell.Render(new(850, 500));
         string next = System.IO.Path.Combine(fixture.TemporaryDirectory, "replacement root");
         fixture.Store.Publish(key, snapshot with { Revision = snapshot.Revision + 2, RootDirectory = next, Directories = [new(next)], Instances = [item] });
         scene = shell.Render(new(850, 500)); AssertFalse(shell.Tree.IsAlive(row));

@@ -166,6 +166,7 @@ internal static partial class Program
         {
             using Stream input = Console.OpenStandardInput();
             var request = await JvmHostBootstrap.ReadAsync(input);
+            if (request.MainClass == "fixture.Unicode") return ReceiveClasspathLeaseFixture(request.GameArguments.Single());
             if (request.MainClass == "fixture.Graphics") return Environment.GetEnvironmentVariable("DRI_PRIME") == "pci-0000_01_00_0"
                 && Environment.GetEnvironmentVariable("LIBGL_ALWAYS_SOFTWARE") == "1"
                 && Environment.GetEnvironmentVariable("NEXACL_GRAPHICS_FIXTURE") == "preserved" ? 0 : 12;

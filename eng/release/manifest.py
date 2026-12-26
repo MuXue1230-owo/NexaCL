@@ -6,7 +6,9 @@ from metadata import TAG
 from verify import FORMATS
 
 MANIFEST_NAME = "Nexa-Release.json"
+POLICY_NAME = "Nexa-Update-Policy.json"
 MAXIMUM_MANIFEST_BYTES = 1024 * 1024
+MAXIMUM_POLICY_BYTES = 1024
 
 
 def release_channel(version):
@@ -57,6 +59,50 @@ def unique_object(pairs):
             raise ValueError("Duplicate release manifest property")
         result[key] = value
     return result
+
+
+def required_update_for(configuration, version):
+    """Only a reviewed, exact target can require an update. Never inherit across releases."""
+    data = json.loads(configuration.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+    if not isinstance(data, dict) or set(data) != {"requiredVersion"}:
+        raise ValueError("Invalid required update configuration")
+    target = data["requiredVersion"]
+    if target is None:
+        return False
+    if not isinstance(target, str) or release_channel(target) == "ci":
+        raise ValueError("Required update target must be a canonical release version")
+    return target == version
+
+
+def update_policy_bytes(directory, version):
+    channel = release_channel(version)
+    if channel == "ci":
+        raise ValueError("A CI build cannot require an update")
+    digest = hashlib.sha256((directory / MANIFEST_NAME).read_bytes()).hexdigest()
+    policy = dict(schemaVersion=1, product="nexacl", version=version, channel=channel,
+                  required=True, manifestSha256=digest)
+    return (json.dumps(policy, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+
+
+def policy_names(directory):
+    path = directory / POLICY_NAME
+    if path.is_symlink() or (path.exists() and (not path.is_file() or not 0 < path.stat().st_size <= MAXIMUM_POLICY_BYTES)):
+        raise ValueError("Invalid update policy file")
+    return {POLICY_NAME} if path.is_file() else set()
+
+
+def validate_update_policy(directory, version):
+    """Run after verifying both the manifest and checksums with the pinned publisher."""
+    lines = (directory / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
+    entries = [line for line in lines if line.endswith("  " + POLICY_NAME)]
+    expected = []
+    if policy_names(directory):
+        raw = (directory / POLICY_NAME).read_bytes()
+        if raw != update_policy_bytes(directory, version):
+            raise ValueError("Update policy does not match the signed release")
+        expected = [hashlib.sha256(raw).hexdigest() + "  " + POLICY_NAME]
+    if entries != expected:
+        raise ValueError("Update policy does not match the signed checksums")
 
 
 def validate_manifest(directory, version):

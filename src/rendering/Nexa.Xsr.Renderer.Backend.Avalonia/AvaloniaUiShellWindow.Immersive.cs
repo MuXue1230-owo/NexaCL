@@ -10,8 +10,11 @@ public sealed partial class AvaloniaUiShellWindow
 
     private void RememberNormalPlacement()
     {
-        if (_immersiveOrigin is null && WindowState == WindowState.Normal && Bounds.Width > 0 && Bounds.Height > 0)
+        if (_immersiveOrigin is null && WindowState == WindowState.Normal && Bounds.Width >= MinWidth && Bounds.Height >= MinHeight)
+        {
             _normalPlacement = (Position, Bounds.Size);
+            _normalClientSize = new(Bounds.Width - _restoredFrameInset * 2, Bounds.Height - _restoredFrameInset * 2);
+        }
     }
 
     internal void SetClientScrimOpacity(double opacity)

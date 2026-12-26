@@ -2,7 +2,7 @@
   <Node Kind="ContentHost" Recipe="Element" Key="DialogLayer" Clickable="true" OverlayMotion="DialogScrim" DismissCommand="ui.feedback.dialog.cancel" Class="feedback-dialog-scrim">
     <Dialog Key="DialogCard" Label="{data narration}" Localize="false" OverlayMotion="Dialog" LiveSetting="Assertive" Class="layout-Dialog-DialogCard feedback-dialog-card">
       <StackPanel Key="DialogHeader" Class="layout-Dialog-DialogHeader">
-        <Node Kind="Image" Recipe="Image" Key="DialogIcon" Source="lucide/info" Class="layout-Dialog-DialogIcon feedback-dialog-icon" />
+        <Node Kind="Image" Recipe="Image" Key="DialogIcon" Source="{data icon}" Class="layout-Dialog-DialogIcon feedback-dialog-icon" />
         <Node Kind="Text" Recipe="Text" Key="DialogTitle" Content="{data title}" Localize="false" Class="layout-Dialog-DialogTitle feedback-dialog-title" />
       </StackPanel>
       <StackPanel Key="DialogMessageViewport" Scroll="true" ScrollGesture="true" ShowsVerticalIndicator="true" Class="layout-Dialog-DialogMessageViewport">

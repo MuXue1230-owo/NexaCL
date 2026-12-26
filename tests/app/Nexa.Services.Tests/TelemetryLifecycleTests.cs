@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text.Json;
 using Nexa.Services.Logging;
 using Nexa.Services.Minecraft.Process;
 using Nexa.Services.Settings;
@@ -9,6 +11,74 @@ namespace Nexa.Services.Tests;
 
 internal static partial class Program
 {
+    // Exercise the real JSON serializer and endpoint with a handler that never
+    // creates a socket. Keep only event names and tiers in the test recorder.
+    private sealed class PrivacyEventRecorder : HttpMessageHandler
+    {
+        public List<(string Name, string Level)> Events { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            AssertEqual(HttpMethod.Post, request.Method);
+            AssertEqual("https://nexa-telemetry.pcln.workers.dev/v1/events", request.RequestUri!.AbsoluteUri);
+            AssertTrue(request.Headers.Authorization is null && !request.Headers.Contains("Cookie"));
+            using var body = JsonDocument.Parse(await request.Content!.ReadAsByteArrayAsync(token));
+            foreach (var item in body.RootElement.EnumerateArray())
+            {
+                AssertEqual(4, item.EnumerateObject().Count());
+                AssertTrue(item.GetProperty("timestamp").GetInt64() > 0);
+                string name = item.GetProperty("name").GetString()!;
+                string level = item.GetProperty("level").GetString()!;
+                if (level == "necessary")
+                {
+                    AssertTrue(name is "app.started" or "app.failure" or "update.checked" or "rollout.checked");
+                    var properties = item.GetProperty("properties");
+                    AssertEqual(4, properties.EnumerateObject().Count());
+                    AssertTrue(properties.EnumerateObject().All(field => field.Name is "version" or "os" or "arch" or "result"));
+                }
+                Events.Add((name, level));
+            }
+            return new(HttpStatusCode.NoContent);
+        }
+    }
+
+    private static async ValueTask TelemetryPrivacyUsesOnlyTheSelectedTier()
+    {
+        foreach (var (version, optedIn, diagnostics) in new[]
+        {
+            ("2.0.0", false, false), ("2.0.0", true, true), ("2.0.0.alpha.4", false, true),
+            ("2.0.0.beta.4", false, true), ("2.0.0.ci.abcdef", false, true),
+        })
+        {
+            var schema = LauncherDefaults.CreateSchema();
+            var builder = new XsrStateStoreBuilder();
+            SettingsService.DeclareState(builder, schema);
+            TelemetryService.DeclareState(builder);
+            var store = builder.Build();
+            var settings = new SettingsService(store, schema, new InMemorySettingsPort());
+            if (optedIn) settings.SetValue("TelemetryExperienceProgram", true);
+            using var telemetry = new TelemetryService(store);
+            using var work = new Nexa.Services.Scheduling.WorkScheduler();
+            using var quiet = work.EnterQuiet();
+            using var recorder = new PrivacyEventRecorder();
+            using var client = new HttpClient(recorder);
+            var transport = new CloudflareTelemetryTransport(client);
+            await using var session = new LauncherTelemetrySession(telemetry, settings, transport, CreateLogService(), version, work);
+            session.Record("game.started", "ok");
+            session.Record("app.failure", "failed");
+            session.Record("update.checked", "ok");
+            session.Record("rollout.checked", "ok");
+            AssertEqual(0, recorder.Events.Count);
+            for (int attempt = 0; attempt < 4 && telemetry.PendingCount > 0; ++attempt)
+                AssertTrue(await telemetry.FlushAsync(transport) > 0);
+            AssertEqual(0, telemetry.PendingCount);
+            AssertEqual(4, recorder.Events.Count(item => item.Level == "necessary"));
+            AssertEqual(diagnostics, recorder.Events.Contains(("game.started", "diagnostic")));
+            AssertEqual(diagnostics, recorder.Events.Contains(("diagnostic.session", "diagnostic")));
+            if (!diagnostics) AssertEqual(4, recorder.Events.Count);
+        }
+    }
+
     private static async ValueTask TelemetryQuietPreservesQueuedFactsAndJoinsShutdown()
     {
         var schema = LauncherDefaults.CreateSchema();

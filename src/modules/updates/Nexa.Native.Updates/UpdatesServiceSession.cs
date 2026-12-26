@@ -83,7 +83,7 @@ internal sealed partial class UpdatesServiceSession : IAsyncDisposable
                         var discovery = reader.NativeUpdateDiscoveryConfiguration() ?? throw new InvalidDataException("Missing discovery configuration."); reader.End();
                         if (_rollouts is not null || !Path.IsPathFullyQualified(discovery.SeedPath)) throw new InvalidOperationException("Invalid discovery admission.");
                         _rollouts = new(_http, _store, discovery.SeedPath, discovery.Channel, discovery.RuntimeId) { WorkScheduler = discovery.UseHostWork ? _work : null, Record = Record };
-                        _updates = new(_http, _rollouts) { WorkScheduler = discovery.UseHostWork ? _work : null, Record = Record }; break;
+                        _updates = new(_http, _rollouts) { ReleaseVerifier = _verifier, WorkScheduler = discovery.UseHostWork ? _work : null, Record = Record }; break;
                     case UpdatesServiceProtocol.ConfigureControl:
                         var control = reader.NativeAutomaticUpdateConfiguration() ?? throw new InvalidDataException("Missing update control configuration."); reader.End();
                         if (_control is not null || control.PortableRoot is not null && !Path.IsPathFullyQualified(control.PortableRoot)) throw new InvalidOperationException("Invalid update control admission.");

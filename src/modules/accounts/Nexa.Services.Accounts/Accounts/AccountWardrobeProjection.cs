@@ -10,14 +10,24 @@ public sealed partial class AccountWardrobeService
         ? Nexa.Core.Media.PngImage.TryCreate(bytes) : null;
     private async Task<AccountWardrobeSnapshot> ProjectAsync(AccountWardrobeCapture capture,
         IReadOnlyList<AccountWardrobeCape> capes, IReadOnlyList<LittleSkinClosetItem> closetSkins,
-        AccountWardrobeCapeState capeState, string? providerStatus, Operation operation)
+        long activeSkin, AccountWardrobeCapeState capeState, string? providerStatus, Operation operation)
     {
-        var profiles = accounts.GetViews().OrderByDescending(view => view.Index == capture.Identity.Index).Take(64).ToArray();
+        if (capture.Profile.Kind == LaunchProfileKind.Offline)
+        {
+            // Keep the private PNGs in the current appearance only. Desktop reuses those
+            // instances, so a local file is neither recorded in MRU nor duplicated on the wire.
+            return new(capture.Identity, capture.View, false, false, null, [])
+            {
+                Current = new(null, null, capture.Profile.OfflineSlim,
+                    OfflineImage(capture.Profile.OfflineSkinPng), OfflineImage(capture.Profile.OfflineCapePng))
+            };
+        }
+        bool closetOnly = capture.Profile.Kind == LaunchProfileKind.LittleSkin;
+        var profiles = closetOnly ? [capture.View] : accounts.GetViews()
+            .Where(view => view.Kind != LaunchProfileKind.Offline)
+            .OrderByDescending(view => view.Index == capture.Identity.Index).Take(64).ToArray();
         var index = Array.FindIndex(profiles, view => view.Index == capture.Identity.Index);
-        var current = capture.Profile.Kind == LaunchProfileKind.Offline
-            ? new AccountWardrobeResolvedTextures(null, null, capture.Profile.OfflineSlim,
-                OfflineImage(capture.Profile.OfflineSkinPng), OfflineImage(capture.Profile.OfflineCapePng))
-            : await _textures.ResolveAsync(capture.View, operation.Token).ConfigureAwait(false);
+        var current = await _textures.ResolveAsync(capture.View, operation.Token).ConfigureAwait(false);
         var resolved = profiles.Select(view => new AccountWardrobeResolvedTextures(
             WardrobeTextureResolver.SafeAddress(view.SkinAddress), null, false, null, null)).ToArray();
         if (index >= 0) resolved[index] = current;
@@ -34,7 +44,15 @@ public sealed partial class AccountWardrobeService
             catch (OperationCanceledException) when (!operation.Token.IsCancellationRequested) { }
         }
         operation.Admit();
-        if (capture.Profile.Kind == LaunchProfileKind.Microsoft && capes.FirstOrDefault(cape => cape.IsActive) is { } active)
+        if (closetOnly && activeSkin > 0 && closetSkins.FirstOrDefault(item =>
+            item.Kind == LittleSkinTextureKind.Skin && item.TextureId == activeSkin) is { } worn)
+        {
+            bool slim = string.Equals(worn.Model, "alex", StringComparison.OrdinalIgnoreCase);
+            var skin = current.SkinAddress == worn.TextureAddress && current.Skin is not null ? current.Skin
+                : await _textures.ReadImageAsync(worn.TextureAddress, AccountWardrobeTextureKind.Skin, slim, operation.Token).ConfigureAwait(false);
+            current = current with { SkinAddress = worn.TextureAddress, Skin = skin, IsSlim = slim };
+        }
+        if (capes.FirstOrDefault(cape => cape.IsActive) is { } active)
         {
             var capeImage = await _textures.ReadImageAsync(active.TextureAddress, AccountWardrobeTextureKind.Cape,
                 current.IsSlim, operation.Token).ConfigureAwait(false);
@@ -54,8 +72,8 @@ public sealed partial class AccountWardrobeService
                 entries.Add(new(profileKey, profiles[position].Username, AccountWardrobeTextureKind.Cape,
                     capeAddress, appearance.IsSlim, now));
         }
-        await _history.RecordAsync(entries, operation.Token).ConfigureAwait(false);
-        var history = await _history.LoadAsync(operation.Token).ConfigureAwait(false);
+        if (!closetOnly) await _history.RecordAsync(entries, operation.Token).ConfigureAwait(false);
+        IReadOnlyList<AccountWardrobeHistoryEntry> history = closetOnly ? [] : await _history.LoadAsync(operation.Token).ConfigureAwait(false);
         operation.Admit();
         string currentKey = WardrobeHistoryStore.ProfileKey(capture.View);
         var historySkins = history.Where(entry => entry.Kind == AccountWardrobeTextureKind.Skin
@@ -64,24 +82,25 @@ public sealed partial class AccountWardrobeService
                 string.Equals(entry.ProfileKey, currentKey, StringComparison.OrdinalIgnoreCase) ? "此前使用" : "其他档案",
                 new(entry.Address, null, entry.IsSlim, null, null),
                 capture.Profile.Kind == LaunchProfileKind.Microsoft || capture.Profile.Kind == LaunchProfileKind.NCloud && _cloud?.CanManage(capture.View) == true));
-        var skinCards = closetSkins.Where(item => item.TextureId > 0).Take(1024).Select(item =>
+        var skinCards = closetSkins.Where(item => item.TextureId > 0 && item.Kind == LittleSkinTextureKind.Skin).Take(1024).Select(item =>
             new AccountWardrobeCard(CardId("closet_skin", item.TextureId.ToString(CultureInfo.InvariantCulture)), item.Name,
-                "LittleSkin 衣柜", new(item.TextureAddress, null,
-                    string.Equals(item.Model, "alex", StringComparison.OrdinalIgnoreCase), null, null), true, item.TextureId))
+                item.TextureId == activeSkin ? "当前使用" : "LittleSkin 衣柜", new(item.TextureAddress, null,
+                    string.Equals(item.Model, "alex", StringComparison.OrdinalIgnoreCase), item.TextureId == activeSkin ? current.Skin : null, null),
+                item.TextureId != activeSkin, item.TextureId) { IsActive = item.TextureId == activeSkin })
             .Concat(historySkins).DistinctBy(card => card.Id, StringComparer.Ordinal)
             .DistinctBy(card => card.Appearance.SkinAddress, StringComparer.OrdinalIgnoreCase).ToArray();
         AccountWardrobeCard[] capeCards;
         if (capture.Profile.Kind is LaunchProfileKind.Microsoft or LaunchProfileKind.LittleSkin)
             capeCards = capes.Select(cape => new AccountWardrobeCard(CardId("owned_cape", cape.Id), cape.Name,
                 cape.IsActive ? "当前使用" : capture.Profile.Kind == LaunchProfileKind.Microsoft ? "正版账户已获得" : "LittleSkin 衣柜",
-                current with { CapeAddress = cape.TextureAddress, Cape = cape.IsActive ? current.Cape : null },
+                new(null, cape.TextureAddress, false, null, cape.IsActive ? current.Cape : null),
                 !cape.IsActive, capture.Profile.Kind == LaunchProfileKind.LittleSkin && long.TryParse(cape.Id, out long tid) ? tid : null, cape.Id)
             { Kind = AccountWardrobeTextureKind.Cape, IsActive = cape.IsActive }).ToArray();
         else
             capeCards = history.Where(entry => entry.Kind == AccountWardrobeTextureKind.Cape)
                 .Select(entry => new AccountWardrobeCard(CardId("history_cape", entry.Address), entry.DisplayName,
                     string.Equals(entry.ProfileKey, currentKey, StringComparison.OrdinalIgnoreCase) ? "当前或此前使用" : "其他档案",
-                    current with { CapeAddress = entry.Address, Cape = null }, false)
+                    new(null, entry.Address, false, null, null), false)
                 { Kind = AccountWardrobeTextureKind.Cape }).ToArray();
         string? unavailable = Unavailable(capture);
         return new(capture.Identity, capture.View, unavailable is null,

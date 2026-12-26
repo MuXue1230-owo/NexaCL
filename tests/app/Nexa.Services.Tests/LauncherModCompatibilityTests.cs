@@ -140,6 +140,7 @@ internal static partial class Program
         AssertEqual(65001u, JvmOptionEncoding.SelectWindowsCodePage(65001, 1252, 17, 5));
         AssertEqual(65001u, JvmOptionEncoding.SelectWindowsCodePage(65001, 1252, 21));
         AssertEqual(65001u, JvmOptionEncoding.SelectWindowsCodePage(65001, 1252, 25));
+        AssertEqual(65001u, JvmOptionEncoding.SelectWindowsCodePage(65001, 1252, 26));
         AssertEqual(65001u, JvmOptionEncoding.SelectWindowsCodePage(1252, 0, 8));
         foreach ((uint process, uint locale, int major) in new[] { (65001u, 1252u, 18), (65001u, 65001u, 8), (65001u, 1252u, 0) })
         {
@@ -193,6 +194,11 @@ internal static partial class Program
         AssertEqual("-DignoreList=bootstraplauncher,forge-,D7E2~1.JAR", result[3]);
         AssertEqual(@"-javaagent:D:\Games\.minecraft\versions\D7E2~1\agent.jar=mode=x", result[4]);
         AssertEqual(@"-Dlog4j.configurationFile=D:\Games\.minecraft\versions\D7E2~1\log4j2.xml", result[5]);
+        foreach (string property in new[] { "-Dfixture=惊变养老-服务器", "-DignoreList=prefix-惊变养老-服务器.jar" })
+        {
+            try { JvmOptionPaths.Represent([options[2], property], Ascii, Short); throw new InvalidOperationException("A non-path value was rewritten as an alias."); }
+            catch (EncoderFallbackException) { }
+        }
         // An agent's own options are not a path; non-path text that cannot be aliased still fails closed.
         try { JvmOptionPaths.Represent([options[4].Replace("mode=x", "mode=惊变")], Ascii, Short); throw new InvalidOperationException("Unrepresentable agent options were accepted."); }
         catch (EncoderFallbackException exception) { AssertEqual("Unsupported JVM native option encoding.", exception.Message); }

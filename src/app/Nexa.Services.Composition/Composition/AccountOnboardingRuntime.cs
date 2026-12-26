@@ -62,12 +62,15 @@ public static class AccountOnboardingRuntimeComposer
             cloud, microsoftService, resolvedOptions.MicrosoftClientId, littleSkinService, resolvedOptions.LittleSkin,
             host.Logging, catalog);
         commands.Register<AccountWardrobeUploadSkinCommand>(AccountWardrobeContract.UploadSkin, wardrobe.UploadSkinAsync);
+        commands.Register<AccountWardrobeSetOfflineCommand>(AccountWardrobeContract.SetOffline,
+            (command, token) => ValueTask.FromResult(wardrobe.SetOffline(command, token)));
         commands.Register<AccountWardrobeSetCapeCommand>(AccountWardrobeContract.SetCape, wardrobe.SetCapeAsync);
         commands.Register<AccountWardrobeApplyCardCommand>(AccountWardrobeContract.ApplyCard, wardrobe.ApplyCardAsync);
         commands.Register<AccountWardrobeApplyPublicCommand>(AccountWardrobeContract.ApplyPublic, wardrobe.ApplyPublicAsync);
         XsrQueryRouterBuilder queries = new();
         queries.Register<AccountWardrobeQuery, AccountWardrobeSnapshot>(AccountWardrobeContract.Read, wardrobe.ReadAsync);
         queries.Register<AccountWardrobeSkinQuery, AccountWardrobeSkinPreview>(AccountWardrobeContract.ValidateSkin, wardrobe.ValidateSkinAsync);
+        queries.Register<AccountWardrobeOfflineQuery, AccountWardrobeSkinPreview>(AccountWardrobeContract.PreviewOffline, wardrobe.PreviewOfflineAsync);
         queries.Register<AccountWardrobeTextureQuery, AccountWardrobeResolvedTextures>(AccountWardrobeContract.ReadTexture, wardrobe.ReadTextureAsync);
         queries.Register<WardrobeCatalogSitesQuery, IReadOnlyList<WardrobeCatalogSite>>(WardrobeCatalogContract.Sites, catalog.SitesAsync);
         queries.Register<WardrobeCatalogQuery, WardrobeCatalogPage>(WardrobeCatalogContract.Read, catalog.ReadAsync);

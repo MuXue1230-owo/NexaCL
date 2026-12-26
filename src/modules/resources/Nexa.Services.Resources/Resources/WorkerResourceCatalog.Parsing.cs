@@ -82,6 +82,8 @@ internal sealed partial class WorkerResourceCatalog
         {
             Kind = kind,
             Slug = Text(row, "slug"),
+            ChineseName = source.Provider == ResourceProvider.Modrinth && row.TryGetProperty("chineseName", out var name) ? Value(name, 160) : null,
+            WikiId = source.Provider == ResourceProvider.Modrinth && row.TryGetProperty("wikiId", out _) ? (int)Integer(row, "wikiId", int.MaxValue) : null,
             IsLibrary = Flag(row, "isLibrary"),
             IconUrl = icon,
             Sources = Array.AsReadOnly(sources),

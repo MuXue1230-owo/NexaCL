@@ -72,6 +72,12 @@ try
     var instances = await minecraft.InstancesAsync(root, token: token);
     Check(instances.Count == 1 && instances[0].DirectoryPath == instance && instances[0].VersionId == "1.20.1", "Native instance discovery changed identity.");
     Check((await minecraft.InstancesAsync(root, refresh: true, token)).Count == 1, "Native instance refresh lost an installation.");
+    var room = new Nexa.Services.Minecraft.Management.InstanceRoomServerCommand(instance, Guid.NewGuid(), 42911, false);
+    Check((await minecraft.DispatchInstanceRoomServerCommandAsync(room, token)).IsSuccess, "Native temporary room was rejected.");
+    var roomList = await minecraft.QueryInstanceServerListQueryAsync(new(instance), token);
+    Check(roomList.IsSuccess && roomList.Value!.Entries.Single().Address == "127.0.0.1:42911", "Native room was not loopback-only.");
+    Check((await minecraft.DispatchInstanceRoomServerCommandAsync(room with { Remove = true }, token)).IsSuccess &&
+        (await minecraft.QueryInstanceServerListQueryAsync(new(instance), token)).Value!.Entries.Count == 0, "Native room cleanup failed.");
     _ = await minecraft.JavaInventoryAsync(token: token);
     var report = await minecraft.AnalyzeCrashAsync(["java.lang.OutOfMemoryError: Java heap space"], token: token);
     Check(report.AllowedActions.Count > 0 && report.Evidence.Count > 0, "Native crash analysis lost its repair evidence.");

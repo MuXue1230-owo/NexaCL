@@ -236,7 +236,7 @@ public sealed partial class MinecraftLaunchCoordinator
                 string injector = await _authlib.EnsureAsync(root, cancellationToken).ConfigureAwait(false);
                 request = request with { AuthlibServer = local.Server, AuthlibInjectorPath = injector, AuthlibPrefetchedMetadata = local.Metadata };
             }
-            if (identity.AuthServer is { } authServer)
+            if (identity.Mode != MinecraftLaunchIdentityMode.Offline && identity.AuthServer is { } authServer)
             {
                 if (_authlib is null) throw new InvalidOperationException("Authlib Injector preparation is not composed.");
                 operation?.Stage("prepare_authlib_injector");

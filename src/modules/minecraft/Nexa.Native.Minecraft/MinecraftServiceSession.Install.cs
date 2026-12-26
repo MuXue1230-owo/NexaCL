@@ -45,10 +45,11 @@ internal sealed partial class MinecraftServiceSession
                 _installationHttp = CreateInstallationHttp(true);
                 var region = Nexa.Services.RegionalPolicy.Resolve(country);
                 _installationRegion = region;
-                _installationCatalogSource = new HttpInstallCatalogSource(_installationHttp, regionalPolicy: region) { CatalogHttpFactory = CreateInstallationHttp };
+                bool McimEnabled() => Volatile.Read(ref _resourcePolicy)?.Values.FirstOrDefault(item => item.Key == "network.provider-curseforge")?.Value.Value != "false";
+                _installationCatalogSource = new HttpInstallCatalogSource(_installationHttp, regionalPolicy: region) { CatalogHttpFactory = CreateInstallationHttp, IsMcimEnabled = McimEnabled };
                 _installation = new(_tasks, _sessionDownloads, new InstallationCatalogSource(this),
                     _installationHttp, loaderInstaller: new ForgeInstallService(_sessionDownloads, _installationHttp, regionalPolicy: region), hostStore: _store)
-                { SettingsPolicies = _settings, SettingsTransactions = _settings, HttpClientFactory = CreateInstallationHttp, CountryPolicy = region };
+                { SettingsPolicies = _settings, SettingsTransactions = _settings, HttpClientFactory = CreateInstallationHttp, IsMcimEnabled = McimEnabled, CountryPolicy = region };
                 _installation.ResolveMissingModpackFilesAsync = AskAboutMissingFilesAsync;
                 Remediations.BindInstall(_installation);
                 _localJars = new(_tasks, _store, _installation); _folderImports = new(_tasks);

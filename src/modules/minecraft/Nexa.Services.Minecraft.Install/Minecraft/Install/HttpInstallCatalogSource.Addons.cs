@@ -30,35 +30,17 @@ public sealed partial class HttpInstallCatalogSource
         if (merged.Count == 0 && warning.Length > 0) throw new IOException(warning);
         return Array.AsReadOnly(merged.Select(version => version with { Warning = warning.Length > 0 ? warning : null }).ToArray());
     }
-    private async Task<IReadOnlyList<InstallCatalogVersion>> ReadModrinthAddonAsync(InstallLoader loader, string game, CancellationToken token)
-    {
-        if (LiveCatalog) return await ReadWorkerAddonAsync(loader, game, false, token).ConfigureAwait(false);
-        string project = loader == InstallLoader.FabricApi ? "fabric-api" : "qsl";
-        string required = loader == InstallLoader.FabricApi ? "fabric" : "quilt";
-        string games = Uri.EscapeDataString("[\"" + game + "\"]");
-        string loaders = Uri.EscapeDataString("[\"" + required + "\"]");
-        using JsonDocument json = JsonDocument.Parse(await ReadAsync($"https://api.modrinth.com/v2/project/{project}/version?game_versions={games}&loaders={loaders}", token).ConfigureAwait(false));
-        List<InstallCatalogVersion> versions = [];
-        foreach (JsonElement version in json.RootElement.EnumerateArray())
-        {
-            if (!version.TryGetProperty("files", out JsonElement files) || files.GetArrayLength() == 0) continue;
-            JsonElement file = files.EnumerateArray().FirstOrDefault(file => file.TryGetProperty("primary", out JsonElement primary) && primary.ValueKind == JsonValueKind.True);
-            if (file.ValueKind == JsonValueKind.Undefined) file = files[0];
-            string id = Text(version, "version_number"), filename = Text(file, "filename");
-            if (id.Length == 0 || filename.Length == 0 || !DownloadUri(Text(file, "url"), out Uri? url)) continue;
-            string? sha1 = file.TryGetProperty("hashes", out JsonElement hashes) ? Text(hashes, "sha1") : null;
-            InstallDownload download = new("Modrinth", filename, url!, sha1, Number(file, "size"));
-            versions.Add(new(id, "Modrinth", Text(version, "version_type") == "release", Array.AsReadOnly(new[] { download })));
-        }
-        return versions.AsReadOnly();
-    }
+    private Task<IReadOnlyList<InstallCatalogVersion>> ReadModrinthAddonAsync(InstallLoader loader, string game, CancellationToken token)
+        => ReadWorkerAddonAsync(loader, game, false, token);
     private Task<IReadOnlyList<InstallCatalogVersion>> ReadCurseForgeAddonAsync(InstallLoader loader, string game, CancellationToken token)
-        => LiveCatalog ? ReadWorkerAddonAsync(loader, game, true, token) : Task.FromResult<IReadOnlyList<InstallCatalogVersion>>([]);
+        => LiveCatalog ? ReadWorkerAddonAsync(loader, game, true, token)
+            : CanUseMcim ? ReadMcimAddonAsync(loader, game, token)
+            : Task.FromResult<IReadOnlyList<InstallCatalogVersion>>([]);
 
     private async Task<IReadOnlyList<InstallCatalogVersion>> ReadWorkerAddonAsync(InstallLoader loader, string game,
         bool live, CancellationToken token)
     {
-        string project = live ? loader switch { InstallLoader.FabricApi => "306612", InstallLoader.OptiFabric => "322385", _ => "634179" }
+        string project = live ? CurseAddonProject(loader).ToString(System.Globalization.CultureInfo.InvariantCulture)
             : loader == InstallLoader.FabricApi ? "P7dR8mSH" : "qvIfYCYJ";
         string source = live ? "curseforge" : "modrinth";
         string required = loader == InstallLoader.Qsl ? "quilt" : "fabric";

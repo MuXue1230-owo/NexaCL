@@ -25,6 +25,7 @@ internal static class NativeAccountRouters
         commands.Register<AccountWardrobeSetCapeCommand>(AccountWardrobeContract.SetCape, account.DispatchAccountWardrobeSetCapeCommandAsync);
         commands.Register<AccountWardrobeApplyCardCommand>(AccountWardrobeContract.ApplyCard, account.DispatchAccountWardrobeApplyCardCommandAsync);
         commands.Register<AccountWardrobeApplyPublicCommand>(AccountWardrobeContract.ApplyPublic, account.DispatchAccountWardrobeApplyPublicCommandAsync);
+        commands.Register<AccountWardrobeSetOfflineCommand>(AccountWardrobeContract.SetOffline, account.DispatchAccountWardrobeSetOfflineCommandAsync);
         queries.Register<AccountWardrobeQuery, AccountWardrobeSnapshot>(AccountWardrobeContract.Read, account.QueryAccountWardrobeQueryAsync);
         queries.Register<AccountWardrobeSkinQuery, AccountWardrobeSkinPreview>(AccountWardrobeContract.ValidateSkin, account.QueryAccountWardrobeSkinQueryAsync);
         queries.Register<AccountWardrobeTextureQuery, AccountWardrobeResolvedTextures>(AccountWardrobeContract.ReadTexture, account.QueryAccountWardrobeTextureQueryAsync);
@@ -32,6 +33,7 @@ internal static class NativeAccountRouters
         queries.Register<WardrobeCatalogQuery, WardrobeCatalogPage>(WardrobeCatalogContract.Read, account.QueryWardrobeCatalogQueryAsync);
         queries.Register<WardrobeCatalogResolveQuery, WardrobeCatalogItem>(WardrobeCatalogContract.Resolve, account.QueryWardrobeCatalogResolveQueryAsync);
         queries.Register<WardrobeCatalogPreviewQuery, AccountWardrobeResolvedTextures>(WardrobeCatalogContract.Preview, account.QueryWardrobeCatalogPreviewQueryAsync);
+        queries.Register<AccountWardrobeOfflineQuery, AccountWardrobeSkinPreview>(AccountWardrobeContract.PreviewOffline, account.QueryAccountWardrobeOfflineQueryAsync);
         return (commands.Build(observer ?? new Observer()), queries.Build(observer ?? new Observer()));
     }
     private sealed class Observer : IXsrDispatchObserver { public void OnCompleted(XsrDispatchObservation observation) { } }

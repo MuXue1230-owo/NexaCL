@@ -5,7 +5,19 @@ public sealed class ResourceDependencyPlanner(IResourceCatalogSource catalog)
     public bool AutoInstallDependencies { get; init; } = true;
     public async Task<IReadOnlyList<ResourceVersion>> PlanAsync(ResourceModInstallCommand command, ResourceInstanceContext context, CancellationToken token) =>
         (await PreviewAsync(command, context, token, resolveNames: false).ConfigureAwait(false)).Versions;
-    public async Task<ResourceInstallPlan> PreviewAsync(ResourceModInstallCommand command, ResourceInstanceContext context, CancellationToken token, bool resolveNames = true)
+    public Task<ResourceInstallPlan> PreviewAsync(ResourceModInstallCommand command, ResourceInstanceContext context, CancellationToken token, bool resolveNames = true)
+        => PreviewCoreAsync(command, context, null, resolveNames, token);
+
+    internal async Task<ResourceInstallPlan> PreviewLocalAsync(ResourceModInstallCommand command, ResourceInstallFiles local,
+        CancellationToken token, bool resolveNames = true)
+    {
+        var plan = await PreviewCoreAsync(command, local.Context, local, resolveNames, token).ConfigureAwait(false);
+        if (plan.Versions.Count == 0) await local.VerifyAsync(null, [], token).ConfigureAwait(false);
+        return plan;
+    }
+
+    private async Task<ResourceInstallPlan> PreviewCoreAsync(ResourceModInstallCommand command, ResourceInstanceContext context,
+        ResourceInstallFiles? local, bool resolveNames, CancellationToken token)
     {
         if (string.IsNullOrEmpty(context.Game) || string.IsNullOrEmpty(context.Loader)) throw new InvalidDataException("请先选择已安装加载器的 Minecraft 版本。");
         var chosen = new Dictionary<ResourceReference, ResourceVersion>();
@@ -42,20 +54,26 @@ public sealed class ResourceDependencyPlanner(IResourceCatalogSource catalog)
             if (chosen.TryGetValue(reference, out var previous))
             { if (!string.IsNullOrEmpty(pinned) && previous.Id != pinned) throw new InvalidDataException("多个模组要求不同的依赖版本。"); return; }
             var installed = context.Installed.Where(f => f.Source == reference).ToArray();
-            bool present = false;
+            bool present = local is not null && await local.MatchesAsync(version, token).ConfigureAwait(false);
             if (installed.Length > 0)
             {
-                present = installed.Any(f => f.Enabled && f.VersionId == version.Id);
-                if (!present && string.IsNullOrEmpty(pinned) && catalog is IResourceFileSource fileSource)
+                if (local is null) present = installed.Any(f => f.Enabled && f.VersionId == version.Id);
+                if (!present && (required || local is null) && string.IsNullOrEmpty(pinned) && catalog is IResourceFileSource fileSource)
                     foreach (var file in installed.Where(f => f.Enabled))
                     {
                         var existing = await fileSource.ReadVersionAsync(new(reference.Provider, reference.ProjectId, file.VersionId, "", command.Instance.MirrorFirst), token).ConfigureAwait(false);
-                        if (existing is not null && existing.Games.Contains(context.Game) && existing.Loaders.Contains(context.Loader, StringComparer.OrdinalIgnoreCase)) { version = existing; present = true; break; }
+                        if (existing is not null && existing.Provider == reference.Provider && existing.ProjectId == reference.ProjectId
+                            && existing.Id == file.VersionId && existing.Games.Contains(context.Game)
+                            && existing.Loaders.Contains(context.Loader, StringComparer.OrdinalIgnoreCase)
+                            && (local is null || await local.MatchesAsync(existing, token).ConfigureAwait(false)))
+                        { version = existing; present = true; break; }
                     }
                 if (!present)
                 {
-                    string requiredFile = version.File?.Name ?? version.Name;
-                    throw new InvalidDataException($"需要 {requiredFile}，当前已有 {installed[0].FileName}。版本不匹配或模组已禁用，请先在版本管理中处理。");
+                    if (local is not null)
+                        throw await local.ConflictAsync(installed[0].FileName, version, !installed[0].Enabled, token).ConfigureAwait(false);
+                    throw ResourceDependencyVerifier.Conflict(version.ProjectId, installed[0].FileName, installed[0].VersionId,
+                        version.File?.Name ?? version.Name, version.Number, disabled: !installed[0].Enabled);
                 }
             }
             if (required && !present && !AutoInstallDependencies) throw new InvalidDataException("自动安装依赖已关闭，请先手动安装缺失的必需依赖。");

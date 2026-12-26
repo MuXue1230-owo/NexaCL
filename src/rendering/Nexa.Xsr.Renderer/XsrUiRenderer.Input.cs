@@ -69,6 +69,8 @@ public sealed partial class XsrUiRenderer
     {
         if (TryHitScrollbar(point, out _, out _)) return XsrUiPointerCursor.Default;
         XsrUiEntityId entity = StableHoverTarget(point, InputAt(point));
+        if (entity.IsAssigned && _tree.GetComponent<XsrUiOrbit>(entity) is not null
+            && IsEnabled(_tree.GetComponent<XsrUiInput>(entity))) return XsrUiPointerCursor.Hand;
         if (!entity.IsAssigned || _tree.GetComponent<XsrUiInput>(entity) is not { } input
             || !IsEnabled(input))
         {
@@ -117,6 +119,7 @@ public sealed partial class XsrUiRenderer
         if (entity.IsAssigned && _tree.GetComponent<XsrUiRangeInput>(entity) is not null && IsEnabled(input))
             return BeginRangeGesture(entity, point);
         if (BeginSegmentDrag(point)) return true;
+        if (entity.IsAssigned && IsEnabled(input) && BeginOrbitGesture(entity, point)) return true;
         if (entity.IsAssigned && IsEnabled(input) && BeginGraphGesture(entity, point)) return true;
         bool scrollGesture = BeginScrollGesture(point);
         bool pagerGesture = BeginPagerGesture(point);
@@ -148,6 +151,7 @@ public sealed partial class XsrUiRenderer
     public bool PointerReleased(XsrUiPoint point, XsrUiClickModifiers modifiers)
     {
         if (EndRangeGesture(point)) return true;
+        if (EndOrbitGesture(point)) return true;
         if (EndGraphGesture(point)) return true;
         if (EndSegmentDrag()) return true;
         if (EndScrollGesture(cancelled: false)) return true;
@@ -199,6 +203,7 @@ public sealed partial class XsrUiRenderer
     public bool PointerMoved(XsrUiPoint point)
     {
         if (MoveRangeGesture(point)) return true;
+        if (MoveOrbitGesture(point)) return true;
         if (MoveGraphGesture(point)) return true;
         if (MoveSegmentDrag(point)) return true;
         if (MoveScrollGesture(point)) return true;
@@ -541,7 +546,7 @@ public sealed partial class XsrUiRenderer
                     break;
                 }
 
-                if (_tree.GetComponent<XsrUiInput>(entity) is not null)
+                if (_tree.GetComponent<XsrUiInput>(entity) is not null || _tree.GetComponent<XsrUiOrbit>(entity) is not null)
                 {
                     return entity;
                 }

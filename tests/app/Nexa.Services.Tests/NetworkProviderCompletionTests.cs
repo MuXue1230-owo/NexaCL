@@ -43,14 +43,40 @@ internal static partial class Program
         foreach (string path in new[] { "pack-files", "search", "search?source=all", "search?source=curseforge",
             "version?source=curseforge&id=1&version=2", "detail?modrinth=ABC&curseforge=1", "detail?%63urseforge=1" })
             AssertFalse(NetworkProviderAdmission.IsAllowed(policy, new Uri(gateway + path)));
-        AssertFalse(NetworkProviderAdmission.IsAllowed(policy, new Uri(gateway + "search?source=modrinth&q=curseforge")));
-        AssertFalse(NetworkProviderAdmission.IsAllowed(policy, new Uri(gateway + "detail?modrinth=ABC")));
+        foreach (var path in new[] { "search?source=modrinth&q=curseforge", "detail?modrinth=ABC", "version?source=modrinth&version=V1&id=ABC",
+            "translation?source=modrinth&id=ABC&originalHash=test", "search?lang=zh-Hans&source=modrinth&translate=0&kind=mod&tag=&order=relevance&page=0&game=1.21.1&loader=fabric&q=sodium" })
+        {
+            AssertTrue(NetworkProviderAdmission.IsAllowed(policy, new Uri(gateway + path)));
+            using var reply = await client.GetAsync(gateway + path);
+            AssertEqual(HttpStatusCode.OK, reply.StatusCode);
+        }
+        AssertEqual(9, actualRequests);
+        foreach (string path in new[] { "search?source=modrinth&source=curseforge", "detail?modrinth=ABC&%63urseforge=1",
+            "search?source=modrinth&%73ource=all", "version?source=modrinth&curseforge=1", "search?source=modrinth&url=external",
+            "pack-files?source=modrinth", "detail?modrinth=ABC%2Fdef", "search?source=modrinth#fragment" })
+            AssertFalse(NetworkProviderAdmission.IsAllowed(policy, new Uri(gateway + path)));
+        AssertFalse(NetworkProviderAdmission.IsAllowed(policy, new Uri("http://api.pcln.top/v2/launcher/resources/detail?modrinth=ABC")));
         var onlyLive = policy with { ModrinthProviderEnabled = false, CurseForgeProviderEnabled = true };
-        AssertFalse(NetworkProviderAdmission.IsAllowed(onlyLive, new Uri(gateway + "detail?curseforge=1")));
+        AssertFalse(NetworkProviderAdmission.IsAllowed(onlyLive, new Uri(gateway + "detail?curseforge=1&modrinth=ABC")));
+        AssertFalse(NetworkProviderAdmission.IsAllowed(onlyLive, new Uri("https://mod.mcimirror.top/data/ABC/icon.png")));
         var restored = new NetworkPreferences { CurseForgeProviderEnabled = true, MirrorProviderEnabled = true };
-        foreach (var url in new[] { "https://api.curseforge.com/v1/mods", "https://edge.forgecdn.net/files/1/2/a.jar",
-            "https://mod.mcimirror.top/curseforge/v1/mods", "https://mcim-files.pysio.online/files/1/2/a.jar", gateway + "pack-files" })
+        foreach (var url in new[] { "https://api.curseforge.com/v1/mods", "https://edge.forgecdn.net/private/1/2/a.jar",
+            "https://mod.mcimirror.top/curseforge/v1/users", "https://mcim-files.pysio.online/curseforge/v1/mods",
+            "https://mod.mcimirror.top/curseforge/v1/mods/search?gameId=1", "https://mod.mcimirror.top/files/1/e/a.jar",
+            "http://mod.mcimirror.top/curseforge/v1/mods", gateway + "pack-files?url=test" })
             AssertFalse(NetworkProviderAdmission.IsAllowed(restored, new Uri(url)));
+        foreach (var url in new[] { gateway + "pack-files", gateway + "search?source=curseforge", gateway + "detail?curseforge=1",
+            "https://edge.forgecdn.net/files/1/2/a.jar",
+            "https://mod.mcimirror.top/curseforge/v1/mods", "https://mod.mcimirror.top/curseforge/v1/mods/files",
+            "https://mod.mcimirror.top/curseforge/v1/mods/search?gameId=432&classId=6", "https://mcim-files.pysio.online/files/1/2/a.jar",
+            "https://mod.mcimirror.top/curseforge/v1/mods/306612/files/10034317", "https://mediafilez.forgecdn.net/files/1/2/a.jar",
+            "https://media.forgecdn.net/avatars/1/2/a.png" })
+        {
+            AssertTrue(NetworkProviderAdmission.IsAllowed(onlyLive, new Uri(url)));
+            AssertFalse(NetworkProviderAdmission.IsAllowed(policy, new Uri(url)));
+            AssertFalse(NetworkProviderAdmission.IsAllowed(policy with { MirrorProviderEnabled = true }, new Uri(url)));
+        }
+        AssertTrue(NetworkProviderAdmission.IsAllowed(restored, new Uri(gateway + "search?source=all")));
         AssertTrue(NetworkProviderAdmission.IsAllowed(restored, new Uri("https://api.modrinth.com/v2/search")));
         AssertFalse(NetworkProviderAdmission.IsAllowed(onlyLive, new Uri(gateway + "search?source=modrinth")));
         for (int index = 0; index < 270; index++) using (var response = await client.GetAsync("https://api.modrinth.com/ok")) { }

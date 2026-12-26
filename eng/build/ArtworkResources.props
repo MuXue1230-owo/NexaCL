@@ -3,6 +3,10 @@
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../src/app/Nexa.Desktop/Assets/icon.png" LogicalName="Nexa.Desktop.Assets.icon.png" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../src/app/Nexa.Desktop/Assets/icon.ico" LogicalName="Nexa.Desktop.Assets.icon.ico" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../src/app/Nexa.Desktop/Assets/Brand/*.png" LogicalName="Nexa.Desktop.Assets.Brand.%(Filename)%(Extension)" />
+    <!-- The native engine is identical for all release stamps. Select the
+         already-built variant using the host identity when a window opens. -->
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../src/app/Nexa.Desktop/Assets/Distribution/alpha/neon-n-*.png" LogicalName="Nexa.Desktop.Assets.Brand.alpha.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../src/app/Nexa.Desktop/Assets/Distribution/beta/neon-n-*.png" LogicalName="Nexa.Desktop.Assets.Brand.beta.%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../src/app/Nexa.Desktop/Assets/Gamepads/*.png" LogicalName="Nexa.Desktop.Assets.Gamepads.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

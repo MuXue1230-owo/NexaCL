@@ -80,11 +80,12 @@ internal static partial class Program
                 var ring = window.GetVisualDescendants().OfType<AvaloniaUiProgressRing>().Single();
                 var hint = window.GetVisualDescendants().OfType<ScrollViewer>().Single();
                 Point markOrigin = mark.TranslatePoint(default, window)!.Value;
-                Point nameOrigin = name.TranslatePoint(default, window)!.Value;
                 Point ringOrigin = ring.TranslatePoint(default, window)!.Value;
                 Point hintOrigin = hint.TranslatePoint(default, window)!.Value;
-                AssertTrue(markOrigin.X + mark.Bounds.Width < nameOrigin.X);
-                AssertTrue(ringOrigin.X >= nameOrigin.X && ringOrigin.X + ring.Bounds.Width < hintOrigin.X);
+                AssertTrue(!name.IsEffectivelyVisible && mark.IsEffectivelyVisible && mark.Bounds.Width >= 168);
+                AssertTrue(Math.Abs(markOrigin.X + mark.Bounds.Width / 2 - window.ClientSize.Width / 2) <= 1);
+                AssertTrue(markOrigin.Y + mark.Bounds.Height < ringOrigin.Y);
+                AssertTrue(ringOrigin.X + ring.Bounds.Width < hintOrigin.X);
                 AssertTrue(ringOrigin.Y < hintOrigin.Y + hint.Bounds.Height && hintOrigin.Y < ringOrigin.Y + ring.Bounds.Height);
                 foreach (Button button in window.GetVisualDescendants().OfType<Button>().Where(button => button.IsVisible))
                 {

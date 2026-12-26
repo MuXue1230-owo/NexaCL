@@ -107,10 +107,10 @@ internal sealed class DesktopIntegrationSession : IAsyncDisposable
     private void OnProtocol(string uri)
     {
         if (Nexa.Services.Minecraft.Management.InstanceLaunchScriptContract.TryLink(uri, out string root, out string instance))
-            _platform.PostToWindow(() => { if (!_disposed) { HasExplicitActivation = true; _platform.RestoreWindow(); _openInstance?.Invoke(root, instance); } });
+            _platform.PostToWindow(() => { if (!_disposed) { HasExplicitActivation = true; _platform.RestoreWindow(); if (!_intents.RequiresDialogDecision) _openInstance?.Invoke(root, instance); } });
         else if (DesktopActivation.TryExtension(uri, out _, out _))
         {
-            _platform.PostToWindow(() => { if (!_disposed) { HasExplicitActivation = true; _platform.RestoreWindow(); _openExtension?.Invoke(uri); } });
+            _platform.PostToWindow(() => { if (!_disposed) { HasExplicitActivation = true; _platform.RestoreWindow(); if (!_intents.RequiresDialogDecision) _openExtension?.Invoke(uri); } });
         }
         else if (DesktopActivation.TryParse(uri, out DesktopDestination destination))
             _platform.PostToWindow(() => { if (!_disposed) _activate(destination); });
@@ -179,7 +179,7 @@ internal sealed class DesktopIntegrationSession : IAsyncDisposable
                 _taskbarRefresh = now + 5000;
             }
         }
-        if (_pendingFiles.Count == 0) return;
+        if (_pendingFiles.Count == 0 || _intents.RequiresDialogDecision) return;
         _platform.RestoreWindow();
         while (_pendingFiles.TryDequeue(out var item))
         {

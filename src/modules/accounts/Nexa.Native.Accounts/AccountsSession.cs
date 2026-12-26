@@ -91,7 +91,15 @@ internal sealed partial class AccountsSession : IAsyncDisposable
             await _publications.FlushAsync(token).ConfigureAwait(false);
             return [];
         }
-        if (operation == 200)
+        if (operation == 203)
+        {
+            long revision = reader.Int64();
+            var profiles = reader.LaunchProfileSet() ?? throw new InvalidDataException("Missing cloud identities.");
+            reader.End();
+            var restored = await _accounts!.RestoreCloudProfilesAsync(revision, profiles, token).ConfigureAwait(false);
+            writer.XsrError(restored.Error);
+        }
+        else if (operation == 200)
         {
             int index = reader.Int32(); reader.End(); var result = _accounts!.GetProfile(index);
             writer.XsrError(result.Error); if (result.IsSuccess) writer.LaunchProfile(result.Value);

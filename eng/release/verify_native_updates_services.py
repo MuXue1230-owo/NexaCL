@@ -13,6 +13,20 @@ def create_fixture(directory, rid):
     source = ROOT / "tests/modules/updates/Nexa.Native.Updates.Services.Tests/Fixtures" / rid
     for file in source.iterdir():
         shutil.copy2(file, directory / file.name)
+    # Shared test-only signatures cover all six RIDs. The fixture contains
+    # only an ephemeral test public key, the signed documents and signatures.
+    policy = directory / "required"
+    shutil.copytree(source.parent / "required", policy)
+    manifest = json.loads((policy / "Nexa-Release.json").read_bytes())
+    tag = "v" + manifest["version"]
+    origin = "https://github.com/MuXue1230-owo/NexaCL/releases"
+    items = {row["name"]: row["size"] for row in manifest["assets"] if row["rid"] == rid}
+    for name in ("Nexa-Release.json", "Nexa-Update-Policy.json"):
+        for suffix in ("", ".asc"):
+            items[name + suffix] = (policy / (name + suffix)).stat().st_size
+    assets = [dict(name=name, size=size, browser_download_url=f"{origin}/download/{tag}/{name}") for name, size in items.items()]
+    catalog = [dict(draft=False, prerelease=True, tag_name=tag, html_url=f"{origin}/tag/{tag}", assets=assets)]
+    (policy / "releases.json").write_text(json.dumps(catalog), encoding="utf-8")
 
 
 def verify(rid, output, payload=None):

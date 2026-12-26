@@ -29,8 +29,18 @@ internal static partial class Program
         { Environment.ExitCode = RunNativeMemoryCleanupPreview(memoryPreview); return; }
         if (args is ["--update-onboarding-preview", var previewOutput])
         { UpdateOnboardingPreview(previewOutput).GetAwaiter().GetResult(); return; }
+        if (args is ["--required-update-preview", var requiredPreview])
+        { UpdateOnboardingPreview(requiredPreview, requiredUpdate: true).GetAwaiter().GetResult(); return; }
+        if (args is ["--privacy-preview", var privacyPreview])
+        { UpdateOnboardingPreview(privacyPreview, privacy: true).GetAwaiter().GetResult(); return; }
+        if (args is ["--store-ui-preview", var storeSource, var storeOutput])
+        { SidecarUiPreview(storeSource, storeOutput, storeOnly: true).GetAwaiter().GetResult(); return; }
         if (args is ["--sidecar-ui-preview", var uiSource, var uiOutput])
         { SidecarUiPreview(uiSource, uiOutput).GetAwaiter().GetResult(); return; }
+        if (args is ["--room-ui-preview", var roomSource, var roomOutput])
+        { SidecarUiPreview(roomSource, roomOutput, roomsOnly: true).GetAwaiter().GetResult(); return; }
+        if (args is ["--account-ui-preview", var accountSource, var accountOutput])
+        { SidecarUiPreview(accountSource, accountOutput, accountsOnly: true).GetAwaiter().GetResult(); return; }
         if (args is ["--native-sidecar-preview", var previewSidecar])
         {
             Environment.ExitCode = RunNativeSidecarPreview(previewSidecar).GetAwaiter().GetResult();
@@ -319,7 +329,7 @@ internal static partial class Program
         ("developer diagnostic formats follow language without translating metadata", DeveloperDiagnosticFormatsFollowLanguageWithoutLocalizingMetadata),
         ("DiagnosticAiWorkspaceRebuildsCommittedAdmissionAndCancelsRetiredSend", () => DiagnosticAiWorkspaceRebuildsCommittedAdmissionAndCancelsRetiredSend().AsTask().GetAwaiter().GetResult()),
         ("StartupHintsConsumeCommittedChoiceAndKeepLaunchProgress", StartupHintsConsumeCommittedChoiceAndKeepLaunchProgress),
-        ("ResourceSourcePolicyDisablesLocalOverrideAndRestoresIt", ResourceSourcePolicyDisablesLocalOverrideAndRestoresIt),
+        ("ResourceUnifiedCatalogIgnoresLegacyPriorityWithoutSourceSelector", ResourceUnifiedCatalogIgnoresLegacyPriorityWithoutSourceSelector),
         ("MediaMenuDeduplicatesAndRetiresOnlyOwnedItems", MediaMenuDeduplicatesAndRetiresOnlyOwnedItems),
         ("AdvancedLaunchFactsPageUsesReadOnlyTypedQueriesAndPagedSnapshots", AdvancedLaunchFactsPageUsesReadOnlyTypedQueriesAndPagedSnapshots),
         ("RecoveryTimelineOrdersPersistedPointsBoundsRowsAndRetiresInstanceHistory", () => RecoveryTimelineOrdersPersistedPointsBoundsRowsAndRetiresInstanceHistory().AsTask().GetAwaiter().GetResult()),
@@ -405,6 +415,8 @@ internal static partial class Program
         ("wardrobe library retires late catalogue images and accounts", WardrobeLibraryRetiresLateCataloguesImagesAndAccountReplies),
         ("wardrobe library separates loading empty failure and bounds cards", WardrobeLibrarySeparatesLoadingEmptyFailureAndBoundsCards),
         ("wardrobe player projects seven views and modern layers", WardrobePlayerProjectsSevenViewsAndModernLayers),
+        ("wardrobe offline local slots remain independent", WardrobeOfflineLocalSlots),
+        ("wardrobe camera drag projects live meshes without reloading", WardrobeOrbitProjectsLiveMeshes),
         ("wardrobe player preserves slim legacy and fallback models", WardrobePlayerPreservesSlimLegacyAndFallbackModels),
         ("wardrobe player composes independent cape and scaled textures", WardrobePlayerComposesIndependentCapeAndScaledTextures),
         ("process logs read selected session and copy redacted pages", ProcessLogViewerReadsSelectedSessionAndCopiesRedactedPages),
@@ -436,11 +448,16 @@ internal static partial class Program
         ("storage cleanup requires preview and preserves recovery cards", StorageCleanupRequiresPreviewConfirmationAndPreservesRecoveryCards),
         ("proxy drafts apply atomically and reject stale revisions", ProxyDraftsApplyAtomicallyRejectStaleRevisionsAndMaskCredentials),
         ("log preferences use settings controls and apply immediately", LogPreferencesUseSettingsControlsAndApplyImmediately),
+        ("privacy sharing explains both tiers and edits stable only", PrivacySharingExplainsBothTiersAndEditsStableOnly),
         ("game window preferences supervise hidden and overlapping sessions", GameWindowPreferencesSuperviseHiddenAndOverlappingSessions),
         ("game window preferences use settings selectors", GameWindowPreferencesUseSettingsSelectors),
         ("content refresh publishes small batches and combines update checks", ContentRefreshPublishesSmallBatchesAndCombinesUpdateChecks),
         ("updates check outside settings and retire old channels", UpdatePreferencesCheckOutsideSettingsAndRetireOldChannels),
         ("background update installs silently and offers a restart", BackgroundUpdateInstallsSilentlyAndOffersRestart),
+        ("required update blocks ordinary intents and waits for verified restart", RequiredUpdateBlocksOrdinaryIntents),
+        ("required update keeps manual download and explicit exit available", RequiredUpdateHasManualRecovery),
+        ("required update keeps custom installation manual without allowing dismissal", RequiredUpdateKeepsCustomInstallationManual),
+        ("required update ignores stale channels and untrusted destinations", RequiredUpdateRetiresWithChannel),
         ("authorized update waits for the chosen moment including the tray", AuthorizedUpdateWaitsForChosenMomentIncludingTray),
         ("disabled startup updates keep manual check", DisabledStartupUpdatesKeepManualCheck),
         ("resource modpack action installs without download picker", ResourceModpackActionInstallsWithoutDownloadPicker),
@@ -486,6 +503,7 @@ internal static partial class Program
         ("resource optional dependencies wait for user choice", ResourceOptionalDependenciesWaitForUserChoice),
         ("resource modpack missing files require an explicit choice", ResourceModpackMissingFilesRequireExplicitChoice),
         ("resource mod queue shows progress and instance-scoped errors", ResourceModQueueShowsProgressAndScopedErrors),
+        (nameof(ResourceDetailSourceSelectionIsLocalToTheSelectedProject), ResourceDetailSourceSelectionIsLocalToTheSelectedProject),
         ("resources page downloads by identity and projects Chinese text", ResourcesPageDownloadsByIdentityAndProjectsChineseText),
         ("resource primitive function patch changes presentation only", ResourcePrimitiveFunctionPatchChangesPresentationOnly),
         ("resource interactive module presents live state and cancels retired source", ResourceInteractiveModulePresentsLiveStateAndCancelsRetiredSource),
@@ -515,6 +533,10 @@ internal static partial class Program
         ("Startup recovery conflicts keep shell available without resuming writes", StartupRecoveryConflictsKeepShellAvailableWithoutResumingWrites),
         ("Startup failure log flushes before link and survives attempt disposal", StartupFailureLogFlushesBeforeLinkAndSurvivesAttemptDisposal),
         ("first run keeps drafts and commits only at finish", FirstRunKeepsDraftsAndCommitsOnlyAtFinish),
+        ("first run installer offers independent cache and Minecraft pickers", FirstRunOffersIndependentLocations),
+        ("first run portable root follows the stable executable across slots", PortableRootUsesStableExecutable),
+        ("first close remembers tray and explicit exit without replacing a decision", FirstCloseRemembersBothTrayAndExit),
+        ("window size survives restart and rejects invalid preferences", WindowSizeSurvivesRestartWithBoundedInvalidInput),
         ("account owned rows retain drafts and reject hidden sources", AccountOwnedRowsRetainDraftsAndRejectHiddenSources),
         ("wardrobe owned cards preserve path drafts and responsive orientation", WardrobeOwnedCardsRetainDraftsAcrossLanguageAndOrientation),
         ("wardrobe library owned reflow retains search view and focus", WardrobeLibraryOwnedReflowRetainsSearchViewAndFocus),
@@ -543,6 +565,7 @@ internal static partial class Program
         ("Java choice page routes selected major and launch action tracks progress", JavaChoiceAndLaunchProgressStayInteractive),
         ("process controls address sessions and show Service crash reports", ProcessControlsProjectServiceFacts),
         ("install catalog checks bridge selection and cleanup", InstallCatalogChecksBridgeSelection),
+        ("install catalog groups previews without selecting fake versions", InstallCatalogFamiliesKeepSelectionAndDisclosureSeparate),
         ("install catalog returns to selected game and loader", InstallCatalogReturnsToSelectedGameAndLoader),
         ("install catalog virtualizes and prefetches off UI thread", InstallCatalogVirtualizesAndPrefetchesOffUiThread),
         ("InstallCatalogRetryRemainsActionableAfterStatusSplit", InstallCatalogRetryRemainsActionableAfterStatusSplit),
@@ -551,6 +574,7 @@ internal static partial class Program
         ("version transfer selection supports toggle range and filter cleanup", VersionTransferSelectionSupportsRanges),
         (nameof(VersionTemplatesRetainDraftsRowsScopesAndLiteralNames), VersionTemplatesRetainDraftsRowsScopesAndLiteralNames),
         ("version selection bounds large lists and keeps logical transfers", VersionSelectionBoundsLargeListsAndKeepsLogicalTransfers),
+        ("version selection exports current instance with optional worlds", VersionLibraryExportsCurrentInstanceWithOptionalWorlds),
         ("version selection imports a modpack from the library", VersionSelectionImportsModpackFromLibrary),
         ("version selection uses the captured directory for launch and restores each selection", VersionSelectionUsesDirectoryQualifiedLaunch),
         ("version list remains compact searchable and scrollable with distinct icons", VersionListKeepsCompactGeometryAndIcons),

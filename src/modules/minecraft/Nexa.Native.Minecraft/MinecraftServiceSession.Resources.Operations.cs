@@ -168,6 +168,17 @@ internal sealed partial class MinecraftServiceSession
                     { writer.XsrError(ResourceError(operation, error)); }
                     break;
                 }
+            case MinecraftServiceProtocol.ResourceRestoreFavorites:
+                {
+                    var value = reader.ResourceFavoritesSnapshot() ?? throw new InvalidDataException("Missing favorites."); reader.End();
+                    try
+                    {
+                        await _resourceFavorites!.RestoreAsync(value, token).ConfigureAwait(false); writer.XsrError(null);
+                    }
+                    catch (Exception error) when (ExpectedResourceError(operation, error, token))
+                    { writer.XsrError(ResourceError(operation, error)); }
+                    break;
+                }
             case MinecraftServiceProtocol.ResourceResourceFavoriteCommand:
                 {
                     var value = reader.ResourceFavoriteCommand() ?? throw new InvalidDataException("Missing resource request."); reader.End();

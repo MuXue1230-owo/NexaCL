@@ -29,24 +29,29 @@ internal static partial class Program
         ], hasMore: false);
         f.Pump(() => f.Rows.Length == 5);
         AssertEqual(0, inventory.Visits);
+        f.Click("ResourceFilterButton"); f.RenderFrames(1);
         foreach (string key in new[] { "ResourceHideInstalled", "ResourceHideLibraries" })
         {
             var filter = FindByKey(f.Fixture.Shell, f.Scene, key);
             AssertEqual(XsrUiSemanticRole.CheckBox, filter.Role);
             AssertTrue(filter.IsFocusable && filter.IsChecked == false);
         }
-        f.Click("ResourceHideInstalled");
-        f.Pump(() => f.Rows.Length == 3);
+        f.Click("ResourceHideInstalled"); f.RenderFrames(1);
+        AssertEqual(5, f.Rows.Length);
         AssertTrue(FindByKey(f.Fixture.Shell, f.Scene, "ResourceHideInstalled").IsChecked == true);
         AssertTrue(FindByKey(f.Fixture.Shell, f.Scene, "ResourceHideLibraries").IsChecked == false);
+        f.Click("ResourceFilterApply"); f.RenderFrames(1);
+        f.Pump(() => f.Rows.Length == 3);
         AssertTrue(f.Scene.Nodes.Any(node => node.Text == "Other provider"));
         AssertTrue(f.Scene.Nodes.Any(node => node.Text == "Resource pack"));
         AssertTrue(f.Scene.Nodes.Any(node => node.Text == "Not installed"));
         Console.WriteLine($"Installed filter visited {inventory.Visits} records for {files.Count} installed files.");
         AssertTrue(inventory.Visits <= files.Count * 2);
-        f.Click("ResourceHideInstalled");
-        f.Pump(() => f.Rows.Length == 5);
+        f.Click("ResourceFilterButton"); f.RenderFrames(1);
+        f.Click("ResourceHideInstalled"); f.RenderFrames(1);
         AssertTrue(FindByKey(f.Fixture.Shell, f.Scene, "ResourceHideInstalled").IsChecked == false);
+        f.Click("ResourceFilterApply"); f.RenderFrames(1);
+        f.Pump(() => f.Rows.Length == 5);
     }
 
     private sealed class CountingInstalledInventory(IReadOnlyList<ResourceInstalledFile> files) : IReadOnlyList<ResourceInstalledFile>
@@ -67,10 +72,11 @@ internal static partial class Program
         AssertTrue(f.Scene.Nodes.Any(node => node.ProgressRing is { Indeterminate: true }));
         var searchDuringLoad = FindByKey(f.Fixture.Shell, f.Scene, "ResourceSearch");
         AssertTrue(searchDuringLoad.IsEnabled);
-        foreach (string key in new[] { "ResourceGame", "ResourceLoader", "ResourceProvider", "ResourceTag" })
-            AssertTrue(FindByKey(f.Fixture.Shell, f.Scene, key).IsClickable);
+        AssertTrue(FindByKey(f.Fixture.Shell, f.Scene, "ResourceFilterButton").IsClickable);
+        AssertEqual("NexaUnifiedSource", FindByKey(f.Fixture.Shell, f.Scene, "ResourceSource").Text);
+        AssertFalse(f.Scene.Nodes.Any(node => f.Fixture.Shell.Tree.Name(node.Entity) is "ResourceProvider" or "ResourceNetwork" or "ResourceFilters"));
         var region = FindByKey(f.Fixture.Shell, f.Scene, "ResourceResults").Rect;
-        var filters = FindByKey(f.Fixture.Shell, f.Scene, "ResourceFilters").Rect;
+        var filters = FindByKey(f.Fixture.Shell, f.Scene, "ResourceFilterButton").Rect;
         AssertTrue(region.Y >= filters.Y + filters.Height);
         AssertEqual("", FindByKey(f.Fixture.Shell, f.Scene, "ResourceStatus").Text ?? "");
         var loading = FindByKey(f.Fixture.Shell, f.Scene, "ResourceInitialLoading").Rect;
@@ -78,21 +84,19 @@ internal static partial class Program
         AssertClose(region.X + region.Width / 2, loading.X + loading.Width / 2);
         AssertClose(region.Y + region.Height / 2, loading.Y + loading.Height / 2);
         AssertClose(40, initialRing.Width); AssertClose(40, initialRing.Height);
-        f.Click("ResourceProvider");
-        f.RenderFrames(1);
-        AssertTrue(f.Scene.Nodes.Any(node => f.Fixture.Shell.Tree.Name(node.Entity) == "ResourceFilterCard"));
-        AssertTrue(FindByKey(f.Fixture.Shell, f.Scene, "ResourceFilterOption.modrinth").IsClickable);
-        AssertFalse(FindByKey(f.Fixture.Shell, f.Scene, "ResourceProviderUnavailable").IsEnabled);
-        AssertFalse(f.Scene.Nodes.Any(node => f.Fixture.Shell.Tree.Name(node.Entity) == "ResourceFilterOption.curseforge"));
-        f.Click("ResourceFilterDismiss");
+        f.Click("ResourceFilterButton"); f.RenderFrames(1);
+        foreach (string key in new[] { "ResourceGame", "ResourceLoader", "ResourceTag" })
+            AssertTrue(FindByKey(f.Fixture.Shell, f.Scene, key).IsClickable);
+        AssertTrue(f.Fixture.Shell.Tree.GetComponent<XsrUiOverlayLayer>(f.Page.Find("ResourceFilterDialog"))!.IsModal);
+        f.Click("ResourceLoader"); f.RenderFrames(1);
+        f.Click("ResourceFilterOption.fabric"); f.RenderFrames(1);
+        f.Click("ResourceFilterCancel"); f.RenderFrames(1);
         AssertEqual(1, f.Reads.Count);
         f.Complete(0, ContinuousProjects("First", 20), hasMore: true);
         f.Pump(() => f.Rows.Length > 0);
         double readyViewportHeight = FindByKey(f.Fixture.Shell, f.Scene, "ResourceResults").Rect.Height;
         var search = FindByKey(f.Fixture.Shell, f.Scene, "ResourceSearch").Entity;
         f.Fixture.Shell.Renderer.SetTextInputValue(search, "unsubmitted draft");
-        f.Fixture.Shell.Renderer.SetTextInputValue(FindByKey(f.Fixture.Shell, f.Scene, "ResourceGame").Entity, "unsubmitted game");
-        f.Fixture.Shell.Renderer.SetTextInputValue(FindByKey(f.Fixture.Shell, f.Scene, "ResourceLoader").Entity, "unsubmitted loader");
         f.ScrollToBottom();
         f.Pump(() => f.Reads.Count == 2);
         AssertTrue(f.Scene.Nodes.Any(node => node.ProgressRing is { Indeterminate: true }));
@@ -223,15 +227,19 @@ internal static partial class Program
         f.Complete(1, ContinuousProjects("LateOld", 20), hasMore: false);
         f.RenderFrames(3);
         AssertFalse(f.Scene.Nodes.Any(node => node.Text?.StartsWith("LateOld", StringComparison.Ordinal) == true));
-        // The replacement view is empty while loading; source policy can still supersede it.
+        // Legacy settings cannot cancel a unified request or silently enable a mirror.
         AssertTrue(f.Fixture.Foundation.Commands.TryResolve(SettingsPolicyContract.SetCommand, out var sourcePolicy));
         AssertTrue(f.Fixture.Foundation.Commands.Dispatch(sourcePolicy, new SettingsMutation("network.resource-source", SettingsLayer.Global,
             new(SettingsOverrideMode.Custom, "official-first"))).Completion.GetAwaiter().GetResult().IsSuccess);
+        f.RenderFrames(4);
+        AssertEqual(3, f.Reads.Count);
+        AssertFalse(f.Reads[2].Token.IsCancellationRequested);
+        f.Click("ResourceSearchButton");
         f.Pump(() => f.Reads.Count == 4);
         AssertTrue(f.Reads[2].Token.IsCancellationRequested);
         AssertEqual(0, f.Reads[3].Query.Page);
         AssertEqual("replacement", f.Reads[3].Query.Text);
-        AssertTrue(f.Reads[3].Query.MirrorFirst); // Source policy changes preserve the submitted request preference.
+        AssertFalse(f.Reads[3].Query.MirrorFirst); // Source policy changes cannot opt into a mirror.
         f.Complete(2, ContinuousProjects("LateMirror", 20), hasMore: false);
         f.Complete(3, ContinuousProjects("Official", 20), hasMore: true);
         f.Pump(() => f.Scene.Nodes.Any(node => node.Text == "Official0"));
@@ -246,13 +254,16 @@ internal static partial class Program
         AssertTrue(f.Fixture.Foundation.Commands.TryResolve(SettingsPolicyContract.SetCommand, out var set));
         AssertTrue(f.Fixture.Foundation.Commands.Dispatch(set, new SettingsMutation("network.resource-source", SettingsLayer.Global,
             new(SettingsOverrideMode.Custom, "mirrors-first"))).Completion.GetAwaiter().GetResult().IsSuccess);
+        f.RenderFrames(4);
+        AssertEqual(5, f.Reads.Count);
+        AssertFalse(f.Reads[4].Token.IsCancellationRequested);
+        f.Click("ResourceSearchButton");
         f.Pump(() => f.Reads.Count == 6);
         AssertTrue(f.Reads[4].Token.IsCancellationRequested);
         AssertEqual(0, f.Reads[5].Query.Page);
         AssertEqual("replacement", f.Reads[5].Query.Text);
-        AssertTrue(f.Reads[5].Query.MirrorFirst); // The new global policy supersedes the earlier override.
-        AssertFalse(f.Fixture.Shell.Tree.GetComponent<XsrUiInput>(f.Page.Find("ResourceNetwork.1"))!.Enabled);
-        AssertTrue(f.Fixture.Shell.Tree.GetComponent<XsrUiSelection>(f.Page.Find("ResourceNetwork.0"))!.IsSelected);
+        AssertFalse(f.Reads[5].Query.MirrorFirst);
+        AssertFalse(f.Scene.Nodes.Any(node => f.Fixture.Shell.Tree.Name(node.Entity) == "ResourceNetwork"));
         f.Complete(4, ContinuousProjects("LatePolicy", 20), hasMore: false);
         f.Complete(5, ContinuousProjects("GlobalMirror", 20), hasMore: false);
         f.Pump(() => f.Scene.Nodes.Any(node => node.Text == "GlobalMirror0"));
@@ -268,7 +279,9 @@ internal static partial class Program
         var libraries = ContinuousProjects("Library", 20).Select(project => project with { IsLibrary = true }).ToArray();
         f.Complete(0, libraries, hasMore: true);
         f.Pump(() => f.Rows.Length > 0);
-        f.Click("ResourceHideLibraries");
+        f.Click("ResourceFilterButton"); f.RenderFrames(1);
+        f.Click("ResourceHideLibraries"); f.RenderFrames(1);
+        f.Click("ResourceFilterApply"); f.RenderFrames(1);
         f.Pump(() => f.Reads.Count == 2);
         AssertEqual(1, f.Reads[1].Query.Page);
         var a = ContinuousProject("123", "Unrelated equal title", ResourceProvider.Modrinth);
@@ -303,7 +316,9 @@ internal static partial class Program
         AssertEqual(new ResourceReference(ResourceProvider.CurseForge, "123"), f.Details[0].Sources.Single());
         f.Fixture.Shell.Stage.Navigation.Pop();
         f.RenderFrames(2);
-        f.Click("ResourceHideLibraries");
+        f.Click("ResourceFilterButton"); f.RenderFrames(1);
+        f.Click("ResourceHideLibraries"); f.RenderFrames(1);
+        f.Click("ResourceFilterApply"); f.RenderFrames(1);
         f.RenderFrames(2);
         AssertTrue(f.Snapshot.ContentHeight > f.Snapshot.ViewportHeight);
         AssertEqual(3, f.Reads.Count);

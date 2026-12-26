@@ -89,7 +89,7 @@ def build(payload, arch, version="1.0.0.0"):
             shutil.copy2(Path(temporary) / "Release" / name, output / name)
     package = output / "package"
     (package / "Assets").mkdir(parents=True, exist_ok=True)
-    shutil.copy2(ROOT / "src/app/Nexa.Desktop/Assets/icon.png", package / "Assets/Logo.png")
+    shutil.copy2(payload / "Assets/icon.png", package / "Assets/Logo.png")
     (package / "AppxManifest.xml").write_text(manifest(arch, publisher, version), encoding="utf-8")
     msix = output / f"{PACKAGE}.msix"
     # Only the public leaf certificate ships. No PFX/password/private key enters payload.

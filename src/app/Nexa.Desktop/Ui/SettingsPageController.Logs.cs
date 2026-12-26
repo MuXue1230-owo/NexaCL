@@ -1,3 +1,4 @@
+using Nexa.Services.Settings;
 using Nexa.Xsr.Renderer;
 
 namespace Nexa.Desktop.Ui;
@@ -10,6 +11,18 @@ internal sealed partial class SettingsPageController
     private int _logExportWriting;
     private bool _logExportUiBusy;
     private XsrUiEntityId _diskLogActions;
+
+    private void BuildPrivacySharing(IEnumerable<SettingsCatalogEntry> entries)
+    {
+        var section = _dynamic.Append(_sections, DesktopMarkup.Dynamic("SettingsPrivacySharing.d.nxml",
+            new Dictionary<string, string> { ["required"] = Flag(TelemetryRequired) }));
+        var nodes = CatalogNodes(section);
+        _managementActions[nodes["SettingsPrivacyDetails"]] = () =>
+            _feedback.TryShowMessageDialog("settings.privacy.scope", CustomRaw("privacy.title"),
+                CustomRaw("privacy.scope"), CustomRaw("privacy.dismiss"));
+        if (!TelemetryRequired && entries.FirstOrDefault(item => item.SettingKey == "diagnostics.telemetry") is { } entry)
+            BuildRow(nodes["SettingsPrivacyPreference"], entry);
+    }
 
     private void BuildDiskLogActions()
     {

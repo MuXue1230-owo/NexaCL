@@ -57,7 +57,9 @@ public sealed class AvaloniaUiPreparedThemeAppearance : IDisposable
                 try { return AvaloniaUiBrandImages.LoadOwned(first, RetainBitmap(Decode(dark, maximumWidth: 512, maximumHeight: 512))); }
                 catch { first.Dispose(); throw; }
             }
-            Brand = Pair(Appearance.BrandLight, Appearance.BrandDark) ?? AvaloniaUiBrandImages.TryLoadProduct();
+            // An absent override borrows the window's existing channel artwork.
+            // Do not turn an unbadged fallback into a persistent theme snapshot.
+            Brand = Pair(Appearance.BrandLight, Appearance.BrandDark);
             WindowIcons = Pair(Appearance.WindowIconLight, Appearance.WindowIconDark);
             TrayIcons = Pair(Appearance.TrayIconLight, Appearance.TrayIconDark);
             foreach (AvaloniaUiBrandImages icons in new[] { Brand, WindowIcons, TrayIcons }.OfType<AvaloniaUiBrandImages>())

@@ -6,6 +6,8 @@ namespace Nexa.Services.Resources;
 
 public sealed class ResourceDownloadService(IResourceCatalogSource catalog, DownloadService downloads, TaskCenterService tasks, HttpClient http)
 {
+    private const string UserAgent = "NexaCL/2.0 (https://github.com/MuXue1230-owo/NexaCL)";
+    internal Func<bool> MirrorEnabled { get; init; } = () => true;
     internal bool LiveCatalog { get; init; } = ResourceCatalogGateway.Enabled;
     public Func<string>? SourcePriority { get; init; }
     public RegionalPolicy CountryPolicy { get; init; } = RegionalPolicy.Current;
@@ -40,9 +42,17 @@ public sealed class ResourceDownloadService(IResourceCatalogSource catalog, Down
         string? stage = null;
         try
         {
-            if (!LiveCatalog && command.Provider == ResourceProvider.CurseForge) throw new IOException(ResourceCatalogGateway.Unavailable);
+            if (!LiveCatalog && command.Provider == ResourceProvider.CurseForge && catalog is not (WorkerResourceCatalog or CurseForgeResourceCatalog))
+                throw new IOException(ResourceCatalogGateway.Unavailable);
             ResourceFile? file;
-            if (catalog is IResourceFileSource files) file = await files.ReadFileAsync(command, token).ConfigureAwait(false);
+            string? mirror = null;
+            if (catalog is WorkerResourceCatalog worker)
+            {
+                var resolved = await worker.ReadDownloadAsync(command, token).ConfigureAwait(false);
+                file = resolved.Version.File;
+                if (CountryPolicy.IsMainlandChina && command.MirrorFirst && MirrorEnabled()) mirror = resolved.Mirror;
+            }
+            else if (catalog is IResourceFileSource files) file = await files.ReadFileAsync(command, token).ConfigureAwait(false);
             else
             {
                 var detail = await catalog.DetailAsync(new(command.ProjectId) { Sources = [new(command.Provider, command.ProjectId)], MirrorFirst = command.MirrorFirst, Refresh = true }, token).ConfigureAwait(false);
@@ -52,7 +62,9 @@ public sealed class ResourceDownloadService(IResourceCatalogSource catalog, Down
             if (file is null) throw new IOException("作者未开放此文件的直接下载，请前往项目主页下载。");
             if (command.ExpectedFile is { } expectedFile && expectedFile != file) throw new IOException("The reviewed resource file changed; prepare installation again.");
             Validate(file, CountryPolicy);
-            if (command.Provider != ResourceProvider.CurseForge && new Uri(file.Url).IdnHost.EndsWith(".forgecdn.net", StringComparison.Ordinal))
+            var address = new Uri(file.Url);
+            if (command.Provider == ResourceProvider.CurseForge ? !McimCatalog.IsDownload(address, file.Name) :
+                address.IdnHost.EndsWith(".forgecdn.net", StringComparison.Ordinal) || McimCatalog.IsMirrorFile(address))
                 throw new IOException(ResourceCatalogGateway.Unavailable);
             string directory = Path.GetFullPath(command.DestinationDirectory);
             CheckDirectory(directory);
@@ -63,7 +75,7 @@ public sealed class ResourceDownloadService(IResourceCatalogSource catalog, Down
             {
                 DestinationPath = stage,
                 CacheIdentity = new(Hash(file.Sha512, 128) ? file.Sha512! : file.Sha1!, file.Size),
-                Sources = Sources(file.Url, ResourceSourcePriority.Apply(SourcePriority?.Invoke(), command.MirrorFirst), CountryPolicy),
+                Sources = mirror is null ? [file.Url] : [mirror, file.Url],
                 ConnectionFactory = url => new Connection(http, url, file.Size, CountryPolicy)
             }, progress => report("下载", file.Name, (double)progress.DownloadedBytes / file.Size, 0, 1, progress.BytesPerSecond), token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
@@ -105,16 +117,9 @@ public sealed class ResourceDownloadService(IResourceCatalogSource catalog, Down
             || (!Hash(file.Sha1, 40) && !Hash(file.Sha512, 128))) throw new InvalidDataException("资源文件元数据无效，无法安全下载。");
     }
     private static bool Allowed(string url, RegionalPolicy country) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == "https" && uri.IsDefaultPort && uri.UserInfo.Length == 0 && uri.Fragment.Length == 0
-        && (uri.Host is "cdn.modrinth.com" or "edge.forgecdn.net" or "mediafilez.forgecdn.net" or "media.forgecdn.net"
+        && (uri.Host == "cdn.modrinth.com" || McimCatalog.IsDownload(uri, Uri.UnescapeDataString(uri.Segments[^1]))
             || country.IsMainlandChina && uri.Host is "mod.mcimirror.top" or "mcim-files.pysio.online"
                 && uri.AbsolutePath.StartsWith("/data/", StringComparison.Ordinal));
-    private static string[] Sources(string url, bool mirrorFirst, RegionalPolicy country)
-    {
-        var uri = new Uri(url);
-        if (!country.IsMainlandChina || uri.Host != "cdn.modrinth.com") return [url];
-        string mirror = ResourceProviderHttp.Mirror + uri.PathAndQuery;
-        return mirrorFirst ? [mirror, url] : [url, mirror];
-    }
     private sealed class Connection(HttpClient client, string url, long expected, RegionalPolicy country) : IDownloadConnection
 #if NEXA_NATIVE_SERVICES
         , Nexa.Native.Network.Client.INativeDownloadConnectionDescriptor
@@ -122,7 +127,7 @@ public sealed class ResourceDownloadService(IResourceCatalogSource catalog, Down
     {
 #if NEXA_NATIVE_SERVICES
         public async ValueTask<Nexa.Native.Network.Services.NativeDownloadSource> DescribeDownloadAsync(CancellationToken token = default)
-        { return (await Nexa.Native.Network.Client.NativeHttpClients.DescribeAsync(client, url, token).ConfigureAwait(false)) with { ResourceHostsOnly = true, MainlandChina = country.IsMainlandChina, ExactLength = expected, MaximumRedirects = 4 }; }
+        { return (await Nexa.Native.Network.Client.NativeHttpClients.DescribeAsync(client, url, token).ConfigureAwait(false)) with { UserAgent = ResourceDownloadService.UserAgent, ResourceHostsOnly = true, MainlandChina = country.IsMainlandChina && url.StartsWith(ResourceProviderHttp.Mirror + "/", StringComparison.Ordinal), ExactLength = expected, MaximumRedirects = 4 }; }
 #endif
         private HttpResponseMessage? _response;
         private Stream? _stream;
@@ -135,19 +140,26 @@ public sealed class ResourceDownloadService(IResourceCatalogSource catalog, Down
             {
                 if (!Allowed(current, country)) throw new InvalidDataException("下载地址不受支持。");
                 using var request = new HttpRequestMessage(HttpMethod.Get, current);
+                request.Headers.UserAgent.ParseAdd(UserAgent);
                 if (beginOffset > 0) request.Headers.Range = new(beginOffset, null);
                 _response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
                 if ((int)_response.StatusCode is >= 300 and < 400 && _response.Headers.Location is { } next)
                 {
                     var destination = new Uri(new Uri(current), next);
                     _response.Dispose(); _response = null;
+                    if (original.IdnHost == "cdn.modrinth.com" && destination.IdnHost != original.IdnHost)
+                        throw new InvalidDataException("原站文件重定向到了其他来源。");
                     ResourceCatalogGateway.CheckFileRedirect(original, destination);
                     current = destination.AbsoluteUri;
                     continue;
                 }
                 _response.EnsureSuccessStatusCode();
                 if (_response.RequestMessage?.RequestUri is { } final && final != original)
+                {
+                    if (!Allowed(final.AbsoluteUri, country) || (original.IdnHost == "cdn.modrinth.com" && final.IdnHost != original.IdnHost))
+                        throw new InvalidDataException("文件重定向到了其他来源。");
                     ResourceCatalogGateway.CheckFileRedirect(original, final);
+                }
                 var range = DownloadHttpRanges.Read(_response, beginOffset);
                 if (range.Length >= 0 && range.Length != expected) throw new InvalidDataException("资源长度不匹配。");
                 _stream = await _response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false); _read = range.BeginOffset;

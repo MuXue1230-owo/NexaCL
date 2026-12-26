@@ -20,19 +20,22 @@
   <Node Recipe="Text" Key="account.error.clipboard" Content="无法复制授权码，请手动输入。" Localize="false" />
   <Node Recipe="Text" Key="setup.label.0" Content="欢迎" Localize="false" />
   <Node Recipe="Text" Key="setup.label.1" Content="数据位置" Localize="false" />
+  <Node Recipe="Text" Key="setup.browse.data" Content="选择配置文件夹" Localize="false" />
+  <Node Recipe="Text" Key="setup.browse.cache" Content="选择缓存文件夹" Localize="false" />
+  <Node Recipe="Text" Key="setup.browse.minecraft" Content="选择游戏目录" Localize="false" />
   <Node Recipe="Text" Key="setup.label.2" Content="数据与诊断" Localize="false" />
   <Node Recipe="Text" Key="setup.label.3" Content="完成" Localize="false" />
   <Node Recipe="Text" Key="setup.title.0" Content="欢迎使用 NexaCL" Localize="false" />
-  <Node Recipe="Text" Key="setup.title.1" Content="为数据选择一个位置" Localize="false" />
+  <Node Recipe="Text" Key="setup.title.1" Content="选择文件夹" Localize="false" />
   <Node Recipe="Text" Key="setup.title.2" Content="选择诊断信息的共享方式" Localize="false" />
   <Node Recipe="Text" Key="setup.title.3" Content="准备好了" Localize="false" />
   <Node Recipe="Text" Key="setup.title.required" Content="帮助改进测试版本" Localize="false" />
   <Node Recipe="Text" Key="setup.description.0" Content="先完成几项设置，然后开始你的 Minecraft。" Localize="false" />
-  <Node Recipe="Text" Key="setup.description.1" Content="账户、设置、缓存和日志将保存在这里。游戏目录单独管理。&#10;更换位置时，请选择一个空文件夹。" Localize="false" />
+  <Node Recipe="Text" Key="setup.description.1" Content="配置请选空文件夹，游戏可选已有目录。" Localize="false" />
   <Node Recipe="Text" Key="setup.description.locked" Content="账户、设置、缓存和日志将保存在这里。游戏目录单独管理。&#10;此位置由环境变量指定。" Localize="false" />
   <Node Recipe="Text" Key="setup.description.2" Content="必要遥测始终启用，用于统计应用运行和更新结果。&#10;可选诊断信息用于用户体验改进计划，包含脱敏错误堆栈、耗时、资源占用、算法指标、功能使用情况、模组清单、加载器版本和游戏设置变化，可在设置中关闭。不上传账户、路径或日志正文。" Localize="false" />
   <Node Recipe="Text" Key="setup.description.required" Content="必要遥测始终启用。CI、Alpha 和 Beta 还必须启用诊断信息，用于用户体验改进计划。&#10;诊断包含脱敏错误堆栈、耗时、资源占用、算法指标、功能使用情况、模组清单、加载器版本和游戏设置变化，不上传账户、路径或日志正文。" Localize="false" />
-  <Node Recipe="Text" Key="setup.description.3" Content="确认以下选择。开始使用后，NexaCL 会自动重新打开。" Localize="false" />
+  <Node Recipe="Text" Key="setup.description.3" Content="确认后保存设置。" Localize="false" />
   <Node Recipe="Text" Key="setup.consent.private" Content="仅共享必要遥测" Localize="false" />
   <Node Recipe="Text" Key="setup.consent.share" Content="同时共享诊断信息" Localize="false" />
   <Node Recipe="Text" Key="setup.consent.required" Content="测试版本必须启用" Localize="false" />

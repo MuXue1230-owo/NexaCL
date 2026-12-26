@@ -28,9 +28,9 @@ public sealed class ResourceModInstallService(IResourceCatalogSource catalog, Re
         token = linked.Token;
         try
         {
-            var context = await instances.ReadAsync(command.Instance, token).ConfigureAwait(false);
-            var plan = await new ResourceDependencyPlanner(catalog) { AutoInstallDependencies = AutoInstallDependencies?.Invoke() ?? true }
-                .PlanAsync(command, context, token).ConfigureAwait(false);
+            var local = await instances.ReadForInstallAsync(command.Instance, token).ConfigureAwait(false);
+            var plan = (await new ResourceDependencyPlanner(catalog) { AutoInstallDependencies = AutoInstallDependencies?.Invoke() ?? true }
+                .PreviewLocalAsync(command, local, token, resolveNames: false).ConfigureAwait(false)).Versions;
             if (command.ExpectedPlanFingerprint is { } expected && expected != ResourceInstallPlanIdentity.Fingerprint(plan))
                 throw new IOException("The reviewed dependency plan changed; prepare installation again.");
             if (plan.Count == 0) { task.Complete("模组及必需依赖已安装。"); return; }
@@ -55,8 +55,7 @@ public sealed class ResourceModInstallService(IResourceCatalogSource catalog, Re
             {
                 for (int i = 0; i < artifacts.Count; i++) File.Copy(artifacts[i].Path, Path.Combine(validation, "mods", i.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".jar"));
                 var added = await Nexa.Services.Minecraft.Process.LaunchModInventoryReader.ReadAsync(validation, token).ConfigureAwait(false);
-                var existing = await Nexa.Services.Minecraft.Process.LaunchModInventoryReader.ReadAsync(context.GameDirectory, token).ConfigureAwait(false);
-                dependencyNotice = ResourceDependencyVerifier.VerifyForInstall(added, existing);
+                dependencyNotice = await local.VerifyAsync(added, artifacts, token).ConfigureAwait(false);
             }
             finally
             {
@@ -70,7 +69,7 @@ public sealed class ResourceModInstallService(IResourceCatalogSource catalog, Re
                 if (!result.IsSuccess) throw new IOException(result.Error?.Message ?? "无法添加模组。");
                 imported++;
             }
-            task.Complete($"已安装 {imported} 个模组（含必需依赖）。" + dependencyNotice);
+            task.Complete($"已安装 {imported} 个模组。" + (local.Reused == 0 ? "" : $"已复用 {local.Reused} 个现有文件。") + dependencyNotice);
         }
         catch (OperationCanceledException) { task.Canceled(); throw; }
         catch (Exception e) when (e is not OutOfMemoryException and not AccessViolationException)

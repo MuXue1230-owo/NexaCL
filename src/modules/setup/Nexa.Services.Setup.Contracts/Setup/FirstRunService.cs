@@ -9,7 +9,11 @@ public sealed record FirstRunStatus(bool Required, string DataDirectory, bool Lo
     public bool TelemetryRequired { get; init; }
 }
 public sealed record FirstRunQuery;
-public sealed record FirstRunCompleteCommand(string DataDirectory, bool Telemetry);
+public sealed record FirstRunCompleteCommand(string DataDirectory, bool Telemetry)
+{
+    public string? CacheDirectory { get; init; }
+    public string? MinecraftRootDirectory { get; init; }
+}
 public static class FirstRunContract
 {
     public static readonly XsrSemanticId Status = XsrSemanticId.Parse("setup.status");

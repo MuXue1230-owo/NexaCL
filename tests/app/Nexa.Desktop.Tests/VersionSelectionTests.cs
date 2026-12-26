@@ -196,13 +196,20 @@ internal static partial class Program
         // editor (no native picker in the test host); directories later reopen the list.
         AssertTrue(shell.Renderer.Activate(entry));
         scene = shell.Render(size);
+        AssertTrue(shell.Renderer.Activate(FindByKey(shell, scene, "LibraryImport").Entity));
+        scene = shell.Render(size);
         AssertTrue(shell.Renderer.Activate(FindByKey(shell, scene, "LibraryAddDirectory").Entity));
         scene = shell.Render(size);
         shell.Renderer.SetTextInputValue(FindByKey(shell, scene, "LibraryDirectoryInput").Entity, second);
         AssertTrue(shell.Renderer.Activate(FindByKey(shell, scene, "LibraryAddPath").Entity));
+        scene = shell.Render(size);
+        AssertEqual("second", shell.Tree.GetComponent<XsrUiTextInput>(FindByKey(shell, scene, "LibraryNameInput").Entity)!.ReadDraft());
+        AssertEqual(original, ReadCell(fixture.Store, LaunchPageState.InstanceDirectoryKey));
+        shell.Renderer.SetTextInputValue(FindByKey(shell, scene, "LibraryNameInput").Entity, "第二个游戏目录");
+        AssertTrue(shell.Renderer.Activate(FindByKey(shell, scene, "LibraryRenameSave").Entity));
         fixture.Controller.Versions.WaitUntilIdle().GetAwaiter().GetResult();
         scene = shell.Render(size);
-        AssertEqual("second", FindByKey(shell, scene, "LibraryDirectoryName").Text);
+        AssertEqual("第二个游戏目录", FindByKey(shell, scene, "LibraryDirectoryName").Text);
         AssertEqual("same", ReadCell(fixture.Store, LaunchPageState.SelectedInstanceKey));
         AssertEqual(second, ReadCell(fixture.Store, LaunchPageState.InstanceDirectoryKey));
         AssertTrue(shell.Renderer.Activate(FindByKey(shell, scene, "LibraryChooseDirectory").Entity));
@@ -323,6 +330,8 @@ internal static partial class Program
         string original = ReadCell(fixture.Store, LaunchPageState.InstanceDirectoryKey);
         string another = Path.Combine(fixture.TemporaryDirectory, "late");
         Directory.CreateDirectory(another);
+        AssertTrue(fixture.Shell.Renderer.Activate(FindByKey(fixture.Shell, scene, "LibraryImport").Entity));
+        scene = fixture.Shell.Render(new(850, 500));
         AssertTrue(fixture.Shell.Renderer.Activate(FindByKey(fixture.Shell, scene, "LibraryAddDirectory").Entity));
         Emit(fixture.Intents, "ui.page.back");
         effects.Completion.SetResult(another);
@@ -381,14 +390,24 @@ internal static partial class Program
             var scene = shell.Render(new(850, 500));
             AssertTrue(shell.Renderer.Activate(FindByKey(shell, scene, "InstanceListButton").Entity));
             scene = shell.Render(new(850, 500));
-            AssertTrue(HasKey(shell, scene, "LibraryImportModpack"));
+            AssertFalse(HasKey(shell, scene, "LibraryImportModpack"));
+            AssertTrue(shell.Renderer.Activate(FindByKey(shell, scene, "LibraryImport").Entity));
+            scene = shell.Render(new(850, 500));
+            AssertTrue(HasKey(shell, scene, "LibraryAddDirectory") && HasKey(shell, scene, "LibraryImportVersion") && HasKey(shell, scene, "LibraryImportModpack"));
             // The directory chooser keeps a readable width beside the extra action at the minimum window width.
             AssertTrue(FindByKey(shell, scene, "LibraryChooseDirectory").Rect.Width >= 300);
-            AssertTrue(FindByKey(shell, scene, "LibraryEmpty").Text!.Contains("导入整合包", StringComparison.Ordinal));
+            AssertTrue(FindByKey(shell, scene, "LibraryEmpty").Text!.Contains("导入", StringComparison.Ordinal));
             AssertTrue(shell.Renderer.Activate(FindByKey(shell, scene, "LibraryImportModpack").Entity));
             fixture.Controller.Versions.WaitUntilIdle().GetAwaiter().GetResult();
+            scene = shell.Render(new(850, 500));
             AssertEqual(1, effects.Imported.Count);
             AssertEqual(effects.Picked, effects.Imported[0]);
+            AssertTrue(shell.Renderer.Activate(FindByKey(shell, scene, "LibraryImport").Entity));
+            scene = shell.Render(new(850, 500));
+            AssertTrue(shell.Renderer.Activate(FindByKey(shell, scene, "LibraryImportVersion").Entity));
+            fixture.Controller.Versions.WaitUntilIdle().GetAwaiter().GetResult();
+            shell.Render(new(850, 500));
+            AssertEqual("version-directory", effects.VersionFolder!);
         }
         using (var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]), directoryEffects: new DeferredDirectoryPicker()))
         {
@@ -396,6 +415,8 @@ internal static partial class Program
             var shell = fixture.Shell;
             var scene = shell.Render(new(850, 500));
             AssertTrue(shell.Renderer.Activate(FindByKey(shell, scene, "InstanceListButton").Entity));
+            scene = shell.Render(new(850, 500));
+            AssertTrue(shell.Renderer.Activate(FindByKey(shell, scene, "LibraryImport").Entity));
             scene = shell.Render(new(850, 500));
             AssertFalse(HasKey(shell, scene, "LibraryImportModpack"));
             AssertEqual("暂无已安装版本", FindByKey(shell, scene, "LibraryEmpty").Text);
@@ -407,7 +428,10 @@ internal static partial class Program
         public string Picked { get; } = Path.Combine(Path.GetTempPath(), "pack.mrpack");
         public List<string> Imported { get; } = [];
         public bool CanImportModpack => true;
-        public Task<string?> PickDirectoryAsync() => Task.FromResult<string?>(null);
+        public bool CanImportVersion => true;
+        public string? VersionFolder { get; private set; }
+        public void ImportVersion(string folder) => VersionFolder = folder;
+        public Task<string?> PickDirectoryAsync() => Task.FromResult<string?>("version-directory");
         public Task<string?> PickModpackFileAsync() => Task.FromResult<string?>(Picked);
         public void ImportModpack(string file) => Imported.Add(file);
     }
