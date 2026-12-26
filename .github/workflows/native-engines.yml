@@ -1,19 +1,6 @@
 name: Native engine contracts
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'src/**'
-      - 'tests/**'
-      - 'eng/architecture/**'
-      - 'eng/build/**'
-      - 'eng/release/**'
-      - 'eng/xsr/**'
-      - 'tools/compiler/**'
-      - 'Directory.Build.*'
-      - 'global.json'
-      - '.github/workflows/native-engines.yml'
+on: workflow_dispatch
+
 permissions:
   contents: read
 concurrency:

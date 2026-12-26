@@ -31,7 +31,18 @@ On Linux the X11 probe needs a display, for example `xvfb-run -a python3 eng/tes
 
 Most suites are executable programs; an empty `dotnet test` result is insufficient. `eng/architecture/verify_layout.py` checks project locations, references, dependency ownership, and documentation links.
 
-`xsr-ci.yml` covers builds, semantic architecture, instrumentation, service/UI regression, NXML/themes, formatting, AOT, and trimming. `native-engines.yml` verifies independent native boundaries. `launcher-build.yml` validates six-RID release closure, reproducibility, real windows, the signed Sidecar, installers, update transactions, complete packages, differential reconstruction, and distribution signatures.
+Pushes to `main` and pull requests run just one Linux job in `architecture.yml`. It checks project layout, allowed dependencies, generated Sidecar contracts and XSR boundaries. The solution filter builds the assemblies needed to resolve both managed and native service references. The full workflow still checks instrumentation. To reproduce the daily job from a clean checkout, run
+
+```sh
+python eng/architecture/verify_layout.py
+python eng/sidecar/generate_host_business.py --verify-all
+dotnet build eng/architecture/Nexa.Architecture.slnf -c Release -p:NexaAutomaticFunctionPatches=false
+dotnet run --no-build --project tests/architecture/Nexa.Xsr.ArchitectureTests -c Release -- --repo-root .
+```
+
+Run `xsr-ci.yml` manually for the full matrix covering service and desktop behavior, instrumentation, NXML, themes, formatting, NativeAOT and trimming. The native engines, platform integrations, Windows installer, shared packages, modpack benchmark and locked Sidecar builds each have a separate manual workflow.
+
+For a release, `launcher-build.yml` validates six-RID release closure, reproducibility, real windows, the signed Sidecar, installers, update transactions, complete packages, differential reconstruction, and distribution signatures.
 
 Run graphical and OS integration checks on their native platforms. Record unavailable displays, permissions, credentials, or hardware. Historical reports are not current evidence. Do not hide failures by relaxing dependencies, swallowing exceptions, removing checks, or weakening security contracts.
 

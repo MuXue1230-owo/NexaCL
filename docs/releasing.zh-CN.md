@@ -21,11 +21,11 @@
 
 启动器构建不接收 CurseForge 密钥。使用 `eng/release/verify_public_catalog.py` 检查公开产物。发布包含实时查询的版本前须单独核实第三方许可范围和网关启用状态。服务端密钥不得作为启动器构建输入。
 
-分支推送会运行发布工具测试和元数据预检，只报告输入是否齐全。即使输入齐全，也会跳过打包，防止嵌有 API 客户端证书的安装包进入分支附件。标签、发布和手动打包都要求两项 ID 及其他发布输入齐全。Launcher Build 核对两份 Sidecar 源码锁后，调用 `launcher-package.yml`，通过受遮蔽的工作流密钥传递应用 ID。正式编译和 UI 可复现性检查都通过相同的 MSBuild 环境属性读取 ID。未配置资源管理器签名身份时，Windows 安装器工作流仍会构建并验证更新助手和原生测试组件。
+推送到 `main` 或提交 PR 时只运行[架构检查](testing.zh-CN.md)，不触发 Launcher Build，也不读取发布凭据。本地可用 `python eng/test.py --release` 测试发布工具。版本标签、发布事件和手动打包都要求两项 ID 及其他发布输入齐全。Launcher Build 核对两份 Sidecar 源码锁后，调用 `launcher-package.yml`，通过受遮蔽的工作流密钥传递应用 ID。正式编译和 UI 可复现性检查都通过相同的 MSBuild 环境属性读取 ID。未配置资源管理器签名身份时，Windows 安装器工作流仍会构建并验证更新助手和原生测试组件。
 
 Alpha 35 更换发布密钥，同步前须先让更新仓固定[新指纹](security.zh-CN.md)。Alpha 34 及更早的用户需从新发布页手动升级一次。历史公钥只用于验证旧版差分来源。
 
-1. 在 `eng/xsr/Xsr.Version.props` 设置规范版本，提交源码和维护者编写的发布说明；运行源码 CI。
+1. 在 `eng/xsr/Xsr.Version.props` 设置规范版本，提交源码和维护者编写的发布说明，再对该提交手动运行完整的 XSR 验证。
 2. 为准确的完整提交 SHA 创建有非空说明的 draft prerelease，创建并推送 `v<version>` 标签。
 3. `Launcher Build` 验证六个 RID，构建原生模块、JVM Host、更新助手、安装器和便携包。若工作流令牌不能读取草稿，用手动 `release_notes` 输入传入同一份说明。
 4. distribution 要求全部 18 个完整包，读取最多五个兼容受信历史版本，生成差分并验证重建，验证嵌入 Sidecar 的签名与来源，然后签名并以独立公钥环境验签完整分发。

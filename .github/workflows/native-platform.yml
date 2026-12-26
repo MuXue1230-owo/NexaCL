@@ -1,12 +1,6 @@
 name: Native platform integrations
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - src/platform/Nexa.Platform.Runtime/Native/macos/Actions.swift
-      - eng/release/build_macos_actions.py
-      - .github/workflows/native-platform.yml
+on: workflow_dispatch
+
 permissions:
   contents: read
 jobs:

@@ -25,6 +25,17 @@ Linux 的 X11 探针需要显示环境，可用 `xvfb-run -a python3 eng/test.py
 
 多数项目是可执行测试入口，不应以空的 `dotnet test` 结果代替执行。`eng/architecture/verify_layout.py` 检查项目位置、引用路径、依赖基线及文档链接。
 
-`xsr-ci.yml` 执行构建、语义架构检查、插桩、业务回归、NXML／主题、格式与 AOT／trim 检查。`native-engines.yml` 验证独立原生边界。`launcher-build.yml` 验证六 RID 的正式发布闭包、镜像可复现、真实窗口、签名 Sidecar、安装及更新事务，最后验证完整包、差分重建和分发签名。
+推送到 `main` 或提交 PR 时，`architecture.yml` 只启动一个 Linux 任务，检查项目布局、依赖边界、Sidecar 生成契约和 XSR 架构。解决方案筛选器只编译语义分析所需的项目及其依赖，同时覆盖托管和原生服务的引用。插桩验证保留在完整工作流中。全新检出后可直接运行以下命令。
+
+```sh
+python eng/architecture/verify_layout.py
+python eng/sidecar/generate_host_business.py --verify-all
+dotnet build eng/architecture/Nexa.Architecture.slnf -c Release -p:NexaAutomaticFunctionPatches=false
+dotnet run --no-build --project tests/architecture/Nexa.Xsr.ArchitectureTests -c Release -- --repo-root .
+```
+
+需要完整回归时，手动运行 `xsr-ci.yml`，覆盖业务和界面、插桩、NXML、主题、格式、NativeAOT 和裁剪。原生引擎、平台集成、Windows 安装器、共享包、整合包基准及锁定版本的 Sidecar 联编各有独立的手动工作流。
+
+发布时，`launcher-build.yml` 验证六 RID 的正式发布闭包、镜像可复现、真实窗口、签名 Sidecar、安装及更新事务，最后验证完整包、差分重建和分发签名。
 
 平台图形和系统集成检查应在相应原生平台执行。缺少显示器、权限、凭据或硬件时明确记录限制。历史报告不作为当前成功证据；失败不能通过改依赖许可、吞异常、取消检查或降低安全契约来掩盖。

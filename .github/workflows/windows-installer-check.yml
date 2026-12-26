@@ -1,14 +1,6 @@
 name: Windows installer trust and wizard contracts
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'src/platform/Nexa.Platform.Runtime/Updates/**'
-      - 'src/app/Nexa.Update.Helper/**'
-      - 'tests/app/Nexa.Services.Tests/WindowsUpdateDirectoryTests.cs'
-      - 'eng/release/test_installer_live.ps1'
-      - '.github/workflows/windows-installer-check.yml'
+on: workflow_dispatch
+
 permissions:
   contents: read
 jobs:

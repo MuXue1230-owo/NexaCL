@@ -1,0 +1,12 @@
+{
+  "solution": {
+    "path": "../../NexaCL.slnx",
+    "projects": [
+      "src/app/Nexa.Desktop/Nexa.Desktop.csproj",
+      "src/modules/accounts/Nexa.Native.Accounts.Client/Nexa.Native.Accounts.Client.csproj",
+      "src/modules/minecraft/Nexa.Native.Minecraft.Client/Nexa.Native.Minecraft.Client.csproj",
+      "src/modules/updates/Nexa.Native.Updates.Client/Nexa.Native.Updates.Client.csproj",
+      "tests/architecture/Nexa.Xsr.ArchitectureTests/Nexa.Xsr.ArchitectureTests.csproj"
+    ]
+  }
+}

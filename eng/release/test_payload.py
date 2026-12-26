@@ -41,7 +41,7 @@ class RuntimePayloadTests(unittest.TestCase):
                 "Nexa.Cloud.Market.Sidecar.nsc", "Nexa.Cloud.Market.Sidecar.nsc.asc",
                 "Nexa.Cloud.Market.Sidecar.json", "runtime/SkiaSharp.dll", "runtime/libSkiaSharp.so", "runtime/libHarfBuzzSharp.dylib",
                 "Nexa.Desktop.runtimeconfig.json", "Nexa.Desktop.deps.json",
-                "resources/zh-CN/Nexa.resources.dll", "assets/test.png", "licenses/library.xml"]
+                "resources/zh-CN/Nexa.resources.dll", "Assets/icon.png", "licenses/library.xml"]
         excluded = ["Nexa.Desktop.pdb", "Nexa.Jvm.Host.PDB", "runtime/native.dbg",
                     "runtime/native.DEBUG", "Nexa.Desktop.dSYM/Contents/Resources/DWARF/Nexa.Desktop",
                     "Nexa.Desktop.ilk", "Nexa.Desktop.ipdb", "Nexa.Desktop.iobj",
@@ -55,7 +55,8 @@ class RuntimePayloadTests(unittest.TestCase):
         for relative in keep + excluded:
             path = source / relative
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(b"fixture")
+            path.write_bytes((package.DISTRIBUTION / "alpha/icon.png").read_bytes()
+                             if relative == "Assets/icon.png" else b"fixture")
         (source / ("Nexa.Desktop" + suffix)).chmod(0o755)
         return set(keep), excluded
 
@@ -77,7 +78,7 @@ class RuntimePayloadTests(unittest.TestCase):
                     self.assertNotEqual(source, staged)
                     self.assertEqual(keep, {path.relative_to(staged).as_posix() for path in staged.rglob("*") if path.is_file()})
                     self.assertTrue(all((source / name).is_file() for name in excluded))
-                    self.assertEqual((source / next(iter(keep))).read_bytes(), b"fixture")
+                    self.assertEqual((source / "Nexa.Desktop.runtimeconfig.json").read_bytes(), b"fixture")
                     self.assertEqual((source / ("Nexa.Desktop.exe" if platform == "win" else "Nexa.Desktop")).stat().st_mode,
                                      (staged / ("Nexa.Desktop.exe" if platform == "win" else "Nexa.Desktop")).stat().st_mode)
 
