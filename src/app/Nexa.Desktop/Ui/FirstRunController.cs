@@ -1,5 +1,4 @@
 using Nexa.Services.Composition;
-using Nexa.Services.Files;
 using Nexa.Services.Setup;
 using Nexa.Xsr;
 using Nexa.Xsr.Renderer;
@@ -202,8 +201,9 @@ internal sealed class FirstRunController : IDisposable
         double width = Math.Min(metrics.MaxWidth.Value, Math.Max(metrics.MinWidth.Value,
             shell.Renderer.Viewport.Width - metrics.Padding.Left - metrics.Padding.Right));
         bool welcome = step == 0, enabled = !saving && !picking && !extensionsPending;
-        string cache = cacheDirectory ?? Path.Combine(directory, FolderNames.Cache);
-        string minecraft = minecraftRootDirectory ?? Path.Combine(directory, ".minecraft");
+        var defaults = FirstRunRuntime.DefaultDirectories(directory);
+        string cache = cacheDirectory ?? defaults.Cache;
+        string minecraft = minecraftRootDirectory ?? defaults.Minecraft;
         string dataLabel = PathLabel(directory), cacheLabel = PathLabel(cache), minecraftLabel = PathLabel(minecraft);
         string Summary(string dataPath, string cachePath, string minecraftPath) =>
             Format("Summary", new() { ["directory"] = dataPath, ["cache"] = cachePath, ["minecraft"] = minecraftPath,

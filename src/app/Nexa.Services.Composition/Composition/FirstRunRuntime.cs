@@ -1,10 +1,18 @@
+using Nexa.Services.Files;
 using Nexa.Services.Setup;
 using Nexa.Xsr;
 using Nexa.Xsr.Runtime;
 
 namespace Nexa.Services.Composition;
 
-public sealed record FirstRunRuntime(XsrCommandRouter Commands, XsrQueryRouter Queries);
+public sealed record FirstRunRuntime(XsrCommandRouter Commands, XsrQueryRouter Queries)
+{
+    public static (string Cache, string Minecraft) DefaultDirectories(string directory)
+    {
+        var folders = new AppFolders(directory);
+        return (folders.CacheDirectory, folders.MinecraftRootDirectory);
+    }
+}
 public static class FirstRunRuntimeComposer
 {
     private sealed class Observer : IXsrDispatchObserver
