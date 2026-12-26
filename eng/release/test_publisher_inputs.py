@@ -101,10 +101,18 @@ class PublisherInputs(unittest.TestCase):
                                           HAS_CURSEFORGE_API_KEY="false")
             self.assertEqual(0, result)
             self.assertNotIn("CURSEFORGE", message)
-        for path in (ROOT / ".github/workflows").glob("*.yml"):
-            self.assertNotRegex(path.read_text(encoding="utf-8"), r"(?i)curse_?forge_?api_?key|validate-resource-credentials")
-        for path in ["launcher-package.yml", "xsr-ci.yml", "macos-render-once.yml"]:
-            self.assertIn("verify_public_catalog.py", (ROOT / ".github/workflows" / path).read_text(encoding="utf-8"))
+        workflows = {path.name: path.read_text(encoding="utf-8")
+                     for path in (ROOT / ".github/workflows").iterdir() if path.suffix in (".yml", ".yaml")}
+        payload_checks = {"launcher-package.yml", "xsr-ci.yml"}
+        for name, workflow in workflows.items():
+            self.assertNotRegex(workflow, r"(?i)curse_?forge_?api_?key|validate-resource-credentials", name)
+            if any(marker in workflow for marker in ("eng/release/publish_launcher.py",
+                                                      "dotnet publish src/app/Nexa.Desktop/",
+                                                      "Nexa.Desktop/Assets/api-client.pfx")):
+                payload_checks.add(name)
+        for name in sorted(payload_checks):
+            self.assertIn(name, workflows)
+            self.assertIn("verify_public_catalog.py", workflows[name], name)
         for path in ["Nexa.Desktop.csproj", "Program.cs"]:
             self.assertNotIn("NexaCurseForgeApiKey", (ROOT / "src/app/Nexa.Desktop" / path).read_text(encoding="utf-8"))
 

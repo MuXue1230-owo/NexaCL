@@ -6,7 +6,7 @@
 
 Alpha 35 起采用独立发布密钥。Alpha 34 和更早的客户端仍使用旧更新源与旧密钥，升级时请从[新发布页](https://github.com/MuXue1230-owo/NexaCL/releases)手动下载完整包，核对版本、指纹与分离签名。归档公钥 [alpha-through-34.asc](../eng/release/keys/alpha-through-34.asc) 的指纹为 `5701218D69B531E1A7ED35BB6E31F5974A273AEE`，仅供检查历史版本。客户端不会用归档公钥接受新版本。
 
-**校验下载包**　以 Alpha 36 的 Windows x64 安装程序为例。准备一个空目录，放入安装程序、同名的 `.asc` 签名和[发布公钥](../GPG-PUBLIC-KEY.asc)，在该目录中执行以下命令。
+**校验下载包**　以 Alpha 37 的 Windows x64 安装程序为例。准备一个空目录，放入安装程序、同名的 `.asc` 签名和[发布公钥](../GPG-PUBLIC-KEY.asc)，在该目录中执行以下命令。
 
 ```shell
 gpg --dearmor --output ./Nexa-publisher.gpg ./GPG-PUBLIC-KEY.asc
@@ -16,7 +16,7 @@ gpg --show-keys --fingerprint ./Nexa-publisher.gpg
 核对公钥列表中只有一个主密钥，完整指纹与上文当前发布身份一致。校验其他版本或平台时，请将命令里的两个文件名都换成发布页列出的实际名称。
 
 ```shell
-gpgv --keyring ./Nexa-publisher.gpg ./Nexa-2.0.0.alpha.36-win-x64.setup.exe.asc ./Nexa-2.0.0.alpha.36-win-x64.setup.exe
+gpgv --keyring ./Nexa-publisher.gpg ./Nexa-2.0.0.alpha.37-win-x64.setup.exe.asc ./Nexa-2.0.0.alpha.37-win-x64.setup.exe
 ```
 
 仅在指纹正确且 `gpgv` 返回成功时运行安装程序。若公钥不匹配或验签失败，请停止安装。
