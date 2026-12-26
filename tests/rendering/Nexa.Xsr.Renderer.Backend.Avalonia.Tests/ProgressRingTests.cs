@@ -59,7 +59,8 @@ internal static partial class Program
         card.Measure(new Size(AvaloniaUiStartupCard.WindowWidth, double.PositiveInfinity));
         AssertTrue(card.DesiredSize.Height <= AvaloniaUiStartupCard.LoadingHeight);
         card.SetStage("failure", failed: true, canRetry: true);
-        card.Measure(new Size(AvaloniaUiStartupCard.WindowWidth, double.PositiveInfinity));
+        AssertEqual(AvaloniaUiStartupCard.RecoveryWidth, card.PreferredWidth);
+        card.Measure(new Size(card.PreferredWidth, double.PositiveInfinity));
         AssertTrue(card.DesiredSize.Height <= AvaloniaUiStartupCard.FailureHeight);
         using var ring = new AvaloniaUiProgressRing { ReducedMotion = true };
         ring.Measure(new Size(40, 40)); ring.Arrange(new Rect(0, 0, 40, 40));

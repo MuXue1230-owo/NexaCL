@@ -11,11 +11,16 @@ namespace Nexa.Xsr.Renderer.Backend.Avalonia;
 /// <summary>Bounded native startup decoration using the shared presentation clock.</summary>
 internal sealed class AvaloniaUiStartupCard : Border, IDisposable
 {
-    internal const double WindowWidth = 384;
-    internal const double LoadingHeight = 276;
+    internal const double WindowWidth = 192;
+    internal const double RecoveryWidth = 384;
+    internal const double LoadingHeight = 232;
     internal const double FailureHeight = 356;
     internal const double PassiveHeight = LoadingHeight;
-    private const double MarkSize = 188;
+    // One footprint for every stage. Compensate only the transparent gutters
+    // of the bundled 512px artwork, so its visible edges align with the pill.
+    private const double StatusWidth = 136;
+    private const double MarkSize = StatusWidth * 512 / 450;
+    private const double BadgedMarkSize = StatusWidth * 512 / 469;
     private static readonly BoxShadows Shadow = new(new BoxShadow
         { Blur = 16, OffsetY = 4, Color = Color.FromArgb(42, 0, 22, 32) });
 
@@ -43,6 +48,7 @@ internal sealed class AvaloniaUiStartupCard : Border, IDisposable
     private string _stageSource = "启动中";
     private bool _dark, _failed, _disposed;
     internal Grid Header { get; }
+    internal double PreferredWidth => _failed || _mark.Source is null ? RecoveryWidth : WindowWidth;
     internal WindowIcon? ProductIcon => (_themeBrand ?? _brand)?.ResolveIcon(_dark);
 
     internal AvaloniaUiStartupCard(Func<string, string> localize, Action? cancel = null,
@@ -85,8 +91,8 @@ internal sealed class AvaloniaUiStartupCard : Border, IDisposable
         };
         _statusRing = new AvaloniaUiProgressRing
         {
-            Width = 18,
-            Height = 18,
+            Width = 14,
+            Height = 14,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -105,10 +111,10 @@ internal sealed class AvaloniaUiStartupCard : Border, IDisposable
         _dismiss = new Button
         {
             Content = "×",
-            FontSize = 18,
-            Width = 32,
-            Height = 32,
-            Margin = new Thickness(8, 0, 0, 0),
+            FontSize = 16,
+            Width = 28,
+            Height = 28,
+            Margin = new Thickness(2, 0, 0, 0),
             Padding = new Thickness(0),
             HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
@@ -123,7 +129,7 @@ internal sealed class AvaloniaUiStartupCard : Border, IDisposable
         Grid.SetColumn(_dismiss, 2);
         _status = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("28,*,Auto"),
+            ColumnDefinitions = new ColumnDefinitions("20,*,Auto"),
             Children = { _statusRing, _stageViewport, _dismiss },
         };
         _statusSurface = new Border
@@ -181,7 +187,7 @@ internal sealed class AvaloniaUiStartupCard : Border, IDisposable
         Child = new StackPanel
         {
             VerticalAlignment = VerticalAlignment.Center,
-            Spacing = 10,
+            Spacing = 6,
             Children = { Header, _statusSurface, _logLink, _buttons },
         };
         ApplyLayout();
@@ -276,7 +282,10 @@ internal sealed class AvaloniaUiStartupCard : Border, IDisposable
         bool hasArtwork = _mark.Source is not null;
         bool showIdentity = _failed || !hasArtwork;
         _mark.IsVisible = hasArtwork;
-        _mark.Width = _mark.Height = _failed ? 56 : MarkSize;
+        bool bundled = _themeBrand is null && _brand is not null;
+        bool badge = !_failed && bundled && _brand!.HasBadge;
+        _mark.Width = _mark.Height = _failed ? 56 : !bundled ? StatusWidth : badge ? BadgedMarkSize : MarkSize;
+        _mark.Margin = badge ? new Thickness(0, 0, BadgedMarkSize * 19 / 512, 0) : default;
         _identity.IsVisible = showIdentity;
         Header.ColumnDefinitions[0].Width = showIdentity ? GridLength.Auto : GridLength.Star;
         Header.ColumnDefinitions[1].Width = showIdentity ? GridLength.Star : GridLength.Auto;
@@ -290,12 +299,15 @@ internal sealed class AvaloniaUiStartupCard : Border, IDisposable
         _statusSurface.BorderBrush = showIdentity ? null : _outline;
         _statusSurface.BorderThickness = new Thickness(showIdentity ? 0 : 1);
         _statusSurface.BoxShadow = showIdentity ? default : Shadow;
-        _statusSurface.Padding = showIdentity ? default : new Thickness(16, 5, _canCancel ? 5 : 16, 5);
+        _statusSurface.Padding = showIdentity ? default : new Thickness(9, 3, _canCancel ? 3 : 9, 3);
         _statusSurface.HorizontalAlignment = showIdentity ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
-        _statusSurface.MaxWidth = showIdentity ? double.PositiveInfinity : 288;
-        _stage.TextWrapping = _failed ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        _statusSurface.Width = showIdentity ? double.NaN : StatusWidth;
+        _stage.FontSize = _failed ? 13 : 12;
+        _stage.TextAlignment = _failed ? TextAlignment.Left : TextAlignment.Center;
+        _stage.TextWrapping = TextWrapping.Wrap;
+        _stage.MaxLines = _failed ? 0 : 2;
         _stage.TextTrimming = _failed ? TextTrimming.None : TextTrimming.CharacterEllipsis;
-        _stageViewport.Height = _failed ? 120 : 24;
+        _stageViewport.Height = _failed ? 120 : 32;
         _stageViewport.VerticalScrollBarVisibility = _failed
             ? global::Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
             : global::Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled;

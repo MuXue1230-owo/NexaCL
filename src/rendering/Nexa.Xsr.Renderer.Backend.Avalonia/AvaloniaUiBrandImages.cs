@@ -11,6 +11,7 @@ internal sealed class AvaloniaUiBrandImages : IDisposable
     private readonly Bitmap _dark;
     private WindowIcon? _lightIcon;
     private WindowIcon? _darkIcon;
+    internal bool HasBadge { get; private init; }
     internal bool IsDisposed { get; private set; }
 
     private AvaloniaUiBrandImages(Stream light, Stream dark, int? decodeWidth = null)
@@ -53,7 +54,7 @@ internal sealed class AvaloniaUiBrandImages : IDisposable
         using Stream? dark = AvaloniaUiShellHost.TryOpenProductAsset($"Nexa.Desktop.Assets.Brand.{variant}neon-n-dark.png");
         if ((light is null || dark is null) && variant.Length != 0) return TryLoadProduct("", decodeWidth);
         if (light is null || dark is null) return null;
-        try { return new(light, dark, decodeWidth); }
+        try { return new(light, dark, decodeWidth) { HasBadge = variant.Length != 0 }; }
         catch (Exception error) when (error is IOException or ArgumentException or InvalidOperationException or NotSupportedException)
         { return null; }
     }

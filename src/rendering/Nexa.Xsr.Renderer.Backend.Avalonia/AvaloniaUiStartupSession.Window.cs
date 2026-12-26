@@ -75,6 +75,7 @@ public sealed partial class AvaloniaUiStartupSession
             if (_closed) return;
             bool dark = AvaloniaUiBrandImages.ResolveDark(_appearance.ThemeMode, ActualThemeVariant);
             _card.ApplyAppearance(dark, _appearance.ProductVersion);
+            ResizeCard(_card.PreferredWidth, Height);
             if (_firstRender) _card.ApplySplashMotion(_appearance.Theme?.Motion ?? AvaloniaUiThemeSplashMotion.Default, _appearance.ReducedMotion);
             Icon = _card.ProductIcon;
             TransparencyBackgroundFallback = new SolidColorBrush(dark ? Color.FromRgb(13, 26, 36) : Color.FromRgb(248, 252, 255));
@@ -84,7 +85,25 @@ public sealed partial class AvaloniaUiStartupSession
         {
             if (_closed) return;
             _card.SetStage(stage, failed, canRetry);
-            Height = failed ? AvaloniaUiStartupCard.FailureHeight : AvaloniaUiStartupCard.LoadingHeight;
+            ResizeCard(_card.PreferredWidth, failed ? AvaloniaUiStartupCard.FailureHeight : AvaloniaUiStartupCard.LoadingHeight);
+        }
+
+        private void ResizeCard(double width, double height)
+        {
+            if (Width == width && Height == height) return;
+            var position = Position;
+            double scale = RenderScaling;
+            var area = IsVisible ? Screens.ScreenFromWindow(this)?.WorkingArea : null;
+            int x = position.X + (int)Math.Round((Width - width) * scale / 2);
+            int y = position.Y + (int)Math.Round((Height - height) * scale / 2);
+            Width = width;
+            Height = height;
+            if (area is not { Width: > 0, Height: > 0 } work) return;
+            // Keep the chosen center, even after dragging the compact window
+            // to another monitor. The recovery actions must stay reachable.
+            Position = new PixelPoint(
+                Math.Clamp(x, work.X, Math.Max(work.X, work.Right - (int)Math.Ceiling(width * scale))),
+                Math.Clamp(y, work.Y, Math.Max(work.Y, work.Bottom - (int)Math.Ceiling(height * scale))));
         }
 
         internal void SetFailureLog(string? path)

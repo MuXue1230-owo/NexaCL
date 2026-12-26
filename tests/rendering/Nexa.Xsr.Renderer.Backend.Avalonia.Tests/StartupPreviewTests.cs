@@ -88,6 +88,7 @@ internal static partial class Program
                 {
                     if (failure)
                     {
+                        window.Width = AvaloniaUiStartupCard.RecoveryWidth;
                         window.Height = AvaloniaUiStartupCard.FailureHeight;
                         card.SetFailureLog("launcher.log");
                         card.SetStage("无法读取启动器设置，请检查目录是否可用后重试。", true, true);
@@ -96,7 +97,17 @@ internal static partial class Program
                     window.UpdateLayout();
                     var mark = card.GetVisualDescendants().OfType<Image>().Single();
                     var ring = card.GetVisualDescendants().OfType<AvaloniaUiProgressRing>().Single();
-                    AssertTrue(mark.Source is not null && mark.Bounds.Width >= (failure ? 56 : 168));
+                    AssertTrue(mark.Source is not null);
+                    AssertEqual(card.PreferredWidth, window.Width);
+                    if (failure) AssertEqual(56d, mark.Bounds.Width);
+                    else
+                    {
+                        var pill = ring.GetVisualAncestors().OfType<Border>().First();
+                        AssertEqual(136d, pill.Bounds.Width);
+                        AssertTrue(Math.Abs(mark.Bounds.Width * 450 / 512 - pill.Bounds.Width) <= 1);
+                        AssertTrue(pill.Bounds.Height is >= 36 and <= 42);
+                    }
+                    AssertEqual(mark.Bounds.Width, mark.Bounds.Height);
                     var markPosition = mark.TranslatePoint(default, window)!.Value;
                     var ringPosition = ring.TranslatePoint(default, window)!.Value;
                     AssertTrue(markPosition.Y + mark.Bounds.Height < ringPosition.Y);
@@ -107,9 +118,52 @@ internal static partial class Program
                         AssertTrue(origin.X >= 0 && origin.X + button.Bounds.Width <= window.ClientSize.Width);
                         AssertTrue(origin.Y >= 0 && origin.Y + button.Bounds.Height <= window.ClientSize.Height);
                     }
-                    using var bitmap = AssertNotNull(window.CaptureRenderedFrame());
-                    string name = (dark ? "dark-" : "light-") + (failure ? "recovery" : "splash") + ".png";
-                    bitmap.Save(Path.Combine(directory, name), PngBitmapEncoderOptions.Default);
+                    string prefix = dark ? "dark-" : "light-";
+                    void Capture(string suffix)
+                    {
+                        Dispatcher.UIThread.RunJobs();
+                        window.UpdateLayout();
+                        using var bitmap = AssertNotNull(window.CaptureRenderedFrame());
+                        bitmap.Save(Path.Combine(directory, prefix + suffix + ".png"), PngBitmapEncoderOptions.Default);
+                    }
+                    Capture(failure ? "recovery" : "splash");
+                    if (failure) continue;
+                    window.SetRenderScaling(1);
+                    Capture("actual");
+                    foreach (string channel in new[] { "alpha", "beta" })
+                    {
+                        card.ApplyAppearance(dark, "2.0.0." + channel + ".1");
+                        card.SetStage("检查数据位置", false, false);
+                        Capture(channel);
+                        var status = ring.GetVisualAncestors().OfType<Border>().First();
+                        AssertTrue(Math.Abs(mark.Bounds.Width * 469 / 512 - status.Bounds.Width) <= 1);
+                    }
+                    card.ApplyAppearance(dark, "2.0.0.ci.123456");
+                    // Exercise typical startup text in all bundled languages at 1x.
+                    foreach (string caption in new[] {
+                        "正在加载界面", "启动中", "发现插件", "Plugins", "探索外掛",
+                        "准备界面", "Interface", "準備介面", "恢复数据", "Recovery",
+                        "復原資料", "检查数据位置", "Data folder", "檢查資料位置", "应用启动偏好",
+                        "Preferences", "套用啟動偏好", "加载设置", "Settings", "載入設定",
+                        "准备首次设置", "First setup", "準備初始設定", "准备布局", "Layout",
+                        "準備版面", "读取本地版本", "Instances", "讀取本機版本", "检查新版",
+                        "Updates", "檢查新版", "准备窗口", "Window", "準備視窗",
+                        "加载首页", "Home", "載入首頁", "加载安装目录", "Installer",
+                        "載入安裝目錄", "加载资源目录", "Resources", "載入資源目錄", "读取更新状态",
+                        "Update state", "讀取更新狀態", "启动服务", "Services", "啟動服務"
+                    })
+                    {
+                        card.SetStage(caption, false, false);
+                        window.UpdateLayout();
+                        var text = card.GetVisualDescendants().OfType<TextBlock>().Single(item => item.Text == caption);
+                        AssertTrue(text.TextLayout.TextLines.All(line => !line.HasCollapsed));
+                        AssertTrue(text.TextLayout.Height <= 33);
+                    }
+                    card.SetStage("加载初始页面资料", false, false);
+                    Capture("long");
+                    card.SetStage("Preferences", false, false);
+                    Capture("english");
+                    window.SetRenderScaling(2);
                 }
             }
             finally { window.Close(); }
