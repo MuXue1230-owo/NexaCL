@@ -73,6 +73,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "NEXA_TEST_NATIVE=$env:RUNNER_TEMP\native\Release\ExplorerCommandTests.exe" >> $env:GITHUB_ENV
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\payload","$env:RUNNER_TEMP\artifacts","$env:RUNNER_TEMP\work" | Out-Null
+          # The fixture packages an alpha build. Explorer uses its channel-specific launcher logo.
+          New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\payload\Assets" | Out-Null
+          Copy-Item -LiteralPath "src/app/Nexa.Desktop/Assets/Distribution/alpha/icon.png" -Destination "$env:RUNNER_TEMP\payload\Assets\icon.png"
           Copy-Item "$env:RUNNER_TEMP\native\Release\ExplorerCommandTests.exe" "$env:RUNNER_TEMP\payload\Nexa.Desktop.exe"
           Copy-Item "$env:RUNNER_TEMP\real-helper\Nexa.Update.Helper.exe" "$env:RUNNER_TEMP\payload\Nexa.Update.Helper.exe"
       - name: Build both signed fixture installers
