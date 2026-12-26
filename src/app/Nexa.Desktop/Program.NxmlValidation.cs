@@ -497,10 +497,42 @@ internal static partial class Program
         void Index(XsrUiEntityId root) => shell.Tree.Walk(root, entity => { nodes[shell.Tree.Name(entity)] = entity; return true; });
         Index(page);
         string literal = "literal <version> {data text}";
-        var workspace = owner.Append(nodes["VersionSelectionWorkspace"], DesktopMarkup.Dynamic("VersionSelectionWorkspace.d.nxml",
-            new Dictionary<string, string> { ["loading"] = "false", ["path"] = literal, ["name"] = literal, ["named"] = "true", ["count"] = "2", ["status"] = "", ["empty"] = "false", ["importModpack"] = "true" })); Index(workspace);
-        var popupData = new Dictionary<string, string> { ["visible"] = "false", ["height"] = "160", ["indicator"] = "false", ["renameVisible"] = "true", ["addVisible"] = "false" };
+        var workspaceData = new Dictionary<string, string>
+        {
+            ["loading"] = "false",
+            ["path"] = literal,
+            ["name"] = literal,
+            ["named"] = "true",
+            ["count"] = "2",
+            ["status"] = "",
+            ["empty"] = "false",
+            ["exportEnabled"] = "false"
+        };
+        var workspace = owner.Append(nodes["VersionSelectionWorkspace"], DesktopMarkup.Dynamic("VersionSelectionWorkspace.d.nxml", workspaceData));
+        Index(workspace);
+        if (shell.Tree.GetComponent<XsrUiInput>(nodes["LibraryExport"])?.Enabled != false)
+            throw new InvalidOperationException("Export must be disabled without a selected version.");
+        var popupData = new Dictionary<string, string> { ["visible"] = "false", ["height"] = "160", ["indicator"] = "false", ["addVisible"] = "false" };
         var popup = owner.Append(nodes["VersionDirectoryWorkspace"], DesktopMarkup.Dynamic("VersionDirectoryDropdown.d.nxml", popupData)); Index(popup);
+        var dialogData = new Dictionary<string, string>
+        {
+            ["visible"] = "true",
+            ["naming"] = "true",
+            ["title"] = literal,
+            ["path"] = literal,
+            ["importing"] = "false",
+            ["importModpack"] = "true",
+            ["importVersion"] = "true",
+            ["exporting"] = "false",
+            ["exportReady"] = "false"
+        };
+        foreach (var format in Enum.GetValues<Nexa.Services.Minecraft.Management.InstanceExportFormat>())
+        {
+            dialogData[format.ToString()] = "false";
+            dialogData[format + "Style"] = "version-base version-dialog-format";
+        }
+        var dialog = owner.Append(nodes["VersionDialogWorkspace"], DesktopMarkup.Dynamic("VersionSelectionDialog.d.nxml", dialogData));
+        Index(dialog);
         var rowData = new Dictionary<string, string>
         {
             ["row"] = "validation-version",
@@ -521,17 +553,22 @@ internal static partial class Program
         };
         var row = owner.Append(nodes["LibraryVersionRows"], DesktopMarkup.Dynamic("VersionSelectionRow.d.nxml", rowData)); Index(row);
         shell.Renderer.SetTextInputValue(nodes["LibraryNameInput"], literal);
+        workspaceData["exportEnabled"] = "true";
+        owner.Reload(workspace, DesktopMarkup.Dynamic("VersionSelectionWorkspace.d.nxml", workspaceData));
+        owner.Reload(dialog, DesktopMarkup.Dynamic("VersionSelectionDialog.d.nxml", dialogData));
         rowData["current"] = "false"; owner.Reload(row, DesktopMarkup.Dynamic("VersionSelectionRow.d.nxml", rowData)); owner.Reorder(nodes["LibraryVersionRows"], [row]);
         popupData["indicator"] = "true"; owner.Reload(popup, DesktopMarkup.Dynamic("VersionDirectoryDropdown.d.nxml", popupData));
         if (shell.Tree.GetComponent<NxmlDynamicSlot>(shell.Tree.Parent(row)) is null
             || shell.Tree.GetComponent<XsrUiStableContent>(nodes["LibraryVersionRows"]) is null
             || shell.Tree.GetComponent<XsrUiText>(nodes["validation-name"]) is not { Localize: false } text || text.Content != literal
+            || shell.Tree.GetComponent<XsrUiInput>(nodes["LibraryExport"])?.Enabled != true
+            || shell.Tree.GetComponent<XsrUiOverlayLayer>(nodes["LibraryDialog"])?.IsModal != true
             || shell.Tree.GetComponent<XsrUiTextInput>(nodes["LibraryNameInput"])!.ReadDraft() != literal
             || shell.Tree.GetComponent<XsrUiScroll>(nodes["LibraryDirectoryRows"])?.ShowsVerticalIndicator != true
             || shell.Tree.GetComponent<XsrUiAnchoredOverlay>(nodes["LibraryDropdownCard"])?.Anchor != nodes["LibraryChooseDirectory"])
             throw new InvalidOperationException("Version selection lost owned rows, literal identity, editor draft or viewport/anchor facts.");
-        owner.Remove(popup); owner.Remove(workspace); shell.Tree.Destroy(page);
-        Console.WriteLine("Dynamic version selection validation passed: owned virtual rows, literal names, retained directory draft and local anchor/viewport facts.");
+        owner.Remove(dialog); owner.Remove(popup); owner.Remove(workspace); shell.Tree.Destroy(page);
+        Console.WriteLine("Dynamic version selection validation passed: owned virtual rows, export availability, retained modal name draft and local anchor/viewport facts.");
     }
 
     private static void ValidateDynamicBootstrap(XsrUiShell shell, Nexa.Xsr.State.XsrStateStore store)
@@ -642,6 +679,10 @@ internal static partial class Program
                 || shell.Renderer.Focused != search || draft.ReadDraft() != literal || draft.SelectionEnd != caret
                 || !ReferenceEquals(scroll, shell.Tree.GetComponent<XsrUiScroll>(list)))
                 throw new InvalidOperationException("Resources lost owned rows, input identity or literal metadata.");
+            intents.Emit(XsrSemanticId.Parse("ui.resources.action"), controller.Find("ResourceFilterButton"), XsrCorrelationId.Create());
+            shell.Render(new(810, 500));
+            if (shell.Tree.GetComponent<XsrUiOverlayLayer>(controller.Find("ResourceFilterDialog"))?.IsModal != true)
+                throw new InvalidOperationException("Resource filters must open in a modal dialog.");
             intents.Emit(XsrSemanticId.Parse("ui.resources.action"), controller.Find("ResourceLoader"), XsrCorrelationId.Create());
             shell.Render(new(810, 500));
             var card = controller.Find("ResourceFilterCard"); var overlay = controller.Find("ResourceFilterOverlay");
@@ -650,6 +691,10 @@ internal static partial class Program
                 throw new InvalidOperationException("Resource filter lost its declared modal/anchor contract.");
             intents.Emit(XsrSemanticId.Parse("ui.resources.action"), controller.Find("ResourceFilterDismiss"), XsrCorrelationId.Create());
             shell.Render(new(810, 500));
+            intents.Emit(XsrSemanticId.Parse("ui.resources.action"), controller.Find("ResourceFilterCancel"), XsrCorrelationId.Create());
+            shell.Render(new(810, 500));
+            if (shell.Renderer.Focused != controller.Find("ResourceFilterButton"))
+                throw new InvalidOperationException("Closing resource filters did not restore toolbar focus.");
             intents.Emit(XsrSemanticId.Parse("ui.resources.action"), controller.Find("ResourceDetails.validation"), XsrCorrelationId.Create());
             for (int frame = 0; frame < 4; frame++) shell.Render(new(810, 500));
             if (shell.Stage.Navigation.Current != controller.DetailPage || !shell.Tree.IsAlive(controller.Find("ResourceDetailHeading")))
