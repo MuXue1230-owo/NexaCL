@@ -15,12 +15,15 @@ internal sealed partial class SettingsPageController
     private Func<IReadOnlyDictionary<string, SidecarUpdateRegistration>>? _readUpdateRegistrations;
     private Dictionary<string, SidecarUpdateRegistration> _updateRegistrations = new(StringComparer.Ordinal);
     private string? _sidecarOfferChannel, _sidecarCheckChannel;
-    private bool _sidecarChecking;
+    private bool _sidecarChecking, _sidecarCheckFailed;
+    private bool SidecarCheckFailed => _sidecarCheckChannel == _updateQuery?.Channel
+        && (_sidecarCheckFailed || _sidecarSnapshot?.Phase == "failed");
     private SidecarUpdateItem[] SidecarItems => (_sidecarSnapshot?.Items ?? [])
         .Concat(_updateRegistrations.Where(pair => _sidecarSnapshot?.Items.Any(item => item.Id == pair.Key) != true)
             .Select(pair => new SidecarUpdateItem(pair.Key, pair.Value.RuntimeVersion, null, "installed", false)))
         .OrderBy(item => item.Id, StringComparer.Ordinal).ToArray();
-    private bool CanInstallSidecar(SidecarUpdateItem item) => item.CanInstall && _sidecarOfferChannel is "alpha" or "beta" or "stable" && _sidecarOfferChannel == _updateQuery?.Channel;
+    private bool CanInstallSidecar(SidecarUpdateItem item) => !SidecarCheckFailed && item.CanInstall
+        && _sidecarOfferChannel is "alpha" or "beta" or "stable" && _sidecarOfferChannel == _updateQuery?.Channel;
     private readonly Dictionary<string, XsrUiEntityId> _sidecarUpdateRows = new(StringComparer.Ordinal);
     internal void ConfigureSidecarUpdates(ISidecarUpdateControl service, Action restart,
         Func<IReadOnlyDictionary<string, SidecarUpdateRegistration>>? registrations = null)
@@ -28,16 +31,10 @@ internal sealed partial class SettingsPageController
         _sidecarUpdates = service; _restartForSidecar = restart; _sidecarSnapshot = service.Snapshot;
         _readUpdateRegistrations = registrations;
     }
-    private string SidecarUpdateStatusText()
-    {
-        string phase = _sidecarSnapshot?.Phase ?? "initial";
-        if (phase == "initial" && SidecarItems.Length == 0) phase = "none";
-        return CustomCopy("sidecarUpdate." + phase);
-    }
     private void CheckSidecarUpdates()
     {
         if (_sidecarUpdates is null || _sidecarUpdateWork is not null) return;
-        _sidecarChecking = true; _sidecarOfferChannel = null;
+        _sidecarChecking = true; _sidecarCheckFailed = false; _sidecarOfferChannel = null;
         _sidecarCheckChannel = _updateQuery?.Channel is "stable" or "beta" ? _updateQuery.Channel : "alpha";
         _sidecarUpdateWork = _sidecarUpdates.CheckAsync(_sidecarCheckChannel, _updateStop.Token);
         WakeOnPlatformCompletion(_sidecarUpdateWork);
@@ -57,7 +54,8 @@ internal sealed partial class SettingsPageController
             _sidecarUpdateWork = null; completed = true;
             if (_sidecarChecking)
             {
-                _sidecarOfferChannel = work.IsCompletedSuccessfully ? _sidecarCheckChannel : null;
+                _sidecarCheckFailed = !work.IsCompletedSuccessfully;
+                _sidecarOfferChannel = _sidecarCheckFailed ? null : _sidecarCheckChannel;
                 _sidecarChecking = false;
             }
             if (work.Exception is { } error) _updateFailure?.Invoke(error.InnerException ?? error);
@@ -70,7 +68,7 @@ internal sealed partial class SettingsPageController
     }
     private bool HandleSidecarUpdateIntent(DesktopUiIntent intent)
     {
-        if (intent.Command.Value is not ("ui.settings.sidecar.install" or "ui.settings.sidecar.restart")) return false;
+        if (intent.Command.Value != "ui.settings.sidecar.install") return false;
         if (!_visible || _selected != "advanced" || !_shell.Tree.IsAlive(intent.Source)
             || _shell.Tree.GetComponent<XsrUiInput>(intent.Source)?.Enabled != true
             || _shell.Tree.GetComponent<XsrUiCommandBinding>(intent.Source)?.Command != intent.Command) return true;
@@ -78,37 +76,34 @@ internal sealed partial class SettingsPageController
         if (!_sidecarUpdateRows.TryGetValue(id, out var row) || !CatalogNodes(row).ContainsValue(intent.Source)) return true;
         if (UpdateCenterBusy) return true;
         var item = SidecarItems.FirstOrDefault(i => i.Id == id);
-        if (intent.Command.Value == "ui.settings.sidecar.restart" && item?.Phase == "restart") _restartForSidecar?.Invoke();
-        else if (intent.Command.Value == "ui.settings.sidecar.install" && item is not null && CanInstallSidecar(item) && _sidecarUpdateWork is null && _sidecarUpdates is not null)
-        { _sidecarUpdateWork = _sidecarUpdates.InstallAsync(id, _updateStop.Token); WakeOnPlatformCompletion(_sidecarUpdateWork); RefreshUpdateCard(); }
+        if (item is not null && CanInstallSidecar(item) && _sidecarUpdates is not null)
+        { _sidecarUpdateWork = InstallQueuedSidecarAsync(_sidecarUpdates, id, _updateStop.Token); WakeOnPlatformCompletion(_sidecarUpdateWork); RefreshUpdateCard(); }
         return true;
     }
-    private void RefreshSidecarUpdateRows(XsrUiEntityId slot)
+    private void RefreshSidecarUpdateRows(XsrUiEntityId slot, SidecarUpdateItem[] items, bool individualActions)
     {
-        var items = SidecarItems;
         foreach (string id in _sidecarUpdateRows.Keys.Where(id => !items.Any(item => item.Id == id)).ToArray())
         { if (_shell.Tree.IsAlive(_sidecarUpdateRows[id])) _dynamic.Remove(_sidecarUpdateRows[id]); _sidecarUpdateRows.Remove(id); }
         foreach (var item in items)
         {
+            _updateRegistrations.TryGetValue(item.Id, out var registration);
+            string version = registration?.RuntimeVersion ?? (item.CurrentVersion.Length == 0 ? CustomCopy("update.unknown") : item.CurrentVersion);
+            if ((!SidecarCheckFailed && _sidecarOfferChannel == _updateQuery?.Channel) || item.Phase is "downloading" or "verifying" or "restart")
+                version = VersionRange(version, item.AvailableVersion);
+            string status = _queuedSidecarUpdates.Contains(item.Id) ? CustomCopy("update.queued")
+                    : _sidecarChecking ? CustomCopy("update.checking")
+                    : SidecarCheckFailed && item.Phase is "installed" or "current" or "available" or "host-required" ? CustomCopy("update.checkFailed")
+                    : _sidecarOfferChannel != _updateQuery?.Channel && item.Phase is "current" or "available" or "host-required" ? CustomCopy("update.notChecked")
+                    : CustomCopy("sidecarUpdate.item." + item.Phase);
+            if (item.Phase == "downloading") status += " " + item.Progress.ToString("P0", CultureInfo.CurrentCulture);
             var data = new Dictionary<string, string>
             {
                 ["id"] = item.Id,
-                ["name"] = _updateRegistrations.TryGetValue(item.Id, out var registration) ? registration.DisplayName : item.Id,
-                ["current"] = registration?.RuntimeVersion ?? (item.CurrentVersion.Length == 0 ? CustomCopy("update.unknown") : item.CurrentVersion),
-                ["available"] = item.AvailableVersion ?? "",
-                ["hasOffer"] = Flag(item.AvailableVersion is not null && (_sidecarOfferChannel == _updateQuery?.Channel || item.Phase is "downloading" or "verifying" or "restart" or "failed")),
-                ["status"] = _queuedSidecarUpdates.Contains(item.Id) ? CustomCopy("update.queued")
-                    : _sidecarChecking ? CustomCopy("update.checking")
-                    : _sidecarSnapshot?.Phase == "failed" && item.Phase is "installed" or "current" or "available" or "host-required" ? CustomCopy("update.checkFailed")
-                    : _sidecarOfferChannel != _updateQuery?.Channel && item.Phase is "current" or "available" or "host-required" ? CustomCopy("update.notChecked")
-                    : CustomCopy("sidecarUpdate.item." + item.Phase),
-                ["busy"] = Flag(item.Phase is "downloading" or "verifying"),
-                ["progress"] = item.Progress.ToString("P0", CultureInfo.CurrentCulture),
-                ["canInstall"] = Flag(CanInstallSidecar(item) && !UpdateCenterBusy),
-                ["install"] = Flag(CanInstallSidecar(item)),
-                ["restart"] = Flag(item.Phase == "restart"),
-                ["canRestart"] = Flag(!UpdateCenterBusy),
-                ["action"] = CustomCopy(item.Phase == "failed" ? "sidecarUpdate.retry" : "sidecarUpdate.install"),
+                ["name"] = registration?.DisplayName ?? item.Id,
+                ["version"] = version,
+                ["status"] = status,
+                ["install"] = Flag(individualActions && CanInstallSidecar(item)),
+                ["action"] = CustomCopy(item.Phase == "failed" ? "sidecarUpdate.retry" : "update.item"),
             };
             var document = DesktopMarkup.Dynamic("SettingsCustomSidecarUpdate.d.nxml", data, _shell.Renderer.LocalizeText);
             if (_sidecarUpdateRows.TryGetValue(item.Id, out var row) && _shell.Tree.IsAlive(row)) _dynamic.Reload(row, document);

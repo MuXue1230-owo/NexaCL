@@ -13,7 +13,7 @@ internal sealed partial class SettingsPageController
     private static readonly XsrSemanticId PortableUpdate = XsrSemanticId.Parse("ui.settings.update.portable");
     private static readonly XsrSemanticId UpdateNotes = XsrSemanticId.Parse("ui.settings.update.notes");
     private static readonly XsrSemanticId InstallUpdate = XsrSemanticId.Parse("ui.settings.update.install");
-    private static readonly XsrSemanticId RestartUpdate = XsrSemanticId.Parse("ui.settings.update.restart");
+    private static readonly XsrSemanticId MoreUpdate = XsrSemanticId.Parse("ui.settings.update.more");
     private static readonly XsrSemanticId RollbackUpdate = XsrSemanticId.Parse("ui.settings.update.rollback");
     private IAutomaticUpdateControl? _automaticUpdates;
     private Task<AutomaticUpdateStatus>? _automaticReading, _automaticInstalling;
@@ -22,8 +22,10 @@ internal sealed partial class SettingsPageController
     private Task? _automaticRefreshDelay;
     private bool _automaticRecoveryAttempted;
     private bool _automaticDiscardReading;
-    private bool UpdateNeedsRestart => _automaticStatus?.Phase is "complete" or "rolledback"
-        && _automaticStatus.Version != _updateQuery?.CurrentVersion;
+    private bool UpdateNeedsRestart => _automaticStatus is { Phase: "complete" or "rolledback", Version: { } version }
+        && UpdateVersion.TryParse(_updateQuery?.CurrentVersion, out var current)
+        && UpdateVersion.TryParse(version, out var selected)
+        && (_automaticStatus.Phase == "complete" ? selected > current : selected < current);
     private bool AutomaticUpdateInProgress => _automaticInstalling is not null
         || _automaticStatus?.Phase is "verifying" or "downloading" or "preparing" or "activating";
     private XsrQueryRouter? _updateQueries;
@@ -37,10 +39,11 @@ internal sealed partial class SettingsPageController
     private Action<Uri>? _openUpdateLink;
     private Task<XsrResult<NexaUpdateStatus>>? _updateReading;
     private NexaUpdateOffer? _updateOffer;
-    private string _updateStatus = "";
+    private string _updateStatusKey = "update.notChecked";
     private DateTimeOffset? _updateLastChecked;
     private bool _updateCheckFailed;
     private XsrUiEntityId _updateCard;
+    private bool _updateOptionsExpanded;
     private readonly Dictionary<string, XsrUiEntityId> _updateActionViews = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _updateStop = new();
 
@@ -56,7 +59,8 @@ internal sealed partial class SettingsPageController
     }
 
     private static bool IsUpdateIntent(XsrSemanticId id) => id == CheckUpdate || id == DownloadUpdate || id == PortableUpdate || id == UpdateNotes
-        || id.Value is "ui.settings.update.all" or "ui.settings.update.restartAll" || id == InstallUpdate || id == RestartUpdate || id == RollbackUpdate || id.Value is "ui.settings.sidecar.install" or "ui.settings.sidecar.restart";
+        || id.Value is "ui.settings.update.all" or "ui.settings.update.restartAll" or "ui.settings.sidecar.install"
+        || id == InstallUpdate || id == MoreUpdate || id == RollbackUpdate;
     private void HandleUpdateIntent(DesktopUiIntent intent)
     {
         if (HandleSidecarUpdateIntent(intent)) return;
@@ -65,21 +69,24 @@ internal sealed partial class SettingsPageController
             || _shell.Tree.GetComponent<XsrUiCommandBinding>(intent.Source)?.Command != intent.Command
             || !_shell.Tree.IsAlive(_updateCard)) return;
         var nodes = CatalogNodes(_updateCard);
-        if (intent.Source != nodes["SettingsCheckUpdate"] && intent.Source != nodes["SettingsInstallAllUpdates"]
-            && intent.Source != nodes["SettingsRestartAllUpdates"] && !_updateActionViews.ContainsValue(intent.Source)) return;
+        if (!nodes.ContainsValue(intent.Source) && !_updateActionViews.ContainsValue(intent.Source)) return;
         var id = intent.Command;
+        if (UpdateCenterBusy) return;
+        if (id == MoreUpdate)
+        {
+            _updateOptionsExpanded = !_updateOptionsExpanded;
+            RefreshUpdateCard();
+            return;
+        }
         if (id.Value == "ui.settings.update.all") { StartAllUpdates(); return; }
         if (id.Value == "ui.settings.update.restartAll") { RestartAllUpdates(); return; }
-        if (UpdateCenterBusy) return;
-        if (id == RestartUpdate && UpdateNeedsRestart) { _restartForUpdate?.Invoke(); return; }
-        if (id == InstallUpdate && !AutomaticUpdateInProgress && _automaticStatus?.CanInstall == true && _automaticUpdates is not null && _updateQuery is not null)
+        if (id == InstallUpdate && (CanInstallLauncher || CanResumeLauncher))
         {
-            string? version = _updateOffer?.Version ?? _automaticStatus.Version;
-            string? channel = _updateOffer is null ? _automaticStatus.Channel : _updateOfferChannel;
+            string? version = _updateOffer?.Version ?? _automaticStatus?.Version;
+            string? channel = _updateOffer is null ? _automaticStatus?.Channel : _updateOfferChannel;
             if (version is null || channel is not ("alpha" or "beta" or "stable")) return;
-            _automaticRecoveryAttempted = true;
-            _automaticInstalling = _automaticUpdates.InstallAsync(version, channel, _updateStop.Token);
-            WakeOnPlatformCompletion(_automaticInstalling); _updateStatus = CustomCopy("update.installing"); RefreshUpdateCard(); return;
+            BeginLauncherInstall(version, channel);
+            return;
         }
         if (id == RollbackUpdate && !AutomaticUpdateInProgress && _automaticStatus?.CanRollback == true && _automaticUpdates is not null)
         { _automaticRecoveryAttempted = true; _automaticInstalling = _automaticUpdates.RollbackAsync(_updateStop.Token); WakeOnPlatformCompletion(_automaticInstalling); return; }
@@ -88,7 +95,7 @@ internal sealed partial class SettingsPageController
         {
             RefreshUpdateCard();
         }
-        else if (_updateOffer is { } offer && id != CheckUpdate)
+        else if (_updateOffer is { } offer && (id == DownloadUpdate || id == PortableUpdate || id == UpdateNotes))
         {
             string url = id == DownloadUpdate ? offer.InstallerUrl : id == PortableUpdate ? offer.PortableUrl : offer.ReleaseUrl;
             try { _openUpdateLink?.Invoke(new Uri(url)); }
@@ -112,8 +119,7 @@ internal sealed partial class SettingsPageController
         _updateOffer = PendingQuery.Succeeded(task) ? task.Result.Value!.Offer : null;
         _updateOfferChannel = _updateOffer is null ? null : _updateReadingQuery?.Channel;
         SetRequiredUpdate(_updateOffer);
-        _updateStatus = !PendingQuery.Succeeded(task) ? CustomCopy("update.checkFailed")
-            : _updateOffer is null ? CustomCopy("update.noOffer") : CustomFormat("UpdateOffer", new() { ["version"] = _updateOffer.Version });
+        _updateStatusKey = _updateCheckFailed ? "update.checkFailed" : _updateOffer is null ? "update.noOffer" : "update.canInstall";
         if (_backgroundUpdateCheck)
         {
             _backgroundUpdateCheck = false;
@@ -129,7 +135,7 @@ internal sealed partial class SettingsPageController
         _updateCheckStop = CancellationTokenSource.CreateLinkedTokenSource(_updateStop.Token);
         _backgroundUpdateCheck = false;
         _updateReadingQuery = _updateQuery;
-        _updateStatus = CustomCopy("update.checking");
+        _updateOptionsExpanded = false;
         _updateReading = _updateQueries.QueryAsync<NexaUpdateQuery, NexaUpdateStatus>(route, _updateReadingQuery, cancellationToken: _updateCheckStop.Token).AsTask();
         WakeOnPlatformCompletion(_updateReading);
         return true;
@@ -161,9 +167,10 @@ internal sealed partial class SettingsPageController
             _updateReading = null; _updateReadingQuery = null;
             RetireUpdateQueue();
             _updateQuery = query; _updateOffer = null; _updateOfferChannel = null;
+            _updateOptionsExpanded = false; _updateLastChecked = null; _updateCheckFailed = false;
             SetRequiredUpdate(null);
             if (!AutomaticUpdateInProgress && !UpdateNeedsRestart)
-                _updateStatus = CustomCopy("update.initial");
+                _updateStatusKey = "update.notChecked";
         }
         if (!_startupUpdateChecked)
         {
@@ -178,6 +185,24 @@ internal sealed partial class SettingsPageController
         if (changed && _visible && _selected == "advanced" && _catalog is not null) RefreshUpdateCard();
     }
 
+    private AutomaticUpdateStatus ForRunningBuild(AutomaticUpdateStatus status, bool fromOperation)
+    {
+        if (status.Phase is "manual" or "idle") return status;
+        // A reinstall can leave an older slot, a rollback or an interrupted transaction
+        // on disk. Only a rollback we just performed can select a lower running version.
+        if (UpdateVersion.TryParse(_updateQuery?.CurrentVersion, out var current)
+            && UpdateVersion.TryParse(status.Version, out var target) && target.ToString() == status.Version
+            && target.Stage != UpdateVersionStage.Ci)
+        {
+            if (status.Phase == "rolledback")
+            {
+                if (fromOperation && target <= current) return status;
+            }
+            else if (target > current || target == current && status.Phase == "complete") return status;
+        }
+        return new(null, null, "idle", status.CanInstall, false);
+    }
+
     private void UpdateAutomaticState()
     {
         bool changed = false;
@@ -187,20 +212,21 @@ internal sealed partial class SettingsPageController
             // A progress read started before terminal publication must not replace the
             // operation's final status after it completes, including rollback.
             _automaticDiscardReading = _automaticReading is not null;
-            if (operation.IsCompletedSuccessfully)
+            var result = operation.IsCompletedSuccessfully ? ForRunningBuild(operation.Result, fromOperation: true) : null;
+            bool succeeded = result?.Phase is "complete" or "rolledback";
+            if (succeeded)
             {
-                _automaticStatus = operation.Result;
-                _updateStatus = CustomCopy(_automaticStatus.Phase == "rolledback" ? "update.rolledBack" : "update.complete");
-                if (UpdateNeedsRestart) _updateStatus = CustomFormat("UpdateRestart", new() { ["status"] = _updateStatus });
+                _automaticStatus = result!;
+                _updateStatusKey = _automaticStatus.Phase == "rolledback" ? "update.rolledBack" : "update.complete";
             }
             else
             {
                 if (operation.Exception is { } error) _updateFailure?.Invoke(error.InnerException ?? error);
                 if (_automaticStatus is not null) _automaticStatus = _automaticStatus with { Phase = "paused" };
-                _updateStatus = CustomCopy("update.incomplete");
+                _updateStatusKey = "update.incomplete";
             }
             changed = true;
-            OnLauncherInstallFinished(operation.IsCompletedSuccessfully);
+            OnLauncherInstallFinished(succeeded);
         }
         if (_automaticReading is { IsCompleted: true } reading)
         {
@@ -208,13 +234,9 @@ internal sealed partial class SettingsPageController
             if (_automaticDiscardReading) { _ = reading.Exception; _automaticDiscardReading = false; }
             else if (reading.IsCompletedSuccessfully)
             {
-                changed |= _automaticStatus != reading.Result;
-                _automaticStatus = reading.Result;
-                if (_automaticInstalling is null && _automaticStatus.Phase is "complete" or "rolledback")
-                {
-                    _updateStatus = CustomCopy(_automaticStatus.Phase == "rolledback" ? "update.rolledBack" : "update.complete");
-                    if (UpdateNeedsRestart) _updateStatus = CustomFormat("UpdateRestart", new() { ["status"] = _updateStatus });
-                }
+                var status = ForRunningBuild(reading.Result, fromOperation: false);
+                changed |= _automaticStatus != status;
+                _automaticStatus = status;
                 if (!_automaticRecoveryAttempted && _automaticInstalling is null && _automaticStatus.CanInstall && _automaticStatus.Version is { } version
                     && _automaticStatus.Channel is { } channel && _automaticStatus.Phase is "verifying" or "downloading" or "preparing" or "activating" or "paused")
                 {
@@ -224,7 +246,7 @@ internal sealed partial class SettingsPageController
                     WakeOnPlatformCompletion(_automaticInstalling);
                 }
             }
-            else { _ = reading.Exception; _updateStatus = CustomCopy("update.unsupported"); changed = true; }
+            else { _ = reading.Exception; _updateStatusKey = "update.unsupported"; changed = true; }
             if (AutomaticUpdateInProgress)
             {
                 _automaticRefreshDelay = Task.Delay(500, _updateStop.Token);
@@ -236,69 +258,140 @@ internal sealed partial class SettingsPageController
         if (changed && _selected == "advanced") RefreshUpdateCard();
     }
 
-    private Dictionary<string, string> UpdateCardProjection()
+    private bool CanResumeLauncher => _updateOffer is null && _automaticUpdates is not null
+        && _automaticStatus is { CanInstall: true, Version: not null, Channel: "alpha" or "beta" or "stable", Phase: "failed" or "paused" };
+
+    private enum UpdateAction { Check, Install, Restart, Resume, Download, Busy }
+
+    private UpdateAction PrimaryUpdateAction(int installCount, bool restart)
     {
-        string? phase = AutomaticUpdateInProgress ? _automaticStatus?.Phase : null;
-        // Bulk actions appear only when they have something to act on; a row of two disabled
-        // buttons beside "no new version" read as a broken update center.
-        bool installable = CanInstallLauncher || SidecarItems.Any(CanInstallSidecar);
-        bool restartable = UpdateNeedsRestart || SidecarItems.Any(item => item.Phase == "restart");
-        bool showInstallAll = installable || UpdateCenterBusy;
-        return new()
+        if (UpdateCenterBusy) return UpdateAction.Busy;
+        if (restart) return UpdateAction.Restart;
+        if (installCount > 0) return UpdateAction.Install;
+        if (CanResumeLauncher) return UpdateAction.Resume;
+        return _updateOffer is null ? UpdateAction.Check : UpdateAction.Download;
+    }
+
+    private static string VersionRange(string current, string? target) =>
+        string.IsNullOrEmpty(target) || target == current ? current : current + " → " + target;
+
+    private string LauncherRowStatus()
+    {
+        if (_queuedLauncherUpdate is not null) return CustomCopy("update.queued");
+        if (AutomaticUpdateInProgress)
         {
-            ["version"] = _updateQuery?.CurrentVersion ?? CustomCopy("update.unknown"),
-            ["channel"] = _updateQuery?.Channel ?? CustomCopy("update.unconfigured"),
-            ["lastCheck"] = _updateLastChecked?.ToString("g", System.Globalization.CultureInfo.CurrentCulture) ?? CustomCopy("update.notChecked"),
-            ["offered"] = _updateOffer?.Version ?? "",
-            ["hasOffer"] = Flag(_updateOffer is not null),
-            ["icon"] = _updateCheckFailed ? "lucide/circle-x" : _updateLastChecked is not null && _updateOffer is null ? "lucide/circle-check" : "lucide/download",
-            ["sidecarStatus"] = SidecarUpdateStatusText(),
-            ["showSidecarNotice"] = Flag(_sidecarSnapshot?.Phase is "failed" or "unpublished"),
-            ["busy"] = Flag(AutomaticUpdateInProgress || _updateReading is not null),
-            ["canCheck"] = Flag(!UpdateCenterBusy && _updateQuery is not null),
-            ["canInstallAll"] = Flag(!UpdateCenterBusy && installable),
-            ["canRestartAll"] = Flag(!UpdateCenterBusy && restartable),
-            ["showInstallAll"] = Flag(showInstallAll),
-            ["showRestartAll"] = Flag(restartable),
-            ["showBulkActions"] = Flag(showInstallAll || restartable),
-            ["centerBusy"] = Flag(UpdateCenterBusy),
-            ["status"] = _queuedLauncherUpdate is not null ? CustomCopy("update.queued") : AutomaticUpdateInProgress ? CustomCopy("update.phase." + (phase is "downloading" or "preparing" or "activating" ? phase : "verifying"))
-                : _updateStatus.Length == 0 ? CustomCopy("update.initial") : _updateStatus,
-            ["downloading"] = Flag(phase == "downloading"),
-            ["preparing"] = Flag(phase == "preparing"),
-            ["activating"] = Flag(phase == "activating"),
-            ["verifying"] = Flag(AutomaticUpdateInProgress && phase is not ("downloading" or "preparing" or "activating")),
-        };
+            string? phase = _automaticStatus?.Phase;
+            return CustomCopy("update.phase." + (phase is "downloading" or "preparing" or "activating" ? phase : "verifying"));
+        }
+        if (UpdateNeedsRestart) return CustomCopy("update.pending");
+        if (_updateReading is not null) return CustomCopy("update.checking");
+        if (_automaticStatus?.Phase is "failed" or "paused") return CustomCopy("update.interrupted");
+        if (_updateOffer is not null && !CanInstallLauncher) return CustomCopy("update.manual");
+        return CustomCopy(_updateStatusKey);
     }
 
     private void BuildUpdateCard()
     {
-        _updateActionViews.Clear(); _sidecarUpdateRows.Clear(); _updateCard = default;
-        _updateCard = _dynamic.Append(_sections, DesktopMarkup.Dynamic("SettingsCustomUpdate.d.nxml", UpdateCardProjection(), _shell.Renderer.LocalizeText));
-        RefreshUpdateCard();
+        _updateOptionsExpanded = false;
+        _updateActionViews.Clear();
+        _sidecarUpdateRows.Clear();
+        RenderUpdateCard(create: true);
     }
 
     private void RefreshUpdateCard()
     {
-        if (!_shell.Tree.IsAlive(_updateCard) || _selected != "advanced") return;
-        _dynamic.Reload(_updateCard, DesktopMarkup.Dynamic("SettingsCustomUpdate.d.nxml", UpdateCardProjection(), _shell.Renderer.LocalizeText));
+        if (_shell.Tree.IsAlive(_updateCard) && _selected == "advanced") RenderUpdateCard(create: false);
+    }
+
+    private void RenderUpdateCard(bool create)
+    {
+        var components = SidecarItems;
+        int count = (CanInstallLauncher ? 1 : 0) + components.Count(CanInstallSidecar);
+        bool restart = UpdateNeedsRestart || components.Any(item => item.Phase == "restart");
+        var action = PrimaryUpdateAction(count, restart);
+        bool checking = _updateReading is not null || _sidecarChecking;
+        bool failed = _updateCheckFailed || SidecarCheckFailed;
+        bool retry = _automaticStatus?.Phase is "failed" or "paused";
+        bool retryOnly = count == 1 && (retry && CanInstallLauncher || components.Any(item => item.Phase == "failed" && CanInstallSidecar(item)));
+        bool more = !UpdateCenterBusy && (_automaticStatus?.CanRollback == true || action != UpdateAction.Check);
+        if (!more) _updateOptionsExpanded = false;
+        bool individualActions = !UpdateCenterBusy && (count > 1 || restart);
+        bool launcherAction = individualActions && CanInstallLauncher
+            || CanResumeLauncher && action is UpdateAction.Install or UpdateAction.Restart;
+        string? target = UpdateNeedsRestart ? _automaticStatus?.Version
+            : _queuedLauncherUpdate?.Version ?? _updateOffer?.Version ?? (retry || AutomaticUpdateInProgress ? _automaticStatus?.Version : null);
+        string channel = _updateQuery?.Channel switch
+        {
+            "alpha" => "Alpha", "beta" => "Beta", "stable" => "Stable", "ci" => "CI",
+            { } other => other, _ => CustomCopy("update.unconfigured"),
+        };
+        string heading = action switch
+        {
+            UpdateAction.Busy => checking ? "update.checking" : "update.installing",
+            UpdateAction.Restart => UpdateNeedsRestart ? "update.ready" : "update.componentReady",
+            UpdateAction.Resume => "update.interrupted",
+            UpdateAction.Install when retryOnly => "update.interrupted",
+            UpdateAction.Install or UpdateAction.Download => "update.available",
+            _ when failed => _updateCheckFailed && (components.Length == 0 || SidecarCheckFailed)
+                ? "update.checkOnlyFailed" : "update.checkIssue",
+            _ => _updateLastChecked is null ? "update.center" : "update.current",
+        };
+        string notice = (SidecarCheckFailed, _sidecarSnapshot?.Phase) switch
+        {
+            (true, _) when components.Length == 0 => CustomCopy("sidecarUpdate.failed"),
+            (false, "unpublished") => CustomCopy("sidecarUpdate.unpublished"),
+            _ => "",
+        };
+        var data = new Dictionary<string, string>
+        {
+            ["version"] = VersionRange(_updateQuery?.CurrentVersion ?? CustomCopy("update.unknown"), target),
+            ["channel"] = channel,
+            ["lastCheck"] = _updateLastChecked is { } last
+                ? CustomFormat("UpdateChecked", new() { ["time"] = last.ToString("g", System.Globalization.CultureInfo.CurrentCulture) })
+                : CustomCopy("update.notChecked"),
+            ["heading"] = CustomCopy(heading),
+            ["icon"] = action == UpdateAction.Restart ? "lucide/rotate-cw" : action == UpdateAction.Resume || retryOnly ? "lucide/circle-x"
+                : action != UpdateAction.Check ? "lucide/download" : failed ? "lucide/circle-x"
+                : _updateLastChecked is null ? "lucide/rotate-cw" : "lucide/circle-check",
+            ["sidecarStatus"] = notice,
+            ["showSidecarNotice"] = Flag(notice.Length != 0),
+            ["busy"] = Flag(UpdateCenterBusy),
+            ["showCheck"] = Flag(action == UpdateAction.Check),
+            ["canCheck"] = Flag(action == UpdateAction.Check && _updateQuery is not null),
+            ["install"] = Flag(action == UpdateAction.Install),
+            ["installLabel"] = CustomCopy(count > 1 ? "update.all" : retryOnly ? "update.required.retry" : "sidecarUpdate.install"),
+            ["itemLabel"] = CustomCopy(retry ? "update.required.retry" : "update.item"),
+            ["restart"] = Flag(action == UpdateAction.Restart),
+            ["resume"] = Flag(action == UpdateAction.Resume),
+            ["download"] = Flag(action == UpdateAction.Download),
+            ["installLauncher"] = Flag(launcherAction),
+            ["more"] = Flag(more),
+            ["expanded"] = Flag(_updateOptionsExpanded),
+            ["moreIcon"] = _updateOptionsExpanded ? "lucide/chevron-up" : "lucide/chevron-down",
+            ["moreLabel"] = CustomCopy(_updateOptionsExpanded ? "update.less" : "update.more"),
+            ["status"] = LauncherRowStatus(),
+        };
+        var document = DesktopMarkup.Dynamic("SettingsCustomUpdate.d.nxml", data, _shell.Renderer.LocalizeText);
+        if (create) _updateCard = _dynamic.Append(_sections, document);
+        else _dynamic.Reload(_updateCard, document);
         var nodes = CatalogNodes(_updateCard); var slot = nodes["SettingsUpdateActions"];
         List<string> actions = [];
-        if (_updateOffer is not null)
+        if (_updateOptionsExpanded)
         {
-            if (_automaticStatus?.CanInstall == true && !UpdateCenterBusy && !UpdateNeedsRestart && _updateQuery?.Channel is "alpha" or "beta" or "stable") actions.Add("Install");
-            actions.AddRange(["Download", "Portable", "Notes"]);
+            if (action != UpdateAction.Check) actions.Add("Recheck");
+            if (_updateOffer is not null)
+            {
+                actions.Add("Notes");
+                if (action != UpdateAction.Download) actions.Add("Download");
+                actions.Add("Portable");
+            }
+            if (_automaticStatus?.CanRollback == true) actions.Add("Rollback");
         }
-        if (UpdateNeedsRestart && !UpdateCenterBusy) actions.Add("Restart");
-        else if (_updateOffer is null && _automaticStatus?.Version is not null && _automaticStatus.CanInstall
-            && _automaticStatus.Channel is "alpha" or "beta" or "stable"
-            && _automaticStatus.Phase is not ("complete" or "rolledback") && !UpdateCenterBusy) actions.Add("Resume");
-        if (_automaticStatus?.CanRollback == true && !UpdateCenterBusy) actions.Add("Rollback");
         foreach (string name in _updateActionViews.Keys.Where(name => !actions.Contains(name)).ToArray())
         { _dynamic.Remove(_updateActionViews[name]); _updateActionViews.Remove(name); }
         foreach (string name in actions)
             if (!_updateActionViews.ContainsKey(name)) _updateActionViews[name] = _dynamic.Append(slot, DesktopMarkup.Dynamic("SettingsCustomUpdate" + name + ".d.nxml"));
         _dynamic.Reorder(slot, actions.Select(name => _updateActionViews[name]).ToArray());
-        RefreshSidecarUpdateRows(nodes["SettingsSidecarUpdates"]);
+        RefreshSidecarUpdateRows(nodes["SettingsSidecarUpdates"], components, individualActions);
     }
 }

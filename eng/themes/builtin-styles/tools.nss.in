@@ -13,13 +13,17 @@
 .account-button, .setup-button, .setup-consent-off, .process-log-button,
 .settings-proxy-action, .settings-network-refresh, .settings-network-probe,
 .settings-java-refresh, .settings-diagnostics-refresh, .platform-refresh, .settings-recovery-button,
-.settings-custom-update-check, .layout-LaunchingPage-LaunchingCancelButton,
+.layout-LaunchingPage-LaunchingCancelButton,
 .layout-LaunchingPage-LaunchingHintBox {
   Background: accent(soft, c0); Foreground: accent(fill); Hover: accent(soft-hover);
 }
-.account-primary, .setup-primary, .instance-tools-area-selected {
+.account-primary, .setup-primary, .instance-tools-area-selected, .settings-update-primary {
   Background: accent(fill); Foreground: #ffffff; Hover: accent(hover);
 }
+.settings-update-symbol { Foreground: accent(fill); }
+.settings-update-panel { Background: #ffffff70; }
+.settings-custom-update-title, .settings-custom-update-result { Foreground: var(ink); }
+.settings-custom-update-note, .settings-update-state { Foreground: var(muted); }
 .process-log-source-track, .settings-proxy-track, .settings-java-enabled-track {
   Background: #dcebefa8; Foreground: var(ink); CornerRadius: 10;
 }
@@ -46,8 +50,12 @@
   .account-button, .setup-button, .setup-consent-off, .process-log-button,
   .settings-proxy-action, .settings-network-refresh, .settings-network-probe,
   .settings-java-refresh, .settings-diagnostics-refresh, .platform-refresh, .settings-recovery-button,
-  .settings-custom-update-check, .layout-LaunchingPage-LaunchingCancelButton,
+  .layout-LaunchingPage-LaunchingCancelButton,
   .layout-LaunchingPage-LaunchingHintBox { Background: accent(dark-soft, 20); Foreground: accent(dark-ink); Hover: accent(dark-soft-hover, 3b); }
+  .settings-update-symbol { Foreground: accent(dark-ink); }
+  .settings-update-panel { Background: #071c2a65; }
+  .settings-custom-update-title, .settings-custom-update-result { Foreground: #e3f0f2; }
+  .settings-custom-update-note, .settings-update-state { Foreground: #a4bdc7; }
   .process-log-source-track, .settings-proxy-track, .settings-java-enabled-track { Background: #071c2a65; Foreground: #e3f0f2; }
   .process-log-source-thumb, .settings-proxy-thumb, .instance-launch-tab-selected { Background: accent(dark-thumb, d0); Foreground: accent(dark-ink); }
   .setup-consent-on, .process-log-row-selected { Background: accent(dark-selected, a0); Foreground: #e3f0f2; }

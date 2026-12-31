@@ -29,18 +29,22 @@ internal static partial class Program
                 fixture.Foundation.Commands, fixture.Store, fixture.Feedback);
             fixture.Controller.SettingsPage = settings.Page;
             var queries = new XsrQueryRouterBuilder();
+            NexaUpdateOffer? offer = null;
             queries.Register<NexaUpdateQuery, NexaUpdateStatus>(NexaUpdateContract.Check, (_, _) =>
-                new(XsrResult.Success(new NexaUpdateStatus(new("2.0.0.alpha.30", "https://example.com/setup", "https://example.com/zip", "https://example.com/notes")))));
+                new(XsrResult.Success(new NexaUpdateStatus(offer))));
             var required = new RequiredUpdateControl();
+            var launcher = new QueuedLauncherFixture([], new("2.0.0.alpha.36", "alpha", "complete", true, true));
             if (requiredUpdate)
             {
                 settings.ConfigureUpdates(RequiredUpdateRouter(RequiredOffer), new("2.0.0.alpha.6", "win-x64", "alpha"),
                     _ => { }, required, () => { }, exit: () => { });
                 settings.ConfigureBackgroundUpdates(true, () => { });
             }
-            else settings.ConfigureUpdates(queries.Build(new NoopDispatchObserver()), new("2.0.0.alpha.29", "linux-x64", "alpha"), _ => { }, new QueuedLauncherFixture([]));
+            else settings.ConfigureUpdates(queries.Build(new NoopDispatchObserver()), new("2.0.0.alpha.36", "win-x64", "alpha"), _ => { }, launcher, () => { });
             var updates = new PreviewSidecarUpdates();
-            settings.ConfigureSidecarUpdates(updates, () => { }, () => new Dictionary<string, SidecarUpdateRegistration> { ["Nexa.Cloud.Market.Sidecar"] = new("Nexa Cloud Market", "1.0.0") });
+            var market = new SidecarUpdateItem("Nexa.Cloud.Market.Sidecar", "1.2.1", null, "current", false);
+            updates.Snapshot = new("checked", [market]);
+            settings.ConfigureSidecarUpdates(updates, () => { }, () => new Dictionary<string, SidecarUpdateRegistration> { [market.Id] = new("Nexa Cloud Market", market.CurrentVersion) });
             if (!requiredUpdate)
             {
                 Emit(fixture.Intents, "ui.navigation.settings");
@@ -84,12 +88,39 @@ internal static partial class Program
                     await Capture("required-ready");
                     return;
                 }
+                void ClickUpdate(string key)
+                {
+                    var current = shell.Render(new(1040, 760));
+                    AssertTrue(shell.Renderer.Activate(FindByKey(shell, current, key).Entity));
+                    shell.Render(new(1040, 760));
+                }
+                await Capture("update-current");
+                offer = new("2.0.0.alpha.37", "https://example.invalid/setup", "https://example.invalid/zip", "https://example.invalid/notes");
+                ClickUpdate("SettingsCheckUpdate");
+                await Capture("update-launcher");
+                ClickUpdate("SettingsUpdateMore");
+                await Capture("update-options");
+                var language = new UiLocalizationCatalog();
+                language.SetLanguage("en");
+                shell.Renderer.TextLocalizer = language.Translate;
+                await Capture("update-options-en");
+                shell.Renderer.TextLocalizer = null;
+                ClickUpdate("SettingsUpdateMore");
+                updates.Snapshot = new("failed", [market]);
+                await Capture("update-partial");
+                var available = market with { AvailableVersion = "1.3.0", Phase = "available", CanInstall = true };
+                updates.Snapshot = new("checked", [available]);
                 await Capture("update-center");
                 foreach (string phase in UpdatePreviewPhases)
                 {
-                    updates.Snapshot = new("checked", [new("Nexa.Cloud.Market.Sidecar", "1.0.0", "1.1.0", phase, phase == "failed", .42)]);
+                    updates.Snapshot = new("checked", [available with { Phase = phase, CanInstall = phase == "failed", Progress = .42 }]);
                     await Capture("sidecar-" + phase);
                 }
+                updates.Snapshot = new("checked", [market]);
+                ClickUpdate("SettingsInstallAllUpdates");
+                await Capture("update-progress");
+                launcher.Complete();
+                await Capture("update-restart");
                 foreach (string name in OnboardingPreviewPages)
                 {
                     var page = NxmlUiLoader.LoadDetached(DesktopMarkup.Load(name + ".nxml"), shell.Tree, fixture.Store);
@@ -119,8 +150,9 @@ internal static partial class Program
     }
     private sealed class PreviewSidecarUpdates : ISidecarUpdateControl
     {
-        public SidecarUpdateSnapshot Snapshot { get; set; } = new("checked", [new("Nexa.Cloud.Market.Sidecar", "1.0.0", "1.1.0", "available", true)]);
-        public Task CheckAsync(string channel, CancellationToken token) => Task.CompletedTask;
+        public SidecarUpdateSnapshot Snapshot { get; set; } = new("initial", []);
+        public Exception? CheckError { get; set; }
+        public Task CheckAsync(string channel, CancellationToken token) => CheckError is null ? Task.CompletedTask : Task.FromException(CheckError);
         public Task InstallAsync(string id, CancellationToken token) => Task.CompletedTask;
     }
 }

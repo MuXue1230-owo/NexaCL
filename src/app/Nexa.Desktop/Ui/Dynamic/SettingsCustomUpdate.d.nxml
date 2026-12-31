@@ -2,28 +2,30 @@
   <StackPanel Key="SettingsUpdateCard" Class="settings-custom-update">
     <StackPanel Key="SettingsUpdateCard.Body" Class="settings-custom-update-body">
       <StackPanel Key="SettingsUpdateHeader" Class="settings-custom-update-header">
-        <Text Content="更新中心" Class="settings-custom-update-title" />
-        <Button Key="SettingsCheckUpdate" Label="检查所有更新" Content="检查更新" Command="ui.settings.update.check" Enabled="{data canCheck}" Class="settings-custom-update-check" />
+        <Image Source="{data icon}" IsVisible="{data !busy}" Class="settings-update-symbol" />
+        <ProgressRing Width="40" Height="40" VerticalAlignment="Center" IsVisible="{data busy}" />
+        <StackPanel Weight="1" Spacing="4" VerticalAlignment="Center">
+          <Text Key="SettingsUpdateHeading" Content="{data heading}" Localize="false" Class="settings-custom-update-title" />
+          <Text Content="{data channel}  ·  {data lastCheck}" Localize="false" Class="settings-custom-update-note" />
+        </StackPanel>
+        <Button Key="SettingsCheckUpdate" Label="检查所有更新" Content="检查更新" Command="ui.settings.update.check" IsVisible="{data showCheck}" Enabled="{data canCheck}" Class="settings-update-primary" />
+        <Button Key="SettingsInstallAllUpdates" Content="{data installLabel}" Label="{data installLabel}" Localize="false" Command="ui.settings.update.all" IsVisible="{data install}" Enabled="{data install}" Class="settings-update-primary" />
+        <Button Key="SettingsRestartAllUpdates" Content="立即重启" Label="重新启动以完成更新" Command="ui.settings.update.restartAll" IsVisible="{data restart}" Enabled="{data restart}" Class="settings-update-primary" />
+        <Button Key="SettingsResumeUpdate" Content="继续更新" Label="继续更新" Command="ui.settings.update.install" IsVisible="{data resume}" Enabled="{data resume}" Class="settings-update-primary" />
+        <Button Key="SettingsManualUpdate" Content="下载安装包" Label="下载安装包" Command="ui.settings.update.download" IsVisible="{data download}" Enabled="{data download}" Class="settings-update-primary" />
       </StackPanel>
-      <Text Content="通道 · {data channel}　上次检查：{data lastCheck}" Class="settings-custom-update-note" />
-      <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{data showBulkActions}">
-        <Button Key="SettingsInstallAllUpdates" IsVisible="{data showInstallAll}" Content="下载并安装全部" Command="ui.settings.update.all" Enabled="{data canInstallAll}" Width="160" Height="40" Class="settings-catalog-action" />
-        <Button Key="SettingsRestartAllUpdates" IsVisible="{data showRestartAll}" Content="重新启动以完成更新" Command="ui.settings.update.restartAll" Enabled="{data canRestartAll}" Width="200" Height="40" Class="settings-catalog-action" />
-      </StackPanel>
-      <StackPanel Key="SettingsLauncherUpdateRow" Background="#F4F6FA" Surface="Solid" CornerRadius="8">
-        <StackPanel Margin="16" Spacing="10">
-          <StackPanel Orientation="Horizontal" Spacing="16">
-            <StackPanel Weight="1" Spacing="6">
+      <StackPanel Key="SettingsLauncherUpdateRow" Class="settings-update-panel">
+        <StackPanel Class="settings-update-inner">
+          <StackPanel Class="settings-update-row">
+            <StackPanel Weight="1" Spacing="3" VerticalAlignment="Center">
               <Text Content="NexaCL Firefly" Localize="false" Class="settings-custom-update-result" />
-              <Text Content="已安装 · {data version}" Class="settings-custom-update-note" />
-              <Text Content="可用更新 · {data offered}" IsVisible="{data hasOffer}" Class="settings-custom-update-note" />
+              <Text Key="SettingsLauncherVersion" Content="{data version}" Localize="false" Class="settings-custom-update-note" />
             </StackPanel>
-            <StackPanel Width="180" Spacing="6">
-              <ProgressRing Width="20" Height="20" IsVisible="{data busy}" />
-              <Text Key="SettingsUpdateStatus" Content="{data status}" Localize="false" Class="settings-custom-update-note" />
-            </StackPanel>
+            <Text Key="SettingsUpdateStatus" Content="{data status}" IsVisible="{data !installLauncher}" Localize="false" Class="settings-update-state" />
+            <Button Key="SettingsInstallUpdate" Content="{data itemLabel}" Label="仅更新启动器" Command="ui.settings.update.install" IsVisible="{data installLauncher}" Enabled="{data installLauncher}" Class="settings-catalog-action settings-update-item-action" />
+            <Button Key="SettingsUpdateMore" Icon="{data moreIcon}" Label="{data moreLabel}" Localize="false" Command="ui.settings.update.more" IsVisible="{data more}" Enabled="{data more}" Class="settings-catalog-action settings-update-toggle" />
           </StackPanel>
-          <Dynamic Key="SettingsUpdateActions" Class="settings-custom-update-actions" />
+          <Dynamic Key="SettingsUpdateActions" IsVisible="{data expanded}" Class="settings-custom-update-actions" />
         </StackPanel>
       </StackPanel>
       <Dynamic Key="SettingsSidecarUpdates" Class="settings-custom-column" />

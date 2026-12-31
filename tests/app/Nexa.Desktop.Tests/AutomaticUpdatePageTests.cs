@@ -72,9 +72,13 @@ internal static partial class Program
         var scene = fixture.Shell.Render(new(1000, 650));
         Emit(fixture.Intents, "ui.settings.section", FindByKey(fixture.Shell, scene, "SettingsNav.advanced").Entity);
         fixture.Shell.Render(new(1000, 650));
+        scene = fixture.Shell.Render(new(1000, 650));
+        AssertFalse(HasKey(fixture.Shell, scene, "SettingsRestartAllUpdates"));
+        AssertFalse(HasKey(fixture.Shell, scene, "SettingsResumeUpdate"));
+        AssertFalse(Find("SettingsRollbackUpdate").IsAssigned);
+        Emit(fixture.Intents, "ui.settings.update.more", Find("SettingsUpdateMore"));
         fixture.Shell.Render(new(1000, 650));
-        AssertFalse(Find("SettingsRestartUpdate").IsAssigned);
-        AssertFalse(Find("SettingsResumeUpdate").IsAssigned);
+        AssertTrue(Find("SettingsRollbackUpdate").IsAssigned);
         Emit(fixture.Intents, "ui.settings.update.rollback", Find("SettingsRollbackUpdate"));
         fixture.Shell.Render(new(1000, 650));
         fixture.Shell.Render(new(1000, 650));
@@ -88,10 +92,11 @@ internal static partial class Program
         update.CompleteRollback();
         fixture.Shell.Render(new(1000, 650));
         update.CompleteStaleRead();
-        fixture.Shell.Render(new(1000, 650));
-        AssertTrue(Find("SettingsRestartUpdate").IsAssigned);
-        AssertFalse(Find("SettingsResumeUpdate").IsAssigned);
-        Emit(fixture.Intents, "ui.settings.update.restart", Find("SettingsRestartUpdate"));
+        scene = fixture.Shell.Render(new(1000, 650));
+        AssertTrue(HasKey(fixture.Shell, scene, "SettingsRestartAllUpdates"));
+        AssertFalse(HasKey(fixture.Shell, scene, "SettingsResumeUpdate"));
+        AssertTrue(scene.Nodes.Any(n => n.Text?.Contains("2.0.0.alpha.5", StringComparison.Ordinal) == true));
+        Emit(fixture.Intents, "ui.settings.update.restartAll", Find("SettingsRestartAllUpdates"));
         fixture.Shell.Render(new(1000, 650));
         AssertTrue(restart);
 

@@ -77,7 +77,7 @@ internal sealed partial class SettingsPageController
         _automaticRecoveryAttempted = true;
         _automaticInstalling = InstallQueuedLauncherAsync(_automaticUpdates, version, channel, _updateStop.Token);
         WakeOnPlatformCompletion(_automaticInstalling);
-        _updateStatus = CustomCopy("update.installing");
+        _updateStatusKey = "update.installing";
         if (_selected == "advanced") RefreshUpdateCard();
     }
 

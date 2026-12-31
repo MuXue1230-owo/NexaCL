@@ -32,7 +32,7 @@ internal static partial class Program
         using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
         using var settings = new SettingsPageController(fixture.Shell, fixture.Intents, fixture.Foundation.Queries,
             fixture.Foundation.Commands, fixture.Store, fixture.Feedback);
-        var update = new BackgroundUpdateControl();
+        var update = new BackgroundUpdateControl(new("2.0.0.alpha.4", "alpha", "complete", true, true));
         bool restart = false, trayRestart = false;
         settings.ConfigureUpdates(OfferingUpdateRouter(), new("2.0.0.alpha.6", "win-x64", "alpha"), _ => { }, update, () => restart = true);
         settings.ConfigureBackgroundUpdates(needsAuthorization: true, () => trayRestart = true);
@@ -70,9 +70,9 @@ internal static partial class Program
         throw new InvalidOperationException("The background update prompt did not appear.");
     }
 
-    private sealed class BackgroundUpdateControl : IAutomaticUpdateControl
+    private sealed class BackgroundUpdateControl(AutomaticUpdateStatus? initial = null) : IAutomaticUpdateControl
     {
-        private AutomaticUpdateStatus _status = new(null, null, "idle", true, false);
+        private AutomaticUpdateStatus _status = initial ?? new(null, null, "idle", true, false);
         internal int Installs { get; private set; }
         public Task<AutomaticUpdateStatus> ReadAsync(CancellationToken token) => Task.FromResult(_status);
         public Task<AutomaticUpdateStatus> InstallAsync(string version, string channel, CancellationToken token)

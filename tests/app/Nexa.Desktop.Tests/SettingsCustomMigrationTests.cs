@@ -79,7 +79,7 @@ internal static partial class Program
             calls.Add(completion); return new(completion.Task);
         });
         List<Uri> opened = [];
-        settings.ConfigureUpdates(builder.Build(new NoopDispatchObserver()), new("2.0.0", "win-x64", "stable"), opened.Add);
+        settings.ConfigureUpdates(builder.Build(new NoopDispatchObserver()), new("2.0.0", "win-x64", "stable"), opened.Add, new QueuedLauncherFixture([]));
         fixture.Shell.Renderer.ReducedMotion = true; fixture.Shell.Stage.Navigation.Replace(settings.Page);
         Wait(() => Find("SettingsNav.advanced", false).IsAssigned);
         Emit(fixture.Intents, "ui.settings.section", Find("SettingsNav.advanced")); fixture.Shell.Render(new(1000, 800));
@@ -92,9 +92,12 @@ internal static partial class Program
         AssertFalse(fixture.Shell.Tree.GetComponent<XsrUiInput>(check)!.Enabled);
         const string literalVersion = "literal <version> {state private}";
         calls[0].SetResult(XsrResult.Success(new NexaUpdateStatus(new(literalVersion, "https://example.com/installer", "https://example.com/portable", "https://example.com/notes"))));
+        Wait(() => fixture.Shell.Tree.GetComponent<XsrUiInput>(Find("SettingsUpdateMore"))!.Enabled);
+        AssertFalse(Find("SettingsDownloadUpdate", false).IsAssigned);
+        Emit(fixture.Intents, "ui.settings.update.more", Find("SettingsUpdateMore"));
         Wait(() => Find("SettingsDownloadUpdate", false).IsAssigned);
         var download = Find("SettingsDownloadUpdate");
-        AssertTrue(fixture.Shell.Tree.GetComponent<XsrUiText>(Find("SettingsUpdateStatus"))!.Content.Contains(literalVersion, StringComparison.Ordinal));
+        AssertTrue(fixture.Shell.Tree.GetComponent<XsrUiText>(Find("SettingsLauncherVersion"))!.Content.Contains(literalVersion, StringComparison.Ordinal));
         AssertEqual(card, Find("SettingsUpdateCard")); AssertEqual(check, Find("SettingsCheckUpdate"));
         AssertTrue(ReferenceEquals(transition, fixture.Shell.Tree.GetComponent<XsrUiTransition>(check)));
         // A live card member cannot impersonate another member's command.
@@ -106,7 +109,8 @@ internal static partial class Program
         Emit(fixture.Intents, "ui.settings.update.download", download); fixture.Shell.Render(new(1000, 800));
         AssertEqual("https://example.com/installer", opened.Single().AbsoluteUri);
         opened.Clear();
-        Emit(fixture.Intents, "ui.settings.update.check", check); fixture.Shell.Render(new(1000, 800)); AssertEqual(2, calls.Count);
+        Emit(fixture.Intents, "ui.settings.update.check", Find("SettingsRecheckUpdate"));
+        fixture.Shell.Render(new(1000, 800)); AssertEqual(2, calls.Count);
         calls[1].SetResult(XsrResult.Success(new NexaUpdateStatus(null)));
         Wait(() => !fixture.Shell.Tree.IsAlive(download));
         Emit(fixture.Intents, "ui.settings.update.download", download); fixture.Shell.Render(new(1000, 800));

@@ -329,8 +329,16 @@ public sealed partial class XsrUiRenderer
                 && (scroll.OffsetY >= scroll.MaximumOffsetY - .5
                     || double.IsPositiveInfinity(scroll.OffsetY));
             scroll.OffsetX = Math.Clamp(scroll.OffsetX, 0, maxOffsetX);
-            if (_tree.GetComponent<XsrUiSegmentedTrack>(entity) is { ScrollTargetX: { } segmentTarget } segmentTrack)
-                segmentTrack.ScrollTargetX = Math.Clamp(segmentTarget, 0, maxOffsetX);
+            if (_tree.GetComponent<XsrUiSegmentedTrack>(entity) is { } segmentTrack)
+            {
+                if (segmentTrack.ScrollTargetX is { } segmentTarget)
+                    segmentTrack.ScrollTargetX = Math.Clamp(segmentTarget, 0, maxOffsetX);
+                // A localized caption or a narrower viewport can move the active tab
+                // out of view without a new selection. Respect an ongoing user drag.
+                if (maxOffsetX > 0 && scroll.MaximumOffsetX != maxOffsetX && segmentTrack.PresentedSelection.IsAssigned
+                    && _tree.GetComponent<XsrUiScrollGesture>(entity) is not { Dragging: true })
+                    segmentTrack.ReflowSelection = true;
+            }
             scroll.OffsetY = wasAtEnd
                 ? maxOffsetY
                 : Math.Clamp(scroll.OffsetY, 0, maxOffsetY);

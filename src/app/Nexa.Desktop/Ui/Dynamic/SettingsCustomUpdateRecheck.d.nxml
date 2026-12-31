@@ -1,0 +1,3 @@
+<nxml-dynamic>
+<Button Key="SettingsRecheckUpdate" Content="重新检查" Label="重新检查更新" Command="ui.settings.update.check" Class="settings-catalog-action settings-custom-update-action" />
+</nxml-dynamic>

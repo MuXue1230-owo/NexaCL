@@ -34,7 +34,7 @@ internal static partial class Program
     {
         var host = new AutomaticUpdateHost();
         if (host.IsSystemInstallation || PortableUpdateInstallation.Root is not { } root)
-            return new AutomaticUpdateControl(host);
+            return new AutomaticUpdateControl(host) { RunningVersion = version };
         using Stream embedded = Assembly.GetExecutingAssembly().GetManifestResourceStream("Nexa.Desktop.SidecarReleaseKey.asc")!;
         using var reader = new StreamReader(embedded);
         return new PortableUpdateControl(root, new(version, rid, "nativeaot-self-contained", "Release"),

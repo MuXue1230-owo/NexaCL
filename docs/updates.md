@@ -22,6 +22,12 @@ progress, retry and restart status. A failed download leaves the remaining
 items eligible. Changing channels retires old offers. A Sidecar requiring a
 newer Host stays blocked until that version is running.
 
+After installing a full package over a previous version, historical slot records
+can remain in the installation directory. An older completed transaction does
+not require another restart. A paused transaction at or below the running
+version is no longer resumed. A valid pending upgrade still survives a check
+or a channel change. The launcher row expands to show secondary actions.
+
 Startup checks include Sidecars. A [registration](sidecar.md#registering-an-update-entry)
 belongs to the authenticated session and expires with it. Each component keeps
 its own signature verification and activation rules. The same UI handles managed

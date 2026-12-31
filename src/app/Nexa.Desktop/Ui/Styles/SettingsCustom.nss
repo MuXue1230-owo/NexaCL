@@ -13,14 +13,18 @@
 .settings-custom-fact-value { Weight: 1; Height: 28; FontSize: 12; Foreground: #2b3340; TextAlignment: End; }
 .settings-custom-icon { Width: 64; Height: 64; }
 .settings-custom-update { Orientation: Vertical; Spacing: 0; Padding: 0; Background: #ffffff; Foreground: #2b3340; CornerRadius: 12; Surface: Solid; }
-.settings-custom-update-header { Orientation: Horizontal; Spacing: 12; }
-.settings-custom-update-title { Weight: 1; FontSize: 24; FontWeight: 600; Foreground: #2b3340; }
-.settings-custom-update-check { Width: 144; Height: 44; TextAlignment: Center; Background: #f2f5f9; Foreground: #0b5bcb; CornerRadius: 8; Hover: #cfe1fe; Surface: Solid; }
-.settings-custom-update-note { WrapText: true; FontSize: 14; Foreground: #5e6e82; }
-.settings-custom-update-actions { Orientation: Horizontal; Spacing: 8; }
+.settings-custom-update-body { Orientation: Vertical; Spacing: 8; Margin: 24,20,24,20; }
+.settings-custom-update-header { Orientation: Horizontal; Spacing: 16; Margin: 0,0,0,10; }
+.settings-update-symbol { Width: 40; Height: 40; VerticalAlignment: Center; Foreground: #0b5bcb; }
+.settings-custom-update-title { FontSize: 22; FontWeight: 600; Foreground: #2b3340; WrapText: true; }
+.settings-custom-update-note { WrapText: true; FontSize: 13; Foreground: #5e6e82; }
+.settings-update-primary { Width: 164; Height: 40; TextAlignment: Center; FontSize: 14; FontWeight: 500; Background: #0b5bcb; Foreground: #ffffff; CornerRadius: 8; Hover: #084da9; Surface: Solid; VerticalAlignment: Center; }
+.settings-update-panel { Background: #f4f6fa; Surface: Solid; CornerRadius: 8; }
+.settings-update-inner { Margin: 16,12,16,12; Spacing: 10; }
+.settings-update-row { Orientation: Horizontal; Spacing: 12; }
+.settings-custom-update-result { FontSize: 15; FontWeight: 600; Foreground: #343d4a; WrapText: true; }
+.settings-update-state { FontSize: 13; Foreground: #5e6e82; WrapText: true; TextAlignment: End; VerticalAlignment: Center; MaxWidth: 184; }
+.settings-update-item-action { Width: 64; }
+.settings-update-toggle { Width: 34; }
+.settings-custom-update-actions { Orientation: Horizontal; Spacing: 6; }
 .settings-custom-update-action { Weight: 1; }
-.settings-custom-update-action-wide { Weight: 1; }
-
-.settings-custom-update-body { Orientation: Vertical; Spacing: 12; Margin: 24,20,24,20; }
-
-.settings-custom-update-result { FontSize: 18; FontWeight: 600; Foreground: #343D4A; WrapText: true; }

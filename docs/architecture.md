@@ -529,6 +529,19 @@ of downloads, signature checks, durable activation, rollback and recovery. Resta
 is explicit and unavailable while checking or installing. Channel changes retire
 queued offers; already-started installations complete on their admitted channel.
 
+An in-place installer can replace the launcher without removing the old slot
+journals. The update center compares journal versions with the running build
+before offering recovery or restart. A completed upgrade needs a matching
+activation and a newer version. Only a rollback requested in this session can
+ask a newer process to restart into an older version. Superseded records cannot
+authorize rollback, initiate recovery or hide a new offer. Reading status never
+rewrites the journal or lowers the highest accepted version.
+
+The header exposes one primary action for the queue. The launcher disclosure
+retains individual downloads, release notes and rollback. Registered components
+keep their own progress and retry controls. Expanding the disclosure does not
+start a check, install an update or dismiss an existing offer.
+
 A Sidecar proactively declares update presentation during the existing binary
 REGISTER transaction: Resource `nexa.update.registration`, flags/codec zero, a
 SHA-256-bound TLV payload (1: UInt32 schema = 1, 2: String display name, 3: String

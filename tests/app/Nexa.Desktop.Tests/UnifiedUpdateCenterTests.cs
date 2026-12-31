@@ -13,6 +13,68 @@ internal static partial class Program
     private static void UnifiedUpdatesSerializeFailuresAndRestart()
     { RunUnifiedUpdateQueue(false); RunUnifiedUpdateQueue(true); }
 
+    private static void AutomaticUpdateIgnoresSupersededHistory()
+    {
+        foreach (var (version, phase) in new[] { ("2.0.0.alpha.34", "complete"), ("2.0.0.alpha.33", "rolledback"),
+            ("2.0.0.alpha.34", "paused"), ("2.0.0.alpha.36", "failed") })
+        {
+            using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
+            using var settings = new SettingsPageController(fixture.Shell, fixture.Intents, fixture.Foundation.Queries,
+                fixture.Foundation.Commands, fixture.Store, fixture.Feedback);
+            fixture.Shell.Renderer.ReducedMotion = true;
+            List<string> installs = [];
+            var launcher = new QueuedLauncherFixture(installs, new(version, "alpha", phase, true, true));
+            var queries = new XsrQueryRouterBuilder();
+            queries.Register<NexaUpdateQuery, NexaUpdateStatus>(NexaUpdateContract.Check, (_, _) =>
+                new(XsrResult.Success(new NexaUpdateStatus(new("2.0.0.alpha.37", "https://example.invalid/setup",
+                    "https://example.invalid/zip", "https://example.invalid/notes")))));
+            int restarts = 0;
+            settings.ConfigureUpdates(queries.Build(new NoopDispatchObserver()), new("2.0.0.alpha.36", "win-x64", "alpha"),
+                _ => { }, launcher, () => restarts++);
+            fixture.Shell.Stage.Navigation.Replace(settings.Page);
+            var scene = fixture.Shell.Render(new(1040, 1200));
+            Emit(fixture.Intents, "ui.settings.section", FindByKey(fixture.Shell, scene, "SettingsNav.advanced").Entity);
+            AssertTrue(SpinWait.SpinUntil(() =>
+            {
+                scene = fixture.Shell.Render(new(1040, 1200));
+                return scene.Nodes.Any(node => node.Text?.Contains("2.0.0.alpha.37", StringComparison.Ordinal) == true);
+            }, TimeSpan.FromSeconds(5)));
+            AssertEqual(0, installs.Count);
+            AssertFalse(HasKey(fixture.Shell, scene, "SettingsRestartAllUpdates"));
+            AssertFalse(HasKey(fixture.Shell, scene, "SettingsInstallUpdate"));
+            AssertTrue(HasKey(fixture.Shell, scene, "SettingsInstallAllUpdates"));
+            AssertFalse(HasKey(fixture.Shell, scene, "SettingsDownloadUpdate"));
+            var more = FindByKey(fixture.Shell, scene, "SettingsUpdateMore").Entity;
+            Emit(fixture.Intents, "ui.settings.update.more", more);
+            scene = fixture.Shell.Render(new(1040, 1200));
+            AssertTrue(HasKey(fixture.Shell, scene, "SettingsDownloadUpdate"));
+            AssertTrue(HasKey(fixture.Shell, scene, "SettingsPortableUpdate"));
+            AssertTrue(HasKey(fixture.Shell, scene, "SettingsUpdateNotes"));
+            AssertFalse(HasKey(fixture.Shell, scene, "SettingsRollbackUpdate"));
+            AssertEqual(0, installs.Count);
+            Emit(fixture.Intents, "ui.settings.update.more", more);
+            scene = fixture.Shell.Render(new(1040, 1200));
+            AssertFalse(HasKey(fixture.Shell, scene, "SettingsDownloadUpdate"));
+            Emit(fixture.Intents, "ui.settings.update.all", FindByKey(fixture.Shell, scene, "SettingsInstallAllUpdates").Entity);
+            fixture.Shell.Render(new(1040, 1200));
+            AssertEqual(1, installs.Count);
+            AssertEqual("2.0.0.alpha.37", launcher.RequestedVersion);
+            AssertEqual(0, restarts);
+            launcher.Complete();
+            AssertTrue(SpinWait.SpinUntil(() =>
+            {
+                scene = fixture.Shell.Render(new(1040, 1200));
+                return HasKey(fixture.Shell, scene, "SettingsRestartAllUpdates");
+            }, TimeSpan.FromSeconds(5)));
+            AssertFalse(HasKey(fixture.Shell, scene, "SettingsInstallAllUpdates"));
+            AssertFalse(HasKey(fixture.Shell, scene, "SettingsInstallUpdate"));
+            AssertFalse(HasKey(fixture.Shell, scene, "SettingsCheckUpdate"));
+            Emit(fixture.Intents, "ui.settings.update.restartAll", FindByKey(fixture.Shell, scene, "SettingsRestartAllUpdates").Entity);
+            fixture.Shell.Render(new(1040, 1200));
+            AssertEqual(1, restarts);
+        }
+    }
+
     private static void UpdateCenterHidesIdleBulkActions()
     {
         using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
@@ -22,15 +84,79 @@ internal static partial class Program
         var queries = new XsrQueryRouterBuilder();
         queries.Register<NexaUpdateQuery, NexaUpdateStatus>(NexaUpdateContract.Check, (_, _) => new(XsrResult.Success(new NexaUpdateStatus(null))));
         settings.ConfigureUpdates(queries.Build(new NoopDispatchObserver()), new("2.0.0.alpha.29", "linux-x64", "alpha"), _ => { }, null, () => { }, _ => { });
+        var components = new PreviewSidecarUpdates { Snapshot = new("checked", [new("Market", "1", null, "current", false)]) };
+        settings.ConfigureSidecarUpdates(components, () => { });
         fixture.Shell.Stage.Navigation.Replace(settings.Page);
         var scene = fixture.Shell.Render(new(1040, 1200));
         Emit(fixture.Intents, "ui.settings.section", FindByKey(fixture.Shell, scene, "SettingsNav.advanced").Entity);
         Emit(fixture.Intents, "ui.settings.update.check", FindByKey(fixture.Shell, fixture.Shell.Render(new(1040, 1200)), "SettingsCheckUpdate").Entity);
-        AssertTrue(SpinWait.SpinUntil(() => fixture.Shell.Render(new(1040, 1200)).Nodes.Any(node => node.Text == "此通道没有可用的新版本。"), TimeSpan.FromSeconds(5)));
+        AssertTrue(SpinWait.SpinUntil(() => fixture.Shell.Render(new(1040, 1200)).Nodes.Any(node =>
+            fixture.Shell.Tree.Name(node.Entity) == "SettingsUpdateHeading" && node.Text == "已是最新版本"), TimeSpan.FromSeconds(5)));
         scene = fixture.Shell.Render(new(1040, 1200));
         AssertTrue(HasKey(fixture.Shell, scene, "SettingsCheckUpdate"));
         AssertFalse(HasKey(fixture.Shell, scene, "SettingsInstallAllUpdates"));
         AssertFalse(HasKey(fixture.Shell, scene, "SettingsRestartAllUpdates"));
+
+        // A failed transport can leave the last successful snapshot untouched.
+        components.CheckError = new IOException("offline");
+        AssertTrue(fixture.Shell.Renderer.Activate(FindByKey(fixture.Shell, scene, "SettingsCheckUpdate").Entity));
+        AssertTrue(SpinWait.SpinUntil(() =>
+        {
+            scene = fixture.Shell.Render(new(1040, 1200));
+            return FindByKey(fixture.Shell, scene, "SettingsUpdateHeading").Text == "部分更新未能检查";
+        }, TimeSpan.FromSeconds(5)));
+        AssertEqual("检查失败", FindByKey(fixture.Shell, scene, "SidecarUpdateStatus").Text);
+        components.CheckError = null;
+        AssertTrue(fixture.Shell.Renderer.Activate(FindByKey(fixture.Shell, scene, "SettingsCheckUpdate").Entity));
+        AssertTrue(SpinWait.SpinUntil(() => FindByKey(fixture.Shell, fixture.Shell.Render(new(1040, 1200)),
+            "SettingsUpdateHeading").Text == "已是最新版本", TimeSpan.FromSeconds(5)));
+    }
+
+    private static void UpdateCenterManualDownloadAndOptions()
+    {
+        using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
+        using var settings = new SettingsPageController(fixture.Shell, fixture.Intents, fixture.Foundation.Queries,
+            fixture.Foundation.Commands, fixture.Store, fixture.Feedback);
+        var shell = fixture.Shell;
+        shell.Renderer.ReducedMotion = true;
+        List<Uri> opened = [];
+        settings.ConfigureUpdates(OfferingUpdateRouter(), new("2.0.0.alpha.6", "win-x64", "alpha"), opened.Add);
+        shell.Stage.Navigation.Replace(settings.Page);
+        var scene = shell.Render(new(800, 700));
+        Emit(fixture.Intents, "ui.settings.section", FindByKey(shell, scene, "SettingsNav.advanced").Entity);
+        AssertTrue(SpinWait.SpinUntil(() =>
+        {
+            scene = shell.Render(new(800, 700));
+            return HasKey(shell, scene, "SettingsManualUpdate");
+        }, TimeSpan.FromSeconds(5)));
+        AssertFalse(HasKey(shell, scene, "SettingsInstallAllUpdates"));
+        AssertFalse(HasKey(shell, scene, "SettingsPortableUpdate"));
+        Click("SettingsManualUpdate");
+        Click("SettingsUpdateMore");
+        AssertFalse(HasKey(shell, scene, "SettingsDownloadUpdate"));
+        var portable = FindByKey(shell, scene, "SettingsPortableUpdate").Entity;
+        Click("SettingsPortableUpdate");
+        Click("SettingsUpdateNotes");
+        var language = new UiLocalizationCatalog();
+        language.SetLanguage("en");
+        shell.Renderer.TextLocalizer = language.Translate;
+        scene = shell.Render(new(800, 700));
+        AssertEqual("Updates available", FindByKey(shell, scene, "SettingsUpdateHeading").Text);
+        var manual = FindByKey(shell, scene, "SettingsManualUpdate");
+        AssertTrue(manual.Rect.Width >= manual.Text!.Length * 7 + 16);
+        var selected = FindByKey(shell, scene, "SettingsNav.advanced").Rect;
+        var navigation = FindByKey(shell, scene, "SettingsNavigation").Rect;
+        AssertTrue(selected.X >= navigation.X && selected.X + selected.Width <= navigation.X + navigation.Width + 1);
+        Click("SettingsUpdateMore");
+        Emit(fixture.Intents, "ui.settings.update.portable", portable);
+        shell.Render(new(800, 700));
+        AssertEqual("/setup,/portable,/release", string.Join(',', opened.Select(uri => uri.AbsolutePath)));
+
+        void Click(string key)
+        {
+            AssertTrue(shell.Renderer.Activate(FindByKey(shell, scene, key).Entity));
+            scene = shell.Render(new(800, 700));
+        }
     }
 
     private static void RunUnifiedUpdateQueue(bool changeChannelDuringInstall)
@@ -56,8 +182,8 @@ internal static partial class Program
         AssertTrue(scene.Nodes.Any(node => node.Text == "Friendly Market"));
         AssertTrue(scene.Nodes.Any(node => node.Text == "Registered without catalog"));
         var name = scene.Nodes.First(node => node.Text == "Friendly Market");
-        var state = scene.Nodes.First(node => fixture.Shell.Tree.Name(node.Entity) == "SidecarUpdateStatus");
-        AssertTrue(state.Rect.X > name.Rect.X);
+        var action = scene.Nodes.First(node => fixture.Shell.Tree.Name(node.Entity) == "SidecarInstall");
+        AssertTrue(action.Rect.X > name.Rect.X + name.Rect.Width);
         Click("ui.settings.update.all", "SettingsInstallAllUpdates");
         AssertEqual("A", string.Join(',', installs));
         Click("ui.settings.update.all", "SettingsInstallAllUpdates");
@@ -69,6 +195,8 @@ internal static partial class Program
             fixture.Shell.Render(new(1040, 1200)); fixture.Shell.Render(new(1040, 1200));
             sidecars.Complete("A", fail: false);
             Pump(() => Enabled("SettingsRestartAllUpdates"));
+            scene = fixture.Shell.Render(new(1040, 1200));
+            AssertEqual("组件更新等待重启", FindByKey(fixture.Shell, scene, "SettingsUpdateHeading").Text);
             AssertEqual(1, installs.Count); AssertFalse(Enabled("SettingsInstallAllUpdates"));
             return;
         }
@@ -81,9 +209,13 @@ internal static partial class Program
         AssertEqual(1, errors);
         Click("ui.settings.update.restartAll", "SettingsRestartAllUpdates"); AssertEqual(1, restarts);
         // Failed A is still retryable, but changing channel retires its old offer.
-        AssertTrue(Enabled("SettingsInstallAllUpdates"));
+        AssertFalse(Enabled("SettingsInstallAllUpdates"));
+        var retry = FindByKey(fixture.Shell, fixture.Shell.Render(new(1040, 1200)), "SidecarInstall");
+        AssertEqual("重试", retry.Text);
+        AssertTrue(fixture.Shell.Tree.GetComponent<XsrUiInput>(retry.Entity)!.Enabled);
         AssertTrue(fixture.Foundation.Host.SettingsPolicy.Set(new("updates.channel", SettingsLayer.Global, new(SettingsOverrideMode.Custom, "beta"))).IsSuccess);
-        Pump(() => !Enabled("SettingsInstallAllUpdates"));
+        Pump(() => !HasKey(fixture.Shell, fixture.Shell.Render(new(1040, 1200)), "SidecarInstall"));
+        Emit(fixture.Intents, "ui.settings.sidecar.install", retry.Entity);
         Click("ui.settings.update.all", "SettingsInstallAllUpdates"); AssertEqual(3, installs.Count);
         registrations.Clear(); fixture.Shell.Render(new(1040, 1200));
         scene = fixture.Shell.Render(new(1040, 1200));
@@ -120,10 +252,11 @@ internal static partial class Program
         private void Set(string id, string phase, bool canInstall) => Snapshot = Snapshot with { Items = Snapshot.Items.Select(item => item.Id == id ? item with { Phase = phase, CanInstall = canInstall } : item).ToArray() };
     }
 
-    private sealed class QueuedLauncherFixture(List<string> installs) : IAutomaticUpdateControl
+    private sealed class QueuedLauncherFixture(List<string> installs, AutomaticUpdateStatus? initial = null) : IAutomaticUpdateControl
     {
         private readonly TaskCompletionSource<AutomaticUpdateStatus> _pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private AutomaticUpdateStatus _status = new(null, null, "idle", true, false);
+        private AutomaticUpdateStatus _status = initial ?? new(null, null, "idle", true, false);
+        internal string? RequestedVersion => _status.Version;
         public Task<AutomaticUpdateStatus> ReadAsync(CancellationToken token) => Task.FromResult(_status);
         public Task<AutomaticUpdateStatus> InstallAsync(string version, string channel, CancellationToken token)
         { installs.Add("launcher"); _status = new(version, channel, "downloading", true, false); return _pending.Task; }

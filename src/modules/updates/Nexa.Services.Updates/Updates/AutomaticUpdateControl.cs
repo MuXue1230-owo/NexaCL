@@ -5,22 +5,43 @@ namespace Nexa.Services.Updates;
 /// <summary>Unprivileged async projection and OS-authorized requests. Owns no mutation paths.</summary>
 public sealed class AutomaticUpdateControl(IUpdateHost host) : IAutomaticUpdateControl
 {
+    public string? RunningVersion { get; init; }
+
     public Task<AutomaticUpdateStatus> ReadAsync(CancellationToken token) => Task.Run(() =>
     {
         token.ThrowIfCancellationRequested();
         if (!host.IsSystemInstallation) return new AutomaticUpdateStatus(null, null, "manual", false, false);
         using IUpdateDirectory root = ProtectedUpdateDirectory.Open(host.InstallationPath);
+        using FileStream helper = root.OpenRead("Nexa.Update.Helper" + (OperatingSystem.IsWindows() ? ".exe" : ""));
+        return ReadStatus(root, RunningVersion);
+    }, token);
+
+    internal static AutomaticUpdateStatus ReadStatus(IUpdateDirectory root, string? runningVersion)
+    {
         string[]? status = ReadOptional(root, AutomaticUpdateTransaction.StatusName);
         string[]? active = ReadOptional(root, AutomaticUpdateTransaction.ActivationName);
-        using FileStream helper = root.OpenRead("Nexa.Update.Helper" + (OperatingSystem.IsWindows() ? ".exe" : ""));
+        // A full installer can advance the bootstrap without touching the old slot history.
+        bool currentSlot = false, canRollback = false;
+        if (active is { Length: 4 } && PortableUpdateInstallation.IsSlot(active[1])
+            && UpdateVersion.TryParse(active[0], out var selected) && selected.ToString() == active[0]
+            && (runningVersion is null || UpdateVersion.TryParse(runningVersion, out var running) && selected >= running))
+        {
+            currentSlot = true;
+            canRollback = UpdateVersion.TryParse(active[2], out var previous) && previous < selected
+                && (active[3].Length == 0 || PortableUpdateInstallation.IsSlot(active[3]));
+        }
+        if (status is not { Length: 3 }) return new(null, null, "idle", true, canRollback);
         // A process exit after rollback activation but before status publication must not
         // advertise the superseded update. Activation is the authoritative selected version.
-        if (status is { Length: 3 } && status[2] == "complete" && active is { Length: 4 } && active[0] != status[0])
-            return new AutomaticUpdateStatus(active[0], null, "rolledback", true, active[2].Length != 0);
-        return new AutomaticUpdateStatus(status is { Length: 3 } ? status[0] : null,
-            status is { Length: 3 } ? status[1] : null, status is { Length: 3 } ? status[2] : "idle", true,
-            active is { Length: 4 } && active[2].Length != 0);
-    }, token);
+        if (status[2] == "complete")
+        {
+            if (active is not { Length: 4 }) return new(null, null, "idle", true, false);
+            if (active[0] != status[0]) return new(active[0], null, "rolledback", true, canRollback);
+            if (!currentSlot) return new(null, null, "idle", true, false);
+        }
+        return new(status[0], status[1], status[2], true, canRollback);
+    }
+
     public async Task<AutomaticUpdateStatus> InstallAsync(string version, string channel, CancellationToken token)
     {
         int result = await host.RunHelperAsync(version, channel, token).ConfigureAwait(false);

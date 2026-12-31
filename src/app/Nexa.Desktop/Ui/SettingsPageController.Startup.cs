@@ -107,7 +107,8 @@ internal sealed partial class SettingsPageController
                 TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         _updateReading = null;
         _startupUpdateChecked = true;
-        _updateStatus = CustomCopy("update.offline");
+        _updateCheckFailed = true;
+        _updateStatusKey = "update.offline";
         if (_selected == "advanced") RefreshUpdateCard();
     }
 }

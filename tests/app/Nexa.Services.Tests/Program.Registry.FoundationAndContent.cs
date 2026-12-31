@@ -273,6 +273,7 @@ internal static partial class Program
         ("automatic update differential cancellation never falls back", AutomaticUpdateDeltaCancellationDoesNotDownloadFull),
         ("automatic update native differential transaction", AutomaticUpdateNativeDeltaTransaction),
         ("automatic update recovers every commit boundary offline", AutomaticUpdateRecoversEveryCommitBoundary),
+        ("automatic update supersedes old slots after a full install", AutomaticUpdateSupersedesOldSlots),
         ("automatic update rejects bytes before activation", AutomaticUpdateRejectsPackageBeforeActivation),
         ("automatic update journal preserves interrupted frames", Sync(AutomaticUpdateJournalPreservesEveryInterruptedFrame)),
         ("automatic update native protected transaction", AutomaticUpdateNativeProtectedTransaction),

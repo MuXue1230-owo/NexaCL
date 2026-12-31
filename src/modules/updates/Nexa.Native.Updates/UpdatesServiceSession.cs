@@ -87,7 +87,10 @@ internal sealed partial class UpdatesServiceSession : IAsyncDisposable
                     case UpdatesServiceProtocol.ConfigureControl:
                         var control = reader.NativeAutomaticUpdateConfiguration() ?? throw new InvalidDataException("Missing update control configuration."); reader.End();
                         if (_control is not null || control.PortableRoot is not null && !Path.IsPathFullyQualified(control.PortableRoot)) throw new InvalidOperationException("Invalid update control admission.");
-                        _control = control.PortableRoot is { } root ? new PortableUpdateControl(root, control.Running, _verifier!, new GitHubUpdateReleaseSource(_http)) : new AutomaticUpdateControl(new AutomaticUpdateHost()); break;
+                        _control = control.PortableRoot is { } root
+                            ? new PortableUpdateControl(root, control.Running, _verifier!, new GitHubUpdateReleaseSource(_http))
+                            : new AutomaticUpdateControl(new AutomaticUpdateHost()) { RunningVersion = control.Running.Version };
+                        break;
 
                 }
             }

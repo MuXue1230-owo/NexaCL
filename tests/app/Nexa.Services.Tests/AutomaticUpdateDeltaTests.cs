@@ -85,9 +85,10 @@ internal static partial class Program
                 using var directory = new UpdateFixtureDirectory(path);
                 var fixture = CreateDeltaFixture();
                 // Exercise an active slot rather than the initial installer layout.
-                using (var baseSlot = directory.CreateDirectory("base-slot", publicRead: true)) SeedDeltaSource(baseSlot, fixture);
+                string baseName = ".nexa-slot-" + new string('b', 32);
+                using (var baseSlot = directory.CreateDirectory(baseName, publicRead: true)) SeedDeltaSource(baseSlot, fixture);
                 using (FileStream active = directory.OpenState(AutomaticUpdateTransaction.ActivationName, publicRead: true, exclusive: false))
-                    UpdateTransactionJournal.Append(active, "2.0.0.alpha.5", "base-slot", "2.0.0.alpha.4", "");
+                    UpdateTransactionJournal.Append(active, "2.0.0.alpha.5", baseName, "2.0.0.alpha.4", "");
                 var baseline = fixture.Identity with { Version = "2.0.0.alpha.4" };
                 var transaction = new AutomaticUpdateTransaction(directory, baseline, fixture.Verifier, fixture.Source)
                 { FaultBoundary = phase => { if (phase == boundary) throw new IOException("Exit after delta reception/preparation"); } };
@@ -101,7 +102,7 @@ internal static partial class Program
                 AssertEqual(1, fixture.Source.DeltaRequests);
                 recovered.Rollback();
                 using FileStream state = directory.OpenRead(AutomaticUpdateTransaction.ActivationName);
-                AssertEqual("base-slot", UpdateTransactionJournal.Read(state)![1]);
+                AssertEqual(baseName, UpdateTransactionJournal.Read(state)![1]);
             }
             finally { Directory.Delete(path, recursive: true); }
         }

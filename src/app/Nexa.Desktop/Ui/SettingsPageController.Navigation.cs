@@ -54,8 +54,10 @@ internal sealed partial class SettingsPageController
     private Func<string, string>? _captionLocalizer;
     private void UpdateCaptionWidths()
     {
+        bool languageChanged = !ReferenceEquals(_captionLocalizer, _shell.Renderer.TextLocalizer);
         _captionLocalizer = _shell.Renderer.TextLocalizer;
         UpdateNavigation();
         UpdateShiftSelectors();
+        if (languageChanged) RefreshUpdateCard();
     }
 }

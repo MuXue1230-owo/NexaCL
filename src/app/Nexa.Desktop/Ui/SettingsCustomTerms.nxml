@@ -24,14 +24,28 @@
 <Text Key="profile.readFailed" Content="无法读取启动配置，请重试。" />
 <Text Key="profile.refreshPending" Content="启动配置正在更新，请稍后重试。" />
 <Text Key="profile.routeUnavailable" Content="Settings route is unavailable." />
-<Text Key="update.initial" Content="检查启动器与 Sidecar 的可用更新。" />
+<Text Key="update.center" Content="更新中心" />
+<Text Key="update.current" Content="已是最新版本" />
+<Text Key="update.ready" Content="需要重新启动" />
+<Text Key="update.componentReady" Content="组件更新等待重启" />
+<Text Key="update.available" Content="有可用更新" />
+<Text Key="update.checkIssue" Content="部分更新未能检查" />
+<Text Key="update.interrupted" Content="更新未完成" />
+<Text Key="update.all" Content="全部更新" />
+<Text Key="update.item" Content="更新" />
+<Text Key="update.more" Content="展开更新选项" />
+<Text Key="update.less" Content="收起更新选项" />
 <Text Key="update.installing" Content="正在更新…" />
 <Text Key="update.openFailed" Content="无法打开下载页面，请稍后重试。" />
-<Text Key="update.checkFailed" Content="暂时无法检查更新，请重试。" />
-<Text Key="update.noOffer" Content="此通道没有可用的新版本。" />
+<Text Key="update.checkFailed" Content="检查失败" />
+<Text Key="update.noOffer" Content="已安装" />
+<Text Key="update.pending" Content="等待重启" />
+<Text Key="update.canInstall" Content="可安装" />
+<Text Key="update.manual" Content="需手动安装" />
+<Text Key="update.checkOnlyFailed" Content="检查更新失败" />
 <Text Key="update.checking" Content="正在检查更新…" />
-<Text Key="update.rolledBack" Content="已回滚更新。" />
-<Text Key="update.complete" Content="更新完成。" />
+<Text Key="update.rolledBack" Content="已回滚" />
+<Text Key="update.complete" Content="已安装" />
 <Text Key="update.incomplete" Content="更新未完成。可以继续更新，或下载安装包。" />
 <Text Key="update.unsupported" Content="此安装位置无法自动更新。便携版请放在可写目录并以普通权限运行，或使用系统安装包。" />
 <Text Key="update.offline" Content="暂时无法检查更新，请稍后重试。" />
@@ -82,20 +96,16 @@
 <Text Key="update.required.exit" Content="退出" />
 <Text Key="update.prompt.on-close" Content="下次关闭时更新" />
 <Text Key="update.prompt.deferred" Content="将在下次关闭启动器（包括隐藏到托盘）时更新。" />
-<Text Key="sidecarUpdate.initial" Content="检查更新以获取 Sidecar 新版本。" />
-<Text Key="sidecarUpdate.none" Content="当前没有已安装的 Sidecar。" />
-<Text Key="sidecarUpdate.checking" Content="正在检查 Sidecar 更新…" />
-<Text Key="sidecarUpdate.checked" Content="Sidecar 更新检查完成。" />
-<Text Key="sidecarUpdate.unpublished" Content="更新源尚未发布独立 Sidecar 更新。" />
-<Text Key="sidecarUpdate.failed" Content="Sidecar 更新检查失败，请重试。" />
+<Text Key="sidecarUpdate.unpublished" Content="暂无独立组件更新" />
+<Text Key="sidecarUpdate.failed" Content="组件检查失败" />
 <Text Key="sidecarUpdate.retry" Content="重试" />
 <Text Key="sidecarUpdate.install" Content="下载并安装" />
 <Text Key="sidecarUpdate.item.installed" Content="已安装" />
 <Text Key="sidecarUpdate.item.current" Content="已是最新版本" />
-<Text Key="sidecarUpdate.item.available" Content="可安装更新" />
-<Text Key="sidecarUpdate.item.host-required" Content="请先更新启动器，再安装此 Sidecar。" />
+<Text Key="sidecarUpdate.item.available" Content="可更新" />
+<Text Key="sidecarUpdate.item.host-required" Content="请先更新启动器" />
 <Text Key="sidecarUpdate.item.downloading" Content="正在下载…" />
 <Text Key="sidecarUpdate.item.verifying" Content="正在验证签名…" />
-<Text Key="sidecarUpdate.item.restart" Content="已准备好，重新启动后生效。" />
-<Text Key="sidecarUpdate.item.failed" Content="更新失败，可重试；原版本仍保留。" />
+<Text Key="sidecarUpdate.item.restart" Content="等待重启" />
+<Text Key="sidecarUpdate.item.failed" Content="更新失败" />
 </StackPanel>

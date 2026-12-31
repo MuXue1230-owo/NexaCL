@@ -9,6 +9,68 @@ namespace Nexa.Services.Tests;
 
 internal static partial class Program
 {
+    private static async ValueTask AutomaticUpdateSupersedesOldSlots()
+    {
+        await CheckSupersededSlot(false);
+        await CheckSupersededSlot(true);
+    }
+
+    private static async ValueTask CheckSupersededSlot(bool reinstallSameVersion)
+    {
+        string path = CreateTempDirectory();
+        try
+        {
+            using var directory = new UpdateFixtureDirectory(path);
+            var fixture = CreateAutomaticUpdateFixture();
+            const string baseline = "2.0.0.alpha.5", next = "2.0.0.alpha.6";
+            string slot = ".nexa-slot-" + new string('a', 32);
+            using (var status = directory.OpenState(AutomaticUpdateTransaction.StatusName))
+                UpdateTransactionJournal.Append(status, next, "alpha", "complete");
+            AssertEqual("idle", AutomaticUpdateControl.ReadStatus(directory, baseline).Phase);
+            using (var active = directory.OpenState(AutomaticUpdateTransaction.ActivationName))
+                UpdateTransactionJournal.Append(active, "2.0.0.alpha.4", slot, "2.0.0.alpha.3", "");
+            using (var status = directory.OpenState(AutomaticUpdateTransaction.StatusName))
+                UpdateTransactionJournal.Append(status, "2.0.0.alpha.4", "alpha", "complete");
+            using (var water = directory.OpenState("highest-accepted-version.journal"))
+                UpdateHighWaterJournal.Append(water, "2.0.0.alpha.4");
+            var transaction = new AutomaticUpdateTransaction(directory, fixture.Identity, fixture.Verifier, fixture.Source);
+            var stale = AutomaticUpdateControl.ReadStatus(directory, baseline);
+            AssertEqual("idle", stale.Phase);
+            AssertTrue(stale.CanInstall && !stale.CanRollback);
+            AssertThrows<InvalidOperationException>(transaction.Rollback);
+            using (var status = directory.OpenState(AutomaticUpdateTransaction.StatusName))
+                UpdateTransactionJournal.Append(status, next, "alpha", "failed");
+            var retry = AutomaticUpdateControl.ReadStatus(directory, baseline);
+            AssertTrue(retry.CanInstall && !retry.CanRollback);
+            AssertEqual("failed", retry.Phase);
+            // Reinstalling the same build as a historical slot must still select the
+            // bootstrap directory as the source and rollback destination.
+            if (reinstallSameVersion)
+            {
+                using var active = directory.OpenState(AutomaticUpdateTransaction.ActivationName);
+                UpdateTransactionJournal.Append(active, baseline, slot, "2.0.0.alpha.4", "");
+            }
+            await transaction.InstallAsync(next, "alpha");
+            var ready = AutomaticUpdateControl.ReadStatus(directory, baseline);
+            AssertTrue(ready.CanRollback);
+            AssertEqual("complete", ready.Phase);
+            AssertEqual(next, ready.Version);
+            using (var active = directory.OpenRead(AutomaticUpdateTransaction.ActivationName))
+            {
+                string[] selected = UpdateTransactionJournal.Read(active)!;
+                AssertEqual(baseline, selected[2]);
+                AssertEqual("", selected[3]);
+            }
+            transaction.Rollback();
+            var rollback = AutomaticUpdateControl.ReadStatus(directory, next);
+            AssertEqual("rolledback", rollback.Phase);
+            AssertEqual(baseline, rollback.Version);
+            using var high = directory.OpenRead("highest-accepted-version.journal");
+            AssertEqual(next, UpdateHighWaterJournal.Read(high).Version);
+        }
+        finally { Directory.Delete(path, recursive: true); }
+    }
+
     private static async ValueTask AutomaticUpdateRecoversEveryCommitBoundary()
     {
         foreach (string boundary in new[] { "received", "prepared", "high-water", "accepted", "activated", "cancelled" })

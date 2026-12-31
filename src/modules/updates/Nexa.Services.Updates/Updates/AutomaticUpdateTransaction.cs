@@ -28,17 +28,22 @@ public sealed class AutomaticUpdateTransaction(IUpdateDirectory installation, Up
         using FileStream status = installation.OpenState(StatusName, publicRead: true, exclusive: false);
         string[]? current = UpdateTransactionJournal.Read(active);
         string[]? previous = UpdateTransactionJournal.Read(pending);
-        string installed = current is { Length: 4 } && UpdateVersion.TryParse(current[0], out var activeVersion)
-            && UpdateVersion.TryParse(baseline.Version, out var baseVersion) && activeVersion > baseVersion ? current[0] : baseline.Version;
         if (current is not null && current.Length != 4) throw new InvalidDataException("生效版本记录无效。");
-        if (installed == version && current is not null) { Publish("complete"); return current[1]; }
+        string installed = baseline.Version, previousSlot = "";
+        if (current is not null && UpdateVersion.TryParse(current[0], out var activeVersion)
+            && UpdateVersion.TryParse(baseline.Version, out var baseVersion) && activeVersion > baseVersion)
+        {
+            if (!PortableUpdateInstallation.IsSlot(current[1])) throw new InvalidDataException("生效版本目录无效。");
+            installed = current[0];
+            previousSlot = current[1];
+            if (installed == version) { Publish("complete"); return previousSlot; }
+        }
         string? highest = UpdateHighWaterJournal.Read(highWater).Version;
         string floor = highest ?? installed;
         string? resumeDigest = previous is { Length: 7 } && previous[0] == version && previous[1] == channel
             && previous[6] is "prepared" or "accepted" ? previous[3] : null;
         if (highest is not null && UpdateHighWaterJournal.ParseVersion(version) <= UpdateHighWaterJournal.ParseVersion(highest) && resumeDigest is null)
             throw new InvalidDataException("此版本已被接受，且不存在可恢复事务。");
-        string previousSlot = current is { Length: 4 } && installed == current[0] ? current[1] : "";
         try
         {
             Publish("verifying");
@@ -160,6 +165,12 @@ public sealed class AutomaticUpdateTransaction(IUpdateDirectory installation, Up
         using FileStream active = installation.OpenState(ActivationName, publicRead: true, exclusive: false);
         string[]? current = UpdateTransactionJournal.Read(active);
         if (current is not { Length: 4 } || string.IsNullOrEmpty(current[2])) throw new InvalidOperationException("没有可回滚的更新。");
+        var original = UpdateHighWaterJournal.ParseVersion(baseline.Version);
+        var selected = UpdateHighWaterJournal.ParseVersion(current[0]);
+        var previous = UpdateHighWaterJournal.ParseVersion(current[2]);
+        if (previous < original || previous >= selected || !PortableUpdateInstallation.IsSlot(current[1])
+            || (previous == original ? current[3].Length != 0 : !PortableUpdateInstallation.IsSlot(current[3])))
+            throw new InvalidOperationException("此回滚记录不适用于当前安装。");
         if (current[3].Length != 0) { using var old = installation.OpenDirectory(current[3]); }
         using (FileStream pending = installation.OpenState(PendingName))
             UpdateTransactionJournal.Append(pending, current[0], "", "", "", "", "", "rolledback");
