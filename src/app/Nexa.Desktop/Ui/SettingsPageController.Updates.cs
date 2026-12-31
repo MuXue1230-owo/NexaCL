@@ -322,8 +322,12 @@ internal sealed partial class SettingsPageController
             : _queuedLauncherUpdate?.Version ?? _updateOffer?.Version ?? (retry || AutomaticUpdateInProgress ? _automaticStatus?.Version : null);
         string channel = _updateQuery?.Channel switch
         {
-            "alpha" => "Alpha", "beta" => "Beta", "stable" => "Stable", "ci" => "CI",
-            { } other => other, _ => CustomCopy("update.unconfigured"),
+            "alpha" => "Alpha",
+            "beta" => "Beta",
+            "stable" => "Stable",
+            "ci" => "CI",
+            { } other => other,
+            _ => CustomCopy("update.unconfigured"),
         };
         string heading = action switch
         {
