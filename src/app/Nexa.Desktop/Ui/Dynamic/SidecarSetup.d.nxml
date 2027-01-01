@@ -1,0 +1,25 @@
+<nxml-dynamic>
+  <Page Key="{data page}" Label="{data title}">
+    <StackPanel Key="HostSetupFrame" Class="layout-FirstRunPage-SetupFrame setup-base" HorizontalAlignment="Center" Width="768">
+      <StackPanel Class="setup-step-row" Key="HostSetupStage">
+        <ContentHost Class="setup-stage setup-stage-complete" />
+        <ContentHost Class="setup-stage setup-stage-complete" />
+        <ContentHost Class="setup-stage setup-stage-current" />
+        <ContentHost Class="setup-stage setup-stage-pending" />
+        <Text Content="扩展设置" Class="layout-FirstRunPage-SetupStep setup-base setup-progress" MaxLines="1" />
+      </StackPanel>
+      <StackPanel Class="setup-base setup-body-flow">
+        <Image Key="HostSetupIcon" Class="setup-base setup-hero-flow" Foreground="#0B5BCB" Source="{data icon}" />
+        <StackPanel Key="HostSetupForm" Scroll="true" ScrollGesture="true" ShowsVerticalIndicator="true" Class="setup-base setup-form-flow">
+          <Text Key="HostSetupTitle" Content="{data title}" Class="setup-base setup-title" MaxLines="0" Localize="false" />
+          <Dynamic Key="HostSetupContent" Spacing="14" />
+        </StackPanel>
+      </StackPanel>
+      <StackPanel Key="HostSetupFooter" Class="layout-FirstRunPage-SetupFooter setup-base">
+        <Button Key="HostSetupBack" Label="上一步" Content="上一步" Icon="lucide/arrow-left" Command="ui.sidecar.onboarding.back" Class="layout-FirstRunPage-SetupBack setup-base setup-button" />
+        <StackPanel Weight="1" />
+        <Dynamic Key="HostSetupButtons" Orientation="Horizontal" Spacing="12" />
+      </StackPanel>
+    </StackPanel>
+  </Page>
+</nxml-dynamic>

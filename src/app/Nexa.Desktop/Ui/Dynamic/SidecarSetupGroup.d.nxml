@@ -1,0 +1,3 @@
+<nxml-dynamic>
+  <Dynamic Key="{data key}" IsVisible="{data IsVisible}" Spacing="12" />
+</nxml-dynamic>

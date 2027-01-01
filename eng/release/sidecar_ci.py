@@ -1,4 +1,4 @@
-"""Build and smoke the two locked Sidecars from source without publisher credentials."""
+"""Build and smoke the bundled Sidecars from source without publisher credentials."""
 import argparse
 import json
 import os
@@ -8,7 +8,8 @@ import subprocess
 import sys
 import tempfile
 
-from sidecar_sources import (MARKET, PACKAGES, PLUGIN, RIDS, image_identity, load_record,
+from sidecar_sources import (BUNDLED, MARKET, MCP, PACKAGES, PLUGIN, RIDS, ROOT, assistant_source,
+                             image_identity, load_record,
                              provenance_path, run_identity, source_locks, verify_checkout, verify_images)
 
 
@@ -29,9 +30,9 @@ def runtime_version(checkout, name):
                                    cwd=checkout, text=True).strip()
 
 
-def publish(checkout, project, rid, output, *, private=False):
+def publish(checkout, project, rid, output, *, private=False, flags=()):
     execute(checkout, 'dotnet', 'publish', project, '-c', 'Release', '-r', rid, '--self-contained', 'true',
-            '-p:PublishAot=true', '-p:StripSymbols=true', '-m:1', '-nr:false', '-o', output, private=private)
+            '-p:PublishAot=true', '-p:StripSymbols=true', '-m:1', '-nr:false', *flags, '-o', output, private=private)
     binary = output / (Path(project).name + ('.exe' if rid.startswith('win-') else ''))
     if rid.startswith('osx-'):
         execute(checkout, 'codesign', '--force', '--sign', '-', binary)
@@ -94,14 +95,35 @@ def build(args, lock, run):
         else:
             binary = market(checkout, rid, work)
         verify_checkout(name, checkout, lock)
-        args.output.mkdir(parents=True, exist_ok=True)
-        image = args.output / f'{PACKAGES[name]}-{rid}.nsc'
-        shutil.copyfile(binary, image)
-        artifact = image_identity(image)
-        args.provenance.mkdir(parents=True, exist_ok=True)
-        provenance_path(args.provenance, name, rid).write_text(
-            json.dumps({**lock, **run, 'rid': rid, 'artifact': artifact}, indent=2) + '\n', encoding='utf-8')
-        print(f"NativeAOT and process smoke passed for {image.name} sha256={artifact['sha256']}")
+        record(args, name, lock, run, binary)
+
+
+def record(args, name, lock, run, binary):
+    rid = args.rid
+    args.output.mkdir(parents=True, exist_ok=True)
+    image = args.output / f'{BUNDLED[name]}-{rid}.nsc'
+    shutil.copyfile(binary, image)
+    image.chmod(0o755)
+    artifact = image_identity(image)
+    args.provenance.mkdir(parents=True, exist_ok=True)
+    provenance_path(args.provenance, name, rid).write_text(
+        json.dumps({**lock, **run, 'rid': rid, 'artifact': artifact}, indent=2) + '\n', encoding='utf-8')
+    print(f"NativeAOT and process smoke passed for {image.name} sha256={artifact['sha256']}")
+
+
+def assistant(args):
+    run = run_identity(args.local)
+    source = assistant_source(run)
+    flags = ('-p:XsrVersionChannel=ci', '-p:XsrCommitShort=' + run['launcherCommit'][:6])
+    execute(ROOT, sys.executable, 'eng/sidecar/generate_mcp.py', '--check')
+    tests = 'tests/sidecar/Nexa.Mcp.Sidecar.Tests'
+    execute(ROOT, 'dotnet', 'build', tests, '-c', 'Release', '-m:2', '-nr:false', *flags)
+    with tempfile.TemporaryDirectory(prefix='nexa-assistant-') as temporary:
+        binary = publish(ROOT, 'src/sidecar/' + MCP, args.rid, Path(temporary), flags=flags)
+        execute(ROOT, binary, '--self-test')
+        execute(ROOT, 'dotnet', tests + '/bin/Release/net10.0/Nexa.Mcp.Sidecar.Tests.dll',
+                '--adapter', binary, '--expected-version', source['runtimeVersion'])
+        record(args, 'mcp', source, run, binary)
 
 
 def main():
@@ -110,19 +132,23 @@ def main():
     source = commands.add_parser('source')
     compile_sidecar = commands.add_parser('build')
     fixture = commands.add_parser('guest')
+    compile_assistant = commands.add_parser('assistant')
     verify = commands.add_parser('verify')
     for command in (source, compile_sidecar):
         command.add_argument('--component', required=True, choices=PACKAGES)
-    for command in (compile_sidecar, fixture, verify):
+    for command in (compile_sidecar, compile_assistant, fixture, verify):
         command.add_argument('--output', required=True, type=Path)
         command.add_argument('--local', action='store_true', help='Local validation only, never accepted for packaging')
     for command in (compile_sidecar, fixture):
         command.add_argument('--checkout', required=True, type=Path)
-    for command in (compile_sidecar, verify):
+    for command in (compile_sidecar, compile_assistant, verify):
         command.add_argument('--provenance', required=True, type=Path)
         command.add_argument('--rid', required=True, choices=RIDS)
     compile_sidecar.add_argument('--fixtures', type=Path)
     args = parser.parse_args()
+    if args.command == 'assistant':
+        assistant(args)
+        return
     if args.command == 'verify':
         verify_images(args.output, args.provenance, args.rid, local=args.local)
         return

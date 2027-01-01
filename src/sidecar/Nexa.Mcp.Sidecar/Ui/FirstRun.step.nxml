@@ -1,0 +1,7 @@
+<SetupStep Title="让您的助手帮你管理" Icon="lucide/blocks">
+  <Text Content="通过 MCP 连接本机助手。让它帮你装模组、切换版本，或调整启动器设置。" />
+  <Toggle Key="NexaMcpEnableSetup" Label="允许本机助手连接" Detail="首次连接时在启动器里配对。你可以随时撤销授权。" Checked="{data mcp.enabled}" Command="mcp.enable" />
+  <Text IsVisible="{data mcp.enabled}" Content="完成设置后，前往「设置 → 助手」查看配置或复制提示词。" />
+  <Text IsVisible="{data mcp.error}" Content="{data mcp.message}" />
+  <Continue Key="NexaMcpContinue" Label="{data mcp.next}" Enabled="{data mcp.ready}" />
+</SetupStep>

@@ -95,6 +95,8 @@ internal static partial class Program
         foreach (var declaration in declarations.Where(item => item.Kind == SidecarRegistrationKind.UiModule))
         {
             var source = SidecarNxmlDocument.Decode(declaration.Payload!);
+            if (source.Operation == SidecarNxmlOperation.OnboardingPage && source.Files.ContainsKey(DesktopSetupStep.FileName))
+                _ = new DesktopSetupStep(source).Compile(names);
             _ = new Nexa.Xsr.Renderer.Nxml.NxmlExtensionProgram(source.EntryPoint, source.Files, styles: Nexa.Desktop.Ui.DesktopMarkup.SharedStyles).Compile(names);
         }
         using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
@@ -108,10 +110,19 @@ internal static partial class Program
         {
             fixture.Shell.Renderer.ReducedMotion = true;
             var scene = fixture.Shell.Render(new(1024, 600));
+            if (warnings.Count != 0) throw new InvalidOperationException(string.Join(Environment.NewLine, warnings));
             Console.WriteLine("First-run extension: " + fixture.Shell.Tree.Name(fixture.Shell.Stage.Navigation.Current));
             var next = scene.Nodes.Single(node => fixture.Shell.Tree.GetComponent<XsrUiCommandBinding>(node.Entity)?.Command.Value == "ui.sidecar.onboarding.continue");
             AssertTrue(next.Rect.Y >= XsrUiShell.TitleBarHeight && next.Rect.Y + next.Rect.Height <= 600);
-            var card = FindByKey(fixture.Shell, scene, "NexaMcLoginCard");
+            bool native = declarations.Where(item => item.Kind == SidecarRegistrationKind.UiModule)
+                .Any(item => SidecarNxmlDocument.Decode(item.Payload!).Files.ContainsKey(DesktopSetupStep.FileName));
+            var card = FindByKey(fixture.Shell, scene, native ? "HostSetupForm" : "NexaMcLoginCard");
+            if (native)
+            {
+                var back = FindByKey(fixture.Shell, scene, "HostSetupBack");
+                AssertEqual(next.Rect.Y, back.Rect.Y);
+                AssertFalse(scene.Nodes.Any(node => fixture.Shell.Tree.Name(node.Entity) == "NexaMcLoginCard"));
+            }
             bool deviceLogin = declarations.Any(item => item.SemanticId == "nsc.device.start");
             if (deviceLogin)
             {

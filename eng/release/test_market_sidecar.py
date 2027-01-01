@@ -9,7 +9,7 @@ import unittest
 import zipfile
 import test_sign
 from sidecar_catalog import catalog_names
-from sidecar_package import INFO, NAME, RIDS, stage, verify_archives
+from sidecar_package import INFO, MCP, NAME, RIDS, stage, verify_archives
 
 
 @unittest.skipUnless(shutil.which('gpg'), 'GnuPG required')
@@ -24,6 +24,7 @@ class MarketSidecarTests(unittest.TestCase):
             root = Path(temporary)
             lock = dict(runtimeVersion='1.0.0', commit='a' * 64, hostReference='b' * 64, artifacts={})
             plugin_lock = dict(runtimeVersion='0.2.0-beta.1', commit='c' * 64, hostReference='b' * 64, artifacts={})
+            assistant = dict(runtimeVersion='1.0.0', commit='d' * 64, hostReference='d' * 64, artifacts={})
             for rid in RIDS:
                 source = root / f'Nexa.Cloud.Market.Sidecar-{rid}.nsc'
                 source.write_bytes(('native fixture ' + rid).encode() * 8)
@@ -36,6 +37,11 @@ class MarketSidecarTests(unittest.TestCase):
                 plugin_source.write_bytes(('plugin image ' + rid).encode() * 8)
                 plugin_lock['artifacts'][rid] = dict(sha256=hashlib.sha256(plugin_source.read_bytes()).hexdigest(), size=plugin_source.stat().st_size)
                 stage(plugin_source, payload, rid, plugin_lock, self.keys.public, self.keys.private, '', self.keys.fingerprint, package_id='Nexa.Plugin.Sidecar')
+                adapter = root / f'{MCP}-{rid}.nsc'
+                adapter.write_bytes(('local assistant ' + rid).encode() * 8)
+                assistant['artifacts'][rid] = dict(sha256=hashlib.sha256(adapter.read_bytes()).hexdigest(), size=adapter.stat().st_size)
+                stage(adapter, payload, rid, assistant, self.keys.public, self.keys.private, '', self.keys.fingerprint, package_id=MCP)
+                adapter.unlink()
                 stem = root / f'Nexa-2.0.0.alpha.16-{rid}'
                 if rid.startswith('win-'):
                     with zipfile.ZipFile(str(stem) + '.portable.zip', 'w') as archive:
@@ -53,6 +59,11 @@ class MarketSidecarTests(unittest.TestCase):
             verify_archives(root, '2.0.0.alpha.16', lock, self.keys.public, self.keys.fingerprint, export=True)
             self.assertEqual(12, len(catalog_names(root, '2.0.0.alpha.16')))
             verify_archives(root, '2.0.0.alpha.16', plugin_lock, self.keys.public, self.keys.fingerprint, export=True, package_id='Nexa.Plugin.Sidecar')
+            self.assertEqual(18, len(catalog_names(root, '2.0.0.alpha.16')))
+            verify_archives(root, '2.0.0.alpha.16', assistant, self.keys.public, self.keys.fingerprint, package_id=MCP)
+            with self.assertRaisesRegex(ValueError, 'Host-bound'):
+                verify_archives(root, '2.0.0.alpha.16', assistant, self.keys.public, self.keys.fingerprint, export=True, package_id=MCP)
+            self.assertFalse(list(root.glob(f'{MCP}-*.nsc*')))
             self.assertEqual(18, len(catalog_names(root, '2.0.0.alpha.16')))
             # Re-exporting Market must preserve the independently verified Plugin entry.
             verify_archives(root, '2.0.0.alpha.16', lock, self.keys.public, self.keys.fingerprint, export=True)

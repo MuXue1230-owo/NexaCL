@@ -421,6 +421,117 @@ internal static partial class Program
         }
     }
 
+    private static void SetupStepNavigation()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "nexa-step-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
+            var shell = fixture.Shell;
+            shell.Renderer.ReducedMotion = true;
+            var service = new Nexa.Services.Setup.FirstRunService(Path.Combine(root, "initial"), Path.Combine(root, "storage.json"));
+            using var host = new FirstRunController(shell, fixture.Intents, fixture.Store,
+                Nexa.Services.Composition.FirstRunRuntimeComposer.Compose(service), service.Read(),
+                () => Task.FromResult<string?>(null), () => { });
+            host.ConfigureExtensions(Task.CompletedTask);
+            var adapter = new DesktopSidecarNxml(fixture.Store);
+            List<string> warnings = [];
+            using var edge = adapter.Attach(shell, fixture.Intents, fixture.Store, warnings.Add, host.Page, firstRun: host);
+            var (session, peer) = ActivateCaptionPatch(new(), "", declarations: [Declare("First"), Declare("Second")],
+                features: SidecarFeatures.All, nxml: adapter).GetAwaiter().GetResult();
+            using (session) using (peer)
+            {
+                shell.Render(new(800, 560));
+                Host("next"); Host("next"); Host("next");
+                Verify("First"); Press("HostSetupBack");
+                AssertEqual(host.Page, shell.Stage.Navigation.Current);
+                AssertEqual(2, host.Step);
+                Host("next"); Verify("First");
+                Press("NextStep"); Verify("Second");
+                Press("HostSetupBack"); Verify("First");
+                Press("NextStep"); Verify("Second");
+                Press("NextStep"); AssertEqual(3, host.Step);
+                Host("back"); Verify("Second");
+                Press("HostSetupBack"); Verify("First");
+                Press("NextStep"); Verify("Second"); Press("NextStep");
+                AssertEqual(3, host.Step);
+                AssertEqual(0, warnings.Count);
+            }
+
+            void Host(string value)
+            {
+                Emit(fixture.Intents, "ui.setup." + value);
+                shell.Render(new(800, 560)); shell.Render(new(800, 560));
+            }
+            void Verify(string id)
+            {
+                var scene = shell.Render(new(800, 560));
+                if (warnings.Count != 0) throw new InvalidOperationException(string.Join(Environment.NewLine, warnings));
+                AssertEqual(id, shell.Tree.Name(shell.Stage.Navigation.Current));
+                AssertEqual(id, FindByKey(shell, scene, "HostSetupTitle").Text!);
+                AssertFalse(scene.Nodes.Any(n => shell.Tree.Name(n.Entity) == "Legacy"));
+                var next = FindByKey(shell, scene, "NextStep");
+                AssertTrue(next.Rect.Y + next.Rect.Height <= 561);
+                AssertEqual(next.Rect.Y, FindByKey(shell, scene, "HostSetupBack").Rect.Y);
+            }
+            void Press(string key)
+            {
+                var scene = shell.Render(new(800, 560));
+                AssertTrue(shell.Renderer.Activate(FindByKey(shell, scene, key).Entity));
+                shell.Render(new(800, 560));
+            }
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+
+        static SidecarRegistrationItem Declare(string id)
+        {
+            var files = new Dictionary<string, string>
+            {
+                ["Legacy.nxml"] = $"""<nxml-page><Page Key="{id}"><Text Key="Legacy" Content="Legacy" /></Page></nxml-page>""",
+                ["Legacy.nss"] = "#HostSetupForm { Height: 1; }",
+                [DesktopSetupStep.FileName] = $"""
+                    <SetupStep Title="{id}" Icon="lucide/blocks">
+                      <Heading Content="Get started" />
+                      <Toggle Label="Enable" Detail="Optional" Checked="false" Command="demo.toggle" />
+                      <Continue Key="NextStep" Label="Next" />
+                    </SetupStep>
+                    """
+            };
+            byte[] payload = SidecarNxmlDocument.Encode(new("#" + id, SidecarNxmlOperation.OnboardingPage, "Legacy.nxml", files));
+            return new(SidecarRegistrationKind.UiModule, "test." + id.ToLowerInvariant(), 0, 0, payload, SHA256.HashData(payload));
+        }
+    }
+
+    private static void SetupStepDeclarationBoundaries()
+    {
+        foreach (var body in new[]
+        {
+            "<Button Command='ui.setup.next' />", "<Group Class='external' />",
+            "<Action Command='ui.sidecar.onboarding.continue' Label='Bypass' />",
+            "<Text Content='{state secret}' />", "<Text Key='HostSetupBack' Content='Spoof' />",
+            "<Continue Label='Double' />", "<Group><FooterAction Label='Escape' Command='test.fake' /></Group>",
+            "<Action Label='Test' Command='{data dynamic}' />"
+        })
+        {
+            var input = $"<SetupStep Title='Test' Icon='lucide/user'>{body}<Continue Label='Done' /></SetupStep>";
+            try { _ = new DesktopSetupStep(Source(input)); }
+            catch (Nexa.Xsr.Renderer.Nxml.NxmlCompileException) { continue; }
+            throw new InvalidOperationException("Unsafe step was accepted.");
+        }
+
+        var template = new DesktopSetupStep(Source("""
+            <SetupStep Title="Settings" Icon="lucide/user">
+              <Text Content="{data text}" />
+              <Continue Label="Next" />
+            </SetupStep>
+            """));
+        var result = template.Compile(new Dictionary<string, string> { ["text"] = "<Button Command='demo.fake'/>" });
+        AssertFalse(result.Commands.Any(c => c.Value == "demo.fake"));
+        static SidecarNxmlDocument Source(string input) =>
+            new("#Example", SidecarNxmlOperation.OnboardingPage, "Page.nxml",
+                new Dictionary<string, string> { ["Page.nxml"] = "<Page />", [DesktopSetupStep.FileName] = input });
+    }
+
     private static void FirstRunAndSidecarShareOneOnboardingSequence()
     {
         string directory = Path.Combine(Path.GetTempPath(), "nexa-integrated-setup-" + Guid.NewGuid().ToString("N"));

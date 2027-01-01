@@ -1,0 +1,3 @@
+<nxml-dynamic>
+  <Button Key="{data key}" IsVisible="{data IsVisible}" Label="{data Label}" Content="{data Label}" Command="{data Command}" Argument="{data Argument}" Icon="{data Icon}" Enabled="{data Enabled}" Height="42" Class="setup-base setup-button" Width="104" />
+</nxml-dynamic>

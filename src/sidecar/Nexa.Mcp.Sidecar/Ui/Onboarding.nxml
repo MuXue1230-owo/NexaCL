@@ -1,0 +1,10 @@
+<nxml-page>
+  <Page Key="NexaMcpSetupPage" Label="让您的助手帮你管理">
+    <StackPanel VerticalAlignment="Center" MaxWidth="660" Spacing="16" Margin="32">
+      <Text Content="让您的助手帮你管理" Class="setup-base setup-title" />
+      <Text Content="通过 MCP 连接本机助手。首次连接需要配对。" Class="setup-base setup-description" />
+      <CheckBox Label="允许本机助手连接" Content="允许本机助手连接" Checked="{data mcp.enabled}" Command="mcp.enable" Class="setup-base" Height="42" />
+      <Button Key="NexaMcpContinue" Label="继续设置" Content="{data mcp.next}" Command="ui.sidecar.onboarding.continue" Class="setup-button setup-primary" Width="148" Height="42" />
+    </StackPanel>
+  </Page>
+</nxml-page>

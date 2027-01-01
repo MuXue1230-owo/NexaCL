@@ -5,7 +5,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from sidecar_sources import (HOST, PACKAGES, REPOSITORIES, RIDS, ROOT, built_lock, image_identity,
+import independent_sidecars
+from sidecar_sources import (BUNDLED, HOST, PACKAGES, REPOSITORIES, RIDS, ROOT, assistant_source,
+                             built_lock, image_identity,
                              provenance_path, run_identity, source_locks, verify_checkout, verify_images)
 
 
@@ -87,21 +89,30 @@ class ReviewedSidecarInputsTests(unittest.TestCase):
                 with patch.dict(os.environ, {field: value}), self.subTest(field=field), self.assertRaises(ValueError):
                     run_identity()
 
-    def test_twelve_images_must_be_from_the_right_build_and_target(self):
+    def test_bundled_images_must_be_from_the_right_build_and_target(self):
         run = {'buildRun': 321, 'launcherCommit': 'c' * 64}
         with patch('sidecar_sources.run_identity', return_value=run):
-            for name, package in PACKAGES.items():
+            for name, package in BUNDLED.items():
                 expected = {}
                 for rid in RIDS:
                     image = self.root / f'{package}-{rid}.nsc'
                     image.write_bytes(f'{name}-{rid}'.encode() * 16)
                     expected[rid] = image_identity(image)
-                    proof = {**self.locks[name], **run, 'rid': rid, 'artifact': expected[rid]}
+                    lock = assistant_source(run) if name == 'mcp' else self.locks[name]
+                    proof = {**lock, **run, 'rid': rid, 'artifact': expected[rid]}
                     provenance_path(self.root, name, rid).write_text(json.dumps(proof))
                 self.assertEqual(expected, built_lock(name, self.root, RIDS)['artifacts'])
             for rid in RIDS:
                 verify_images(self.root, self.root, rid)
             rid = 'linux-x64'
+            assistant = provenance_path(self.root, 'mcp', rid)
+            record = json.loads(assistant.read_text())
+            self.assertEqual(run['launcherCommit'], record['hostReference'])
+            self.assertEqual(run['launcherCommit'], record['commit'])
+            assistant.write_text(json.dumps({**record, 'hostReference': 'd' * 64}))
+            with self.assertRaises(ValueError):
+                verify_images(self.root, self.root, rid)
+            assistant.write_text(json.dumps(record))
             proof_path = provenance_path(self.root, 'plugin', rid)
             proof = json.loads(proof_path.read_text())
             for change in ({'buildRun': 322}, {'rid': 'win-x64'}, {'launcherCommit': 'd' * 64},
@@ -144,6 +155,7 @@ class LauncherWorkflowTests(unittest.TestCase):
         for workflow in (check, launcher):
             self.assertIn('component: plugin', workflow)
             self.assertIn('component: market', workflow)
+            self.assertIn('sidecar_ci.py assistant', workflow)
             self.assertIn('sidecar_ci.py verify', workflow)
             self.assertNotIn('independent_sidecars.py fetch', workflow)
         self.assertIn('dotnet build src/app/Nexa.Desktop', check)
@@ -154,3 +166,12 @@ class LauncherWorkflowTests(unittest.TestCase):
         for rid in RIDS:
             self.assertIn('rid: ' + rid, launcher)
         self.assertIn('/*-build-${{ matrix.rid }}.json', launcher)
+        self.assertIn('--sidecar-process-fixture', check)
+        host = ROOT / 'Host'
+        with patch('sys.argv', ['independent_sidecars.py', 'smoke', str(ROOT), '--host', str(host)]), \
+                patch('independent_sidecars.subprocess.run') as launch:
+            independent_sidecars.main()
+        launch.assert_called_once_with([str(host.resolve()), '--validate-shell',
+                                        '--require-sidecar=Nexa.Cloud.Market.Sidecar',
+                                        '--require-sidecar=Nexa.Plugin.Sidecar',
+                                        '--require-sidecar=Nexa.Mcp.Sidecar'], check=True)

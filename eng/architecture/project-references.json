@@ -535,6 +535,15 @@
   "Nexa.Sidecar.Protocol": [
     "Nexa.Core"
   ],
+  "Nexa.Mcp.Sidecar": [
+    "Nexa.Sidecar.Host.Contracts",
+    "Nexa.Sidecar.Protocol",
+    "Nexa.Sidecar.Transport"
+  ],
+  "Nexa.Mcp.Sidecar.Tests": [
+    "Nexa.Mcp.Sidecar",
+    "Nexa.Services.Composition"
+  ],
   "Nexa.Sidecar.Tests": [
     "Nexa.Sidecar.Protocol",
     "Nexa.Sidecar.Transport"

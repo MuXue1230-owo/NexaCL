@@ -1,4 +1,4 @@
-"""Stage or verify both native Sidecars built by this launcher run."""
+"""Stage or verify the native Sidecars built by this launcher run."""
 import argparse
 import json
 import os
@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 from sidecar_catalog import catalog_names
 from sidecar_package import ROOT, RIDS, stage, verify_archives
-from sidecar_sources import PACKAGES, built_lock
+from sidecar_sources import BUNDLED, PACKAGES, built_lock
 
 
 def main():
@@ -22,8 +22,8 @@ def main():
     if args.mode == 'smoke':
         if args.host is None:
             parser.error('--host is required')
-        for identity in PACKAGES.values():
-            subprocess.run([str(args.host.resolve()), '--validate-shell', '--require-sidecar=' + identity], check=True)
+        required = ['--require-sidecar=' + identity for identity in BUNDLED.values()]
+        subprocess.run([str(args.host.resolve()), '--validate-shell', *required], check=True)
         return
     if args.provenance is None:
         parser.error('--provenance is required')
@@ -32,17 +32,18 @@ def main():
     if args.mode in ('verify', 'export') and args.version is None:
         parser.error('--version is required')
     rids = (args.rid,) if args.mode == 'stage' else RIDS
-    locks = [(identity, built_lock(name, args.provenance, rids)) for name, identity in PACKAGES.items()]
+    locks = [(identity, built_lock(name, args.provenance, rids)) for name, identity in BUNDLED.items()]
     public = (ROOT / 'GPG-PUBLIC-KEY.asc').read_bytes()
     for identity, lock in locks:
         if args.mode == 'stage':
             stage(args.source / f'{identity}-{args.rid}.nsc', args.directory, args.rid, lock, public,
                   os.environ.get('GPG_PRIVATE_KEY', ''), os.environ.get('GPG_PASSPHRASE', ''), package_id=identity)
         else:
-            verify_archives(args.directory, args.version, lock, public, export=args.mode == 'export', package_id=identity)
+            verify_archives(args.directory, args.version, lock, public,
+                            export=args.mode == 'export' and identity in PACKAGES.values(), package_id=identity)
     if args.mode in ('verify', 'export'):
         catalog_names(args.directory, args.version)
-        expected = {identity for identity, _ in locks}
+        expected = set(PACKAGES.values())
         for rid in RIDS:
             path = args.directory / f'Nexa-Sidecars-{rid}.json'
             if path.exists() and {entry['id'] for entry in json.loads(path.read_text())['packages']} != expected:

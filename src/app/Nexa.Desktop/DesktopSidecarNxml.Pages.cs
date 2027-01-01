@@ -40,6 +40,9 @@ internal sealed partial class DesktopSidecarNxml
         private readonly Dictionary<Guid, PageInstance> _pages = [];
         private readonly Dictionary<Guid, XsrUiEntityId> _navigationByPage = [];
         private readonly HashSet<Guid> _completed = [];
+        private readonly Stack<Guid> _previousSteps = new();
+        private readonly Stack<Guid> _nextSteps = new();
+        private static readonly XsrSemanticId BackOnboarding = XsrSemanticId.Parse("ui.sidecar.onboarding.back");
         private readonly XsrUiEntityId _onboardingFallback;
         private Guid _onboarding, _opened;
         private XsrUiEntityId _guideStart, _guideEnd;
@@ -62,7 +65,8 @@ internal sealed partial class DesktopSidecarNxml
                 try
                 {
                     if (_pages.TryGetValue(module.Exposure, out var existing)) ReloadProduct(module.Exposure, existing, document);
-                    else _pages.Add(module.Exposure, new(_shell.Tree, _store, module.Source.Operation, document, historyKey));
+                    else _pages.Add(module.Exposure, new(_shell.Tree, _store, module.Source.Operation, document, historyKey,
+                        module.Source.Operation == SidecarNxmlOperation.OnboardingPage && module.Source.Files.ContainsKey(DesktopSetupStep.FileName)));
                 }
                 catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
                 { _owner.Runtime.RejectPresentation(module.Exposure); _warn("NXML page rejected: " + error.Message); }
@@ -96,9 +100,24 @@ internal sealed partial class DesktopSidecarNxml
             if (navigation.Current == page.Root) return true;
             if (IsSubpage(page))
             {
-                // Child pages may only extend an active page from the same Sidecar session.
+                if (navigation.Contains(page.Root)) return false;
+                // A Host toolbar may enter a contribution from its own mounted link. The renderer
+                // must still own that exact Settings toolbar. Remote open and deep links cannot opt in.
+                if (source.IsAssigned && _shell.Tree.Name(navigation.Current) == "SettingsPage"
+                    && _coordinator.TryGetExposure(source, out var owner)
+                    && _owner.Runtime.TryResolvePage(owner, target, out var destination) && destination?.Exposure == exposure)
+                {
+                    var mount = _coordinator.GetPresentationParent(source);
+                    if (!mount.IsAssigned || _shell.Tree.Name(mount) != "SettingsToolbar") return false;
+                    var root = mount;
+                    while (root.IsAssigned && root != navigation.Current) root = _shell.Tree.Parent(root);
+                    if (!root.IsAssigned) return false;
+                    navigation.Push(page.Root, source);
+                    return true;
+                }
+                // Child pages elsewhere may only extend an active page from the same Sidecar session.
                 var parent = _pages.FirstOrDefault(pair => pair.Value.Root == navigation.Current);
-                if (parent.Value?.Operation != SidecarNxmlOperation.Page || navigation.Contains(page.Root)
+                if (parent.Value?.Operation != SidecarNxmlOperation.Page
                     || !_owner.Runtime.TryResolvePage(parent.Key, target, out var child) || child?.Exposure != exposure)
                     return false;
                 var focus = source.IsAssigned ? source : _shell.Renderer.Focused;
@@ -162,6 +181,34 @@ internal sealed partial class DesktopSidecarNxml
                 OpenLinkedPage(exposure, intent.Source);
                 return true;
             }
+            if (intent.Command == BackOnboarding)
+            {
+                if (_onboarding == exposure && _pages.TryGetValue(exposure, out var current) && current.NativeStep
+                    && _shell.Stage.Navigation.Current == current.Root && _shell.Tree.Name(intent.Source) == "HostSetupBack")
+                {
+                    _nextSteps.Push(exposure);
+                    _onboarding = default;
+                    if (!ReopenPreviousStep())
+                    {
+                        if (_firstRun is not null)
+                        {
+                            _firstRun.ReturnFromExtensions();
+                            _shell.Stage.Navigation.Replace(_onboardingFallback);
+                        }
+                        else if (_shell.Tree.IsAlive(_guideStart))
+                        {
+                            _guideBegan = false;
+                            _shell.Stage.Navigation.Replace(_guideStart);
+                        }
+                        else
+                        {
+                            _nextSteps.Pop();
+                            _onboarding = exposure;
+                        }
+                    }
+                }
+                return true;
+            }
             if (intent.Command == ContinueOnboarding)
             {
                 if (_onboarding == exposure && _pages.TryGetValue(exposure, out var page)
@@ -170,6 +217,7 @@ internal sealed partial class DesktopSidecarNxml
                     try { OnboardingHistory?.Complete(page.HistoryKey); }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                     { _warn("Unable to save onboarding completion."); return true; }
+                    if (page.NativeStep) _previousSteps.Push(exposure);
                     _completed.Add(exposure); RetirePage(exposure); AdvanceOnboarding();
                 }
                 return true;
@@ -337,6 +385,8 @@ internal sealed partial class DesktopSidecarNxml
                 {
                     OnboardingHistory?.FinishBatch();
                     _guideBegan = _guideHasPages = false;
+                    _previousSteps.Clear();
+                    _nextSteps.Clear();
                     _shell.Stage.Navigation.Replace(_onboardingFallback);
                 }
             }
@@ -345,10 +395,37 @@ internal sealed partial class DesktopSidecarNxml
             return true;
         }
 
+        // Only steps completed in this visit can be reopened. Keep no controls or requests
+        // alive for a completed page. Rebuild from the current registration on Back.
+        private bool ReopenPreviousStep()
+        {
+            while (_snapshot is not null && _previousSteps.TryPop(out var previous))
+            {
+                if (!_completed.Remove(previous)) continue;
+                UpdatePages(_snapshot.Modules);
+                if (!_pages.TryGetValue(previous, out var page)) continue;
+                _onboarding = previous;
+                _shell.Stage.Navigation.Replace(page.Root);
+                return true;
+            }
+            return false;
+        }
+
         private void AdvanceOnboarding()
         {
             if (!_shell.Tree.IsAlive(_onboardingFallback) || _onboarding != default) return;
             if (_firstRun is not null && (!_firstRun.ExtensionsRequested || !_firstRun.ExtensionsReady)) return;
+            if (_firstRun?.TakePreviousExtensionRequest() == true && ReopenPreviousStep()) return;
+            if (_firstRun is not null || _guideBegan || OnboardingHistory is null)
+            {
+                while (_nextSteps.TryPop(out var forward))
+                {
+                    if (!_pages.TryGetValue(forward, out var next)) continue;
+                    _onboarding = forward;
+                    _shell.Stage.Navigation.Replace(next.Root);
+                    return;
+                }
+            }
             var pending = _pages.FirstOrDefault(page => page.Value.Operation == SidecarNxmlOperation.OnboardingPage
                 && !_completed.Contains(page.Key) && OnboardingHistory?.IsComplete(page.Value.HistoryKey) != true);
             if (_firstRun is not null)
@@ -357,7 +434,7 @@ internal sealed partial class DesktopSidecarNxml
                 { _onboarding = pending.Key; _shell.Stage.Navigation.Replace(pending.Value.Root); }
                 else
                 {
-                    _firstRun.CompleteExtensions();
+                    _firstRun.CompleteExtensions(_previousSteps.Count > 0);
                     if (_shell.Stage.Navigation.Current != _onboardingFallback) _shell.Stage.Navigation.Replace(_onboardingFallback);
                 }
                 return;
@@ -411,15 +488,16 @@ internal sealed partial class DesktopSidecarNxml
 
     private sealed class PageInstance : NxmlDocumentInstance
     {
-        internal PageInstance(XsrUiTree tree, XsrStateStore store, SidecarNxmlOperation operation, NxmlPreparedDocument document, string historyKey)
+        internal PageInstance(XsrUiTree tree, XsrStateStore store, SidecarNxmlOperation operation, NxmlPreparedDocument document, string historyKey, bool nativeStep)
             : base(tree, store, document)
         {
-            HistoryKey = historyKey; Operation = operation;
+            HistoryKey = historyKey; Operation = operation; NativeStep = nativeStep;
             List<XsrUiEntityId> observers = [];
             tree.Walk(Root, node => { if (tree.GetComponent<NxmlScrollObservation>(node) is not null) observers.Add(node); return true; });
             ScrollObservers = observers.ToArray();
             // Host navigation owns entry direction. A module refresh is not a navigation.
         }
+        internal bool NativeStep { get; }
         internal string HistoryKey { get; }
         internal SidecarNxmlOperation Operation { get; }
         internal IReadOnlyList<XsrUiEntityId> ScrollObservers { get; }

@@ -7,12 +7,13 @@ import re
 import subprocess
 
 from manifest import release_channel, unique_object
-from sidecar_package import ROOT, RIDS
+from sidecar_package import MCP, ROOT, RIDS
 
 HOST = 'MuXue1230-owo/NexaCL'
 MARKET = 'Nexa.Cloud.Market.Sidecar'
 PLUGIN = 'Nexa.Plugin.Sidecar'
 PACKAGES = {'market': MARKET, 'plugin': PLUGIN}
+BUNDLED = {**PACKAGES, 'mcp': MCP}
 REPOSITORIES = {'market': 'MuXue1230-owo/NexaCL-Market-Sidecar',
                 'plugin': 'MuXue1230-owo/NexaCL-Plugin-Sidecar'}
 FIELDS = {'repository', 'commit', 'hostReference', 'runtimeVersion', 'minimumHostVersion'}
@@ -99,14 +100,20 @@ def image_identity(path):
 
 
 def provenance_path(directory, name, rid):
-    if name not in PACKAGES or rid not in RIDS:
+    if name not in BUNDLED or rid not in RIDS:
         raise ValueError('Unknown component or runtime')
     return directory / f'{name}-build-{rid}.json'
 
 
+def assistant_source(run):
+    # The generated client and its Host are one source revision, even on a local validation run.
+    commit = run['launcherCommit']
+    return {'repository': HOST, 'commit': commit, 'hostReference': commit, 'runtimeVersion': '1.0.0'}
+
+
 def built_lock(name, provenance, rids, *, local=False):
-    lock = source_locks()[name]
     run = run_identity(local)
+    lock = assistant_source(run) if name == 'mcp' else source_locks()[name]
     artifacts = {}
     for rid in rids:
         evidence = load_record(provenance_path(provenance, name, rid))
@@ -122,7 +129,7 @@ def built_lock(name, provenance, rids, *, local=False):
 
 
 def verify_images(directory, provenance, rid, *, local=False):
-    for name, package in PACKAGES.items():
+    for name, package in BUNDLED.items():
         proof = built_lock(name, provenance, [rid], local=local)
         image = directory / f'{package}-{rid}.nsc'
         if image_identity(image) != proof['artifacts'][rid]:

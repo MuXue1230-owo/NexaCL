@@ -40,7 +40,7 @@ jobs:
   launcher:
     name: Launcher ${{ matrix.rid }}
     runs-on: ${{ matrix.os }}
-    # Budget for the launcher, the native Worker smoke harness and both Sidecars.
+    # Budget for the launcher, the native Worker smoke harness and three Sidecars.
     timeout-minutes: ${{ startsWith(matrix.rid, 'osx-') && 100 || 75 }}
     strategy:
       fail-fast: false
@@ -87,9 +87,11 @@ jobs:
           component: market
           rid: ${{ matrix.rid }}
           market-token: ${{ secrets.MARKET_SIDECAR_READ_TOKEN }}
-      - name: Verify both native images before packaging
+      - name: Verify all three native images before packaging
         shell: bash
         run: |
+          python eng/release/sidecar_ci.py assistant --rid '${{ matrix.rid }}' \
+            --output "$RUNNER_TEMP/sidecar-input" --provenance "$RUNNER_TEMP/sidecar-provenance"
           python eng/release/sidecar_ci.py verify --rid '${{ matrix.rid }}' \
             --output "$RUNNER_TEMP/sidecar-input" --provenance "$RUNNER_TEMP/sidecar-provenance"
       - name: Install Linux packaging tools
