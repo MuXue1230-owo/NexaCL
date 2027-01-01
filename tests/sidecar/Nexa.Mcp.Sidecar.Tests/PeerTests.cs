@@ -148,6 +148,18 @@ internal static partial class Program
             var client = await connection.ConnectAsync("TestClient", ct);
             Check((await client.Business.ReadStateAsync(ct)).IsSuccess && prompts == 1 && !book.Pending,
                 "Approval must go through the Host.");
+            await Command("prompt");
+            var second = JsonElement.Parse(copied![copied.IndexOf('{')..]).GetProperty("mcpServers").GetProperty("nexacl");
+            string nextId = second.GetProperty("args")[4].GetString()!;
+            var pending = book.Lookup(Convert.FromHexString(nextId), "SecondClient");
+            Check(nextId != profile && pending != null && book.Pending, "New invitation must be independent.");
+            await Command("cancel");
+            Check(!book.Pending && book.Channel == channel && !book.Decide(pending!, "SecondClient", true) &&
+                new PairingBook(bookPath).Lookup(Convert.FromHexString(nextId), "SecondClient") == null &&
+                book.Names.SequenceEqual(["TestClient"]) && prompts == 1 && (await client.Business.ReadStateAsync(ct)).IsSuccess,
+                "Invitation cancellation must reject late approval and preserve existing access.");
+            if (binary != null) await VerifyCopiedConfigurationAsync(json, ct);
+            Console.WriteLine("PASS cancelled another invitation without disconnecting the live client or invalidating its configuration.");
             async Task<ToolReply> Invoke(string name, string args)
             {
                 Check(BusinessTools.Instance.TryFind("nexa_" + name, out var tool), name);

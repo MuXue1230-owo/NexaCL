@@ -68,9 +68,27 @@ internal static partial class Program
                         Activate("ui.sidecar.page.open", "#NexaMcpSettings");
                         shell.Render(new(1040, 700));
                         AssertEqual("NexaMcpSettings", shell.Tree.Name(shell.Stage.Navigation.Current));
-                        Set("mcp.clients", "本机助手"); Set("mcp.has.clients", "true");
+                        Set("mcp.pending", "true");
+                        Set("mcp.prompt.note", "已复制提示词。请交给本机助手，连接后在此确认配对。");
+                        await Capture("assistant-copied");
+                        using (var confirmation = new DesktopSidecarConfirmation())
+                        using (var binding = confirmation.Attach(fixture.Feedback))
+                        {
+                            var decision = confirmation.AskAsync(new(session.PluginName, session.SessionId),
+                                "允许「codex-mcp-client」管理启动器？",
+                                "这是本机助手自报的名称。仅在你刚配置了这个助手时允许。配对后它可读取和更改账号、版本、模组、存档与设置，启动或关闭游戏，并能删除文件。可在「设置 → 助手」撤销。",
+                                CancellationToken.None);
+                            await Capture("assistant-pairing");
+                            AssertTrue(fixture.Feedback.ResolveDialog(fixture.Feedback.Snapshot().Dialog!.Id, true));
+                            AssertTrue(await decision);
+                            shell.Render(new(1040, 700));
+                        }
+                        Set("mcp.pending", "false");
+                        Set("mcp.prompt.note", "把提示词发给本机助手，交给它添加并检查连接。");
+                        Set("mcp.clients", "codex-mcp-client"); Set("mcp.has.clients", "true");
                         await Capture("assistant-settings");
-                        Set("mcp.manual.note", "使用本机配置连接，首次配对邀请 10 分钟内有效。");
+                        Set("mcp.pending", "true");
+                        Set("mcp.manual.note", "把程序路径和参数填入本机 MCP 客户端。");
                         Set("mcp.manual.visible", "true"); Set("mcp.manual.label", "收起配置");
                         Set("mcp.command", @"C:\Program Files\NexaCL\Nexa.Mcp.Sidecar.nsc");
                         Set("mcp.arguments", "--stdio --channel 0123456789abcdef0123456789abcdef --profile " + new string('a', 64));
@@ -816,13 +834,24 @@ internal static partial class Program
                                 string target = name switch
                                 {
                                     "assistant-entry" => "AssistantSettingsEntry",
-                                    "assistant-settings" => "NexaMcpPrompt",
+                                    "assistant-copied" or "assistant-pairing" => "NexaMcpCancel",
+                                    "assistant-settings" => "NexaMcpRevoke",
                                     "assistant-manual" => "NexaMcpCopy",
                                     _ => "NexaMcpContinue"
                                 };
                                 var rect = nodes.Single(n => shell.Tree.Name(n.Entity) == target).Rect;
                                 AssertTrue(rect.Width > 24 && rect.Height > 24 && rect.X >= 0 && rect.Y >= 0
                                     && rect.X + rect.Width <= width + 1 && rect.Y + rect.Height <= 701);
+                                if (name is "assistant-copied" or "assistant-pairing")
+                                {
+                                    AssertTrue(nodes.Any(n => n.Text == "等待助手连接"));
+                                    AssertFalse(nodes.Any(n => n.Text == "已配对"));
+                                }
+                                if (name == "assistant-settings")
+                                {
+                                    AssertTrue(nodes.Any(n => n.Text == "已配对"));
+                                    AssertFalse(nodes.Any(n => n.Text == "等待助手连接"));
+                                }
                                 if (name is "assistant" or "assistant-enabled")
                                 {
                                     AssertTrue(nodes.Any(n => n.Text == "让您的助手帮你管理"));

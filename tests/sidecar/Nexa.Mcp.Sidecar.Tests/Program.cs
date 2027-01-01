@@ -102,6 +102,18 @@ internal static partial class Program
 
     private static void CheckPairing(string path)
     {
+        static void VerifyState(string[] clients, bool waiting)
+        {
+            var values = AssistantUi.Names.Zip(AssistantUi.Project(true, false, clients, pending: waiting))
+                .ToDictionary(x => x.First, x => x.Second);
+            Check(values["has.clients"] == (clients.Length > 0 ? "true" : "false") &&
+                values["clients"] == string.Join("、", clients) && values["pending"] == (waiting ? "true" : "false"),
+                "Pending invitations and approved clients must be separate.");
+        }
+        VerifyState([], false);
+        VerifyState([], true);
+        VerifyState(["Fixture"], true);
+        VerifyState(["Fixture"], false);
         var clock = new Clock();
         var book = new PairingBook(path, clock);
         Check(!book.Enabled && !File.Exists(path), "First run should be off and leave no state.");
