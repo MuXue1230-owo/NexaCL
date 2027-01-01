@@ -17,6 +17,48 @@ public sealed class ResourceModInstallService(IResourceCatalogSource catalog, Re
         try { await InstallCoreAsync(command, retryTask, token).ConfigureAwait(false); }
         finally { _gate.Release(); }
     }
+    private async Task<IReadOnlyList<LocalJarArtifact>> StageAsync(string staging, IReadOnlyList<ResourceVersion> plan,
+        ResourceModInstallCommand command, ITaskCenterTask task, CancellationToken token)
+    {
+        // Only isolated staging work overlaps. Validate the entire set before the
+        // first import, and preserve the planner's dependency order for writes.
+        var files = new LocalJarArtifact[plan.Count];
+        var progress = new double[plan.Count];
+        var speeds = new long[plan.Count];
+        var sync = new Lock();
+        int completed = 0;
+        double total = 0;
+        long rate = 0;
+        var options = new ParallelOptions { MaxDegreeOfParallelism = 3, CancellationToken = token };
+        await Parallel.ForEachAsync(Enumerable.Range(0, plan.Count), options, async (index, ct) =>
+        {
+            var version = plan[index];
+            string directory = Path.Combine(staging, index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Directory.CreateDirectory(directory);
+            Report(version.Name, 0, 0);
+            await downloads.DownloadInTransactionAsync(new(version.Provider, version.ProjectId, version.Id, directory, command.Instance.MirrorFirst)
+                { ExpectedFile = command.ExpectedPlanFingerprint is null ? null : version.File },
+                (_, detail, fraction, _, _, speed) => Report(detail, fraction, speed), ct).ConfigureAwait(false);
+            files[index] = await MinecraftLocalJarService.InspectAsync(Path.Combine(directory, version.File!.Name), ct).ConfigureAwait(false);
+            Report(version.Name, 1, 0, verified: true);
+
+            void Report(string detail, double fraction, long speed, bool verified = false)
+            {
+                lock (sync)
+                {
+                    double next = Math.Clamp(fraction, progress[index], 1);
+                    total += next - progress[index];
+                    progress[index] = next;
+                    rate += speed - speeds[index];
+                    speeds[index] = speed;
+                    if (verified) completed++;
+                    task.Report("下载", detail, Math.Min(1, total / plan.Count), completed, plan.Count, rate);
+                }
+            }
+        }).ConfigureAwait(false);
+        return files;
+    }
+
     private async Task InstallCoreAsync(ResourceModInstallCommand command, ITaskCenterTask? retryTask, CancellationToken token)
     {
         string? staging = null;
@@ -36,19 +78,8 @@ public sealed class ResourceModInstallService(IResourceCatalogSource catalog, Re
             if (plan.Count == 0) { task.Complete("模组及必需依赖已安装。"); return; }
             staging = Path.Combine(Path.GetFullPath(command.Instance.Root), ".nexa-resource-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(staging);
-            var artifacts = new List<LocalJarArtifact>();
-            for (int i = 0; i < plan.Count; i++)
-            {
-                var version = plan[i];
-                string directory = Path.Combine(staging, i.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                Directory.CreateDirectory(directory);
-                task.Report("下载", version.Name, (double)i / plan.Count, i, plan.Count, 0);
-                int completed = i;
-                await downloads.DownloadInTransactionAsync(new(version.Provider, version.ProjectId, version.Id, directory, command.Instance.MirrorFirst) { ExpectedFile = command.ExpectedPlanFingerprint is null ? null : version.File },
-                    (_, detail, fraction, _, _, speed) => task.Report("下载", detail, (completed + fraction) / plan.Count,
-                        completed + (fraction >= 1 ? 1 : 0), plan.Count, speed), token).ConfigureAwait(false);
-                artifacts.Add(await MinecraftLocalJarService.InspectAsync(Path.Combine(directory, version.File!.Name), token).ConfigureAwait(false));
-            }
+            var artifacts = await StageAsync(staging, plan, command, task, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
             string validation = Path.Combine(staging, "validation");
             Directory.CreateDirectory(Path.Combine(validation, "mods"));
             try

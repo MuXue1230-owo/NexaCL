@@ -143,10 +143,29 @@ internal static partial class Program
             "hashes":[{"algo":1,"value":"0123456789012345678901234567890123456789"}],
             "gameVersions":["1.21.1","Fabric"],"dependencies":[],"releaseType":1}
             """;
+        // Hold project metadata until the matching file metadata request starts.
+        var requested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var concurrent = new HttpClient(new AsyncProbeHandler(async (request, token) =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/mods/123", StringComparison.Ordinal))
+            {
+                await requested.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+                return new(HttpStatusCode.OK) { Content = new StringContent(project) };
+            }
+            AssertEqual("/curseforge/v1/mods/123/files/1234567", request.RequestUri.AbsolutePath);
+            requested.TrySetResult();
+            return new(HttpStatusCode.OK) { Content = new StringContent("""{"data":""" + version + "}") };
+        }));
+        var file = await new CurseForgeResourceCatalog(new(concurrent)).ReadVersionAsync(
+            new(ResourceProvider.CurseForge, "123", "1234567", "", false), default);
+        AssertTrue(requested.Task.IsCompletedSuccessfully && file?.File?.Name == "sample.jar");
+
         int projects = 0, lists = 0, files = 0, workers = 0;
         string scenario = "";
         using var client = new HttpClient(new ResourceHttp(request =>
         {
+            AssertEqual(System.Net.HttpVersion.Version20, request.Version);
+            AssertEqual(HttpVersionPolicy.RequestVersionOrLower, request.VersionPolicy);
             AssertTrue(request.Method == HttpMethod.Get && request.Headers.CacheControl?.NoStore == true);
             AssertTrue(request.Headers.Authorization is null && !request.Headers.Contains("x-api-key"));
             var uri = request.RequestUri!;
@@ -215,7 +234,7 @@ internal static partial class Program
         AssertFalse(change.IsSuccess);
         AssertTrue(change.Error!.Message.Contains("HTTP 403", StringComparison.Ordinal));
         AssertEqual(8, projects);
-        AssertEqual(1, workers);
+        AssertEqual(0, workers); // A disabled Worker source must not incur a 403 probe.
         AssertEqual(3, files);
     }
 }

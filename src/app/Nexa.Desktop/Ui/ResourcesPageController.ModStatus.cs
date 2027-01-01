@@ -6,16 +6,23 @@ namespace Nexa.Desktop.Ui;
 internal sealed partial class ResourcesPageController
 {
     private sealed record ModStatus(string Term, bool Busy, string? Error = null,
-        ResourceModInstallCommand? Retry = null, Guid? Notice = null);
+        ResourceModInstallCommand? Retry = null, Guid? Notice = null, InstalledChange? Change = null);
     private readonly Dictionary<ResourceReference, ModStatus> _modStatus = [];
-    private readonly Queue<ResourceModInstallCommand> _modQueue = [];
+    private readonly Queue<InstallJob> _modQueue = [];
     private ResourceInstanceQuery? _modTarget;
+    private bool _modDownloadOnly;
     private ResourceModInstallCommand? _runningMod;
     private Guid? _detailModNotice, _modProblem;
     private Nexa.Xsr.Renderer.XsrUiEntityId _detailModStatus;
 
     private ModStatus? StatusFor(ResourceProject project)
     {
+        if (IsPack(project.Kind))
+        {
+            foreach (var source in project.Sources)
+                if (_packStatus.TryGetValue(source, out var pack)) return pack;
+            return null;
+        }
         if (project.Kind != ResourceKind.Mod) return null;
         if (project.Sources.Count == 0) return _modStatus.GetValueOrDefault(new(ResourceProvider.Modrinth, project.Id));
         foreach (var source in project.Sources)
@@ -26,8 +33,10 @@ internal sealed partial class ResourcesPageController
     private void ProjectModStatus(CatalogRowView row)
     {
         var state = StatusFor(row.Project);
-        ReloadResource(row.Row, ("installReady", Flag(state?.Busy != true)), ("installFailed", Flag(state?.Error is not null)),
-            ("installStatus", state is null ? "" : L(DesktopResourcesText.Raw(state.Term))),
+        var action = QuickCaption(row.Project);
+        bool showStatus = state is { Error: null } && (state.Busy || _installLibrary is null);
+        ReloadResource(row.Row, ("downloadCaption", action.Caption), ("downloadIcon", action.Icon), ("installReady", Flag(state?.Busy != true)), ("installFailed", Flag(state?.Error is not null)),
+            ("inlineStatus", Flag(showStatus)), ("installStatus", state is null || state.Term == "mod.installed" && _installLibrary is not null ? "" : L(DesktopResourcesText.Raw(state.Term))),
             ("installFailureCaption", L(DesktopResourcesText.Raw("mod.failed"))));
     }
 
@@ -102,7 +111,7 @@ internal sealed partial class ResourcesPageController
             {
                 _modProblem = null;
                 if (!retry || !AtTarget() || (_shell.Stage.Navigation.Current != Page && _shell.Stage.Navigation.Current != DetailPage)) return;
-                QueueMod(command);
+                QueueMod(command with { ExpectedPlanFingerprint = null }, problem.Change);
             }, out dialog, localizeMessage: false, localizeTitle: false,
             alternateLabel: fromList ? DesktopResourcesText.Raw("mod.versions") : null,
             alternate: fromList ? ReviewVersions : null, icon: DesktopDialogIcon.Retry))
@@ -130,7 +139,7 @@ internal sealed partial class ResourcesPageController
     private void ResetModPlans()
     {
         CancelModDraft();
-        while (_modQueue.TryDequeue(out var queued)) SetModStatus(queued, null);
+        while (_modQueue.TryDequeue(out var queued)) SetModStatus(queued.Command, null);
     }
 
     private bool MatchesModTarget(ResourceInstanceQuery instance) =>
@@ -139,15 +148,19 @@ internal sealed partial class ResourcesPageController
     private void SyncModTarget()
     {
         var instance = CurrentInstance();
-        if (instance == _modTarget) return;
+        if (instance == _modTarget && _modDownloadOnly == _downloadOnly) return;
+        _modDownloadOnly = _downloadOnly;
         ResetModPlans();
         if (_optionalVisible) CloseOptionalPage();
         ClearModFeedback();
+        ClearInventory();
+        ResetPackTarget();
         _modTarget = instance;
         _modStatus.Clear();
         if (_runningMod is { } running && MatchesModTarget(running.Instance))
             _modStatus[running.Source] = new("mod.installing", true);
         foreach (var row in _catalogRows.Values) ProjectModStatus(row);
+        if (_hideInstalled && _result is not null && _shell.Stage.Navigation.Current == Page) ShowResults();
     }
 
     // Each plan must observe dependencies written by preceding installs. A second
@@ -155,21 +168,25 @@ internal sealed partial class ResourcesPageController
     private void StartNextMod()
     {
         if (_runningMod is not null || _installDraft is not null || _planning is not null || _optionalVisible) return;
-        if (!_modQueue.TryDequeue(out var command)) return;
+        if (!_modQueue.TryDequeue(out var job)) return;
+        var command = job.Command;
+        if (job.Change is { } change) { _ = RunChangeAsync(command, change); return; }
         _optionalSelection.Clear();
         _installReturnDetail = _shell.Stage.Navigation.Current == DetailPage;
         if (_queries.TryResolve(ResourceCatalogContract.PlanMod, out _)) StartInstallPlan(command);
         else _ = RunInstallAsync(command);
     }
 
-    private void CompleteMod(ResourceModInstallCommand command, string? error, bool canceled)
+    private void CompleteMod(ResourceModInstallCommand command, string? error, bool canceled, InstalledChange? change = null)
     {
         if (_disposed) return;
         _presentation.Enqueue(() =>
         {
             _runningMod = null;
-            SetModStatus(command, canceled ? null : error is null ? new("mod.installed", false) : new("mod.failed", false, error));
-            _contextRequest = null; _context = null; ReadContext();
+            if (!MatchesModTarget(command.Instance)) return;
+            string success = change is null ? "mod.installed" : change.Update is null ? "target.enabled" : "target.updated";
+            _inventoryChanged = true;
+            SetModStatus(command, canceled ? null : error is null ? new(success, false) : new("mod.failed", false, error, Change: change));
         });
         Wake(Task.CompletedTask);
     }

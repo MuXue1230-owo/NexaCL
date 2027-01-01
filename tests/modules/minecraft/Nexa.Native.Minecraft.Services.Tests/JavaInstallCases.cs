@@ -77,7 +77,10 @@ internal static class JavaInstallCases
         minecraft.Installed += root => installationEvents.Add("installed:" + root);
         minecraft.Renamed += (root, previous, current) => installationEvents.Add("renamed:" + previous + ":" + current);
         string gameRoot = Path.Combine(directory, "native-installed-game");
-        var libraryPersistence = new LibraryCases.Persistence(); var librarySource = new LibraryCases.Source(minecraft);
+        // Initial discovery can include the machine's official .minecraft folder.
+        // Persist only the disposable root to exercise last-directory protection in isolation.
+        var libraryPersistence = new LibraryCases.Persistence { Configuration = new(1, gameRoot, [new(gameRoot)]) };
+        var librarySource = new LibraryCases.Source(minecraft);
         minecraft.AttachLibraryPersistence(libraryPersistence); minecraft.AttachLibrarySource(librarySource);
         await minecraft.ConfigureLibraryAsync(gameRoot, token);
         var game = await minecraft.InstallMinecraftAsync(new(gameRoot, "1.20.1"), token);

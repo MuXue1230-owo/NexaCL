@@ -91,6 +91,31 @@ public sealed class CurseForgeResourceCatalog(ResourceProviderHttp transport) : 
         return Parse(doc.RootElement.GetProperty("data"), id);
     }
 
+    // The two metadata endpoints are independent. Do not admit a file until its
+    // owner, distribution permission, identifiers and digest have all been checked.
+    private async Task<(Project Owner, JsonDocument Files)> ReadWithProjectAsync(string id, string path, CancellationToken token)
+    {
+        var owner = GetProject(id, token);
+        if (owner.IsCompleted)
+            return (await owner.ConfigureAwait(false), await transport.ReadMcimAsync(path, token).ConfigureAwait(false));
+
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var files = transport.ReadMcimAsync(path, stop.Token);
+        try
+        {
+            var project = await owner.ConfigureAwait(false);
+            return (project, await files.ConfigureAwait(false));
+        }
+        catch
+        {
+            stop.Cancel();
+            // Release any body received while the project lookup was failing.
+            await ((Task)files).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            if (files.IsCompletedSuccessfully) files.Result.Dispose();
+            throw;
+        }
+    }
+
     public async Task<ResourceSearchResult> SearchAsync(ResourceSearchQuery query, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -174,16 +199,19 @@ public sealed class CurseForgeResourceCatalog(ResourceProviderHttp transport) : 
     public async Task<ResourceDetail> DetailAsync(ResourceDetailQuery query, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var project = await GetProject(query.ProjectId, token).ConfigureAwait(false);
+        string prefix = $"mods/{Id(query.ProjectId)}/files?pageSize=50{Filter(query.GameVersion, query.Loader)}&index=";
+        var (project, first) = await ReadWithProjectAsync(query.ProjectId, prefix + "0", token).ConfigureAwait(false);
+        using var firstPage = first;
         var files = new List<ResourceVersion>();
         var ids = new HashSet<string>(StringComparer.Ordinal);
         string loader = project.Card.Kind is ResourceKind.Mod or ResourceKind.Modpack or ResourceKind.DataPack ? query.Loader : "";
-        string prefix = $"mods/{project.Card.Id}/files?pageSize=50{Filter(query.GameVersion, loader)}&index=";
+        string actualPrefix = $"mods/{project.Card.Id}/files?pageSize=50{Filter(query.GameVersion, loader)}&index=";
         int next = 0, total;
         do
         {
-            using var doc = await transport.ReadMcimAsync(prefix + next.ToString(CultureInfo.InvariantCulture), token).ConfigureAwait(false);
-            var page = Page(doc, next, 50);
+            using var remaining = next == 0 && prefix == actualPrefix ? null
+                : await transport.ReadMcimAsync(actualPrefix + next.ToString(CultureInfo.InvariantCulture), token).ConfigureAwait(false);
+            var page = Page(remaining ?? firstPage, next, 50);
             total = page.Total;
             foreach (var row in page.Rows)
             {
@@ -204,9 +232,9 @@ public sealed class CurseForgeResourceCatalog(ResourceProviderHttp transport) : 
     {
         token.ThrowIfCancellationRequested();
         if (command.Provider != Provider || !McimCatalog.Identifier(command.VersionId)) throw Invalid();
-        var project = await GetProject(command.ProjectId, token).ConfigureAwait(false);
-        using var doc = await transport.ReadMcimAsync($"mods/{project.Card.Id}/files/{command.VersionId}", token).ConfigureAwait(false);
-        return Version(project, doc.RootElement.GetProperty("data"), command.VersionId);
+        var (project, doc) = await ReadWithProjectAsync(command.ProjectId,
+            $"mods/{Id(command.ProjectId)}/files/{Id(command.VersionId)}", token).ConfigureAwait(false);
+        using (doc) return Version(project, doc.RootElement.GetProperty("data"), command.VersionId);
     }
 
     public async Task<ResourceChangelog> ReadChangelogAsync(ResourceChangelogQuery query, CancellationToken token)

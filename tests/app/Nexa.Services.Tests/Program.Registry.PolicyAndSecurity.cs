@@ -91,6 +91,7 @@ internal static partial class Program
         ("prerelease telemetry cannot be disabled", PrereleaseTelemetryCannotBeDisabled),
         ("telemetry lifecycle records only bounded facts", TelemetryLifecycleRecordsOnlyBoundedFacts),
         ("diagnostic revocation preserves necessary facts", DiagnosticRevocationPreservesNecessaryFacts),
+        ("telemetry bounds each upload period without sampling its own network activity", TelemetryDoesNotSampleItself),
         ("telemetry privacy sends only selected tiers through an isolated HTTP handler", TelemetryPrivacyUsesOnlyTheSelectedTier),
         ("community startup cadence and announcement acknowledgement", CommunityStartupCadenceAndAnnouncementAcknowledgement),
         ("diagnostic metrics and errors respect consent and schema", DiagnosticMetricsAndErrorsRespectConsentAndSchema),

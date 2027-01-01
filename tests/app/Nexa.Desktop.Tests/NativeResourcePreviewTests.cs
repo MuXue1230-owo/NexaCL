@@ -7,6 +7,8 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Nexa.Desktop.Ui;
+using Nexa.Services.Minecraft;
+using Nexa.Services.Minecraft.Management;
 using Nexa.Services.Resources;
 using Nexa.Services.Settings;
 using Nexa.Xsr;
@@ -19,6 +21,11 @@ namespace Nexa.Desktop.Tests;
 internal static partial class Program
 {
     private static readonly string[] PreviewResourceNames = ["流畅渲染", "内存优化", "光照修复", "视距优化", "加载加速", "界面增强", "资源索引", "方块工具", "世界辅助", "性能观测"];
+    private static readonly string[] PreviewResourceDescriptions =
+    [
+        "优化区块渲染，减少快速移动时的画面卡顿。", "压缩重复的方块数据，降低大型整合包的内存占用。", "改善阴影边界，修复洞穴入口的亮度闪烁。",
+        "在远处保留地形轮廓，按距离调整细节。", "让世界加载更快，支持在后台预读常用资源。", "为物品栏和工具提示增加快捷操作。"
+    ];
     private static readonly string[] PreviewResourceGames = ["1.21.1"], PreviewResourceLoaders = ["Fabric"];
     private static int RunNativeResourcePreview(string theme, string outputDirectory) =>
         RunNativeResourcePreviewAsync(theme, Path.GetFullPath(outputDirectory)).GetAwaiter().GetResult();
@@ -70,8 +77,14 @@ internal static partial class Program
             await startup.InvokeAsync(() => AssertEqual(theme == "dark", h.Fixture.Shell.Renderer.ColorScheme.IsDark), timeout.Token);
             await CaptureStage("initial-loading");
             await startup.InvokeAsync(() => h.Complete(0, hasMore: true), timeout.Token);
-            await Eventually(() => h.Rows.Length > 0);
+            await Eventually(() => h.Rows.Length > 0 && nativeSurface.Scene!.Nodes.Any(n =>
+                n.Entity == h.Page.Find("ResourceQuickDownload.Preview00") && n.Text == "更新"));
             await CaptureStage("list-initial");
+            await startup.InvokeAsync(() => Click(h.Page.Find("ResourceCurrentInstance")), timeout.Token);
+            await Eventually(() => nativeSurface.Scene!.Nodes.Any(n => h.Fixture.Shell.Tree.Name(n.Entity) == "ResourceFilterOption.1"));
+            await CaptureStage("target");
+            await startup.InvokeAsync(() => Click(h.Page.Find("ResourceFilterOption.Follow")), timeout.Token);
+            await Eventually(() => nativeSurface.Scene!.Nodes.All(n => h.Fixture.Shell.Tree.Name(n.Entity) != "ResourceFilterOption.1"));
             double originalWidth = 0;
             await startup.InvokeAsync(() => { originalWidth = nativeWindow.Width; nativeWindow.Width = 800; nativeWindow.UpdateLayout(); nativeSurface.CommitScene(); }, timeout.Token);
             await CaptureStage("list-narrow");
@@ -148,6 +161,35 @@ internal static partial class Program
                 AssertEqual(4, h.Reads.Count);
             }, timeout.Token);
             await CaptureStage("back");
+            await startup.InvokeAsync(() =>
+            {
+                h.Page.ConfigureCatalogSources(() => (true, true));
+                Click(h.Page.Find("ResourceOrder.1"));
+            }, timeout.Token);
+            await Eventually(() => h.Reads.Count == 6);
+            await startup.InvokeAsync(h.CompleteDownloadOrder, timeout.Token);
+            await Eventually(() => h.Rows.Length == 6 && nativeSurface.Scene!.Nodes.Any(n =>
+                n.Text?.Contains(ResourcesPageController.FormatDownloads(850_000), StringComparison.Ordinal) == true));
+            await startup.InvokeAsync(() =>
+            {
+                AssertEqual("ResourceProject.Preview00", h.Fixture.Shell.Tree.Name(h.Rows[0]));
+                AssertEqual("ResourceProject.Preview01", h.Fixture.Shell.Tree.Name(h.Rows[1]));
+            }, timeout.Token);
+            await CaptureStage("ranked");
+            await startup.InvokeAsync(() =>
+            {
+                var capsule = nativeSurface.Scene!.Nodes.Single(n => n.Entity == h.Page.Find("ResourceQuickDownload.Preview03"));
+                AssertTrue(capsule.VisualStyle.HoverExpand);
+                AssertTrue(h.Fixture.Shell.Renderer.PointerMoved(new(capsule.Rect.X + capsule.Rect.Width / 2, capsule.Rect.Y + capsule.Rect.Height / 2)));
+            }, timeout.Token);
+            await Eventually(() => nativeSurface.Scene!.Nodes.Any(n => n.Entity == h.Page.Find("ResourceQuickDownload.Preview03")
+                && n.IsHovered && n.Rect.Width > n.Rect.Height));
+            await CaptureStage("install");
+            await startup.InvokeAsync(() => Click(h.Page.Find("ResourceLayout")), timeout.Token);
+            await Eventually(() => h.Rows.Length == 6 && h.Fixture.Shell.Renderer.TryGetVirtualLayoutMetrics(list, out var m)
+                && m.Kind == XsrUiVirtualLayoutKind.Waterfall);
+            await CaptureStage("tiles");
+            await startup.InvokeAsync(() => AssertEqual(6, h.Reads.Count), timeout.Token);
             outcome = 0;
 
             XsrUiScrollSnapshot Snapshot()
@@ -191,7 +233,7 @@ internal static partial class Program
             async Task CaptureStage(string stage)
             {
                 // Navigation can admit the destination before the native transition has painted it.
-                if (stage is "detail" or "back")
+                if (stage is "detail" or "back" or "ranked" or "tiles" or "detail-mirror" or "install")
                     await Eventually(() => AvaloniaUiRuntimeDiagnostics.Capture().ActiveMotionTracks == 0);
                 string? marker = null;
                 await startup.InvokeAsync(() =>
@@ -265,12 +307,58 @@ internal static partial class Program
                 return ValueTask.FromResult(XsrResult.Success(new ResourceDetail(project, "MIT · 受控预览资料", versions)
                 { Notice = "此处使用受控测试目录资料，不代表在线资源站响应。" }));
             });
+            var installed = new ResourceInstalledFile(new(ResourceProvider.Modrinth, "Preview00"), "v1", "render.jar", new('a', 128), true);
+            var disabled = new ResourceInstalledFile(new(ResourceProvider.Modrinth, "Preview01"), "v1", "memory.jar.disabled", new('b', 128), false);
+            var current = new ResourceInstalledFile(new(ResourceProvider.Modrinth, "Preview02"), "v1", "light.jar", new('c', 128), true);
+            var context = new ResourceInstanceContext("1.21.1", "fabric", [installed, disabled, current], null)
+            { ModFiles = [new(installed.FileName, 100, 1), new(disabled.FileName, 100, 2), new(current.FileName, 100, 3)] };
+            queries.Register<ResourceInstanceQuery, ResourceInstanceContext>(ResourceCatalogContract.Instance,
+                (_, _) => ValueTask.FromResult(XsrResult.Success(context)));
+            queries.Register<ResourceContentOnlineBatchQuery, ResourceContentOnlineBatch>(ResourceCatalogContract.ContentOnlineBatch, (query, _) =>
+            {
+                ResourceVersion version = new("v2", "v2", "v2", "Release", PreviewResourceGames, PreviewResourceLoaders, "", "")
+                { ProjectId = installed.Source.ProjectId, File = new("new.jar", "https://example.invalid/new.jar", 128, null, new('d', 128)) };
+                ResourceContentOnline update = new(null, "v1", [], null) { InstalledFiles = [installed], UpdateAvailable = true, UpdateVersion = version };
+                var matches = query.Files.Where(file => file.Name == installed.FileName).Select(file => new ResourceContentOnlineMatch(file, update)).ToArray();
+                return ValueTask.FromResult(XsrResult.Success(new ResourceContentOnlineBatch(matches)));
+            });
+            var commands = new XsrCommandRouterBuilder();
+            commands.Register<InstanceModEnabledCommand>(InstanceManagementContract.SetModEnabled, (_, _) => throw new InvalidOperationException());
+            commands.Register<ResourceContentUpdateCommand>(ResourceCatalogContract.UpdateContent, (_, _) => throw new InvalidOperationException());
+            var router = commands.Build(new NoopDispatchObserver());
+            MinecraftLibrarySnapshot library = new(1, [], Path.GetTempPath(),
+                [Instance("1.21.1 Fabric"), Instance("1.20.1 Forge"), Instance("26.1")], "1.21.1 Fabric", false);
             Page = new(Fixture.Shell, Fixture.Intents, queries.Build(new NoopDispatchObserver()), Fixture.Store, _ => { }, regionalPolicy: new("CN"), inlineTranslations: true);
+            Page.ConfigureInstallTargets(() => library, router);
+            Page.ConfigureDownloads(router, () => throw new InvalidOperationException(), Fixture.Feedback);
             Fixture.Controller.ResourcesPage = Page.Page;
             Fixture.Shell.Renderer.ReducedMotion = false;
             Emit(Fixture.Intents, "ui.navigation.community");
             Fixture.Shell.Render(new(1100, 700));
             AssertEqual(1, Reads.Count);
+        }
+
+        internal void CompleteDownloadOrder()
+        {
+            // Two providers answer out of order. Only a verified cross-reference
+            // moves the second Modrinth row ahead of the first.
+            var first = _projects["Preview00"] with
+            {
+                Slug = "iris", Downloads = 460_000, Sources = [new(ResourceProvider.Modrinth, "Preview00")]
+            };
+            var companion = first with
+            {
+                Id = "455508", Slug = "irisshaders", Downloads = 390_000,
+                Sources = [new(ResourceProvider.CurseForge, "455508")]
+            };
+            var single = _projects["Preview01"] with { Downloads = 650_000 };
+            ResourceProject[] mr = [single, first, _projects["Preview02"] with { Downloads = 382_000 },
+                _projects["Preview03"] with { Downloads = 240_000, Sources = [new(ResourceProvider.Modrinth, "Preview03")] },
+                _projects["Preview04"] with { Downloads = 130_000 }, _projects["Preview05"] with { Downloads = 51_000 }];
+            AssertEqual(ResourceProvider.Modrinth, Reads[4].Query.Provider!.Value);
+            AssertEqual(ResourceProvider.CurseForge, Reads[5].Query.Provider!.Value);
+            Reads[5].Reply.SetResult(XsrResult.Success(new ResourceSearchResult([companion], 1, 0) { HasMore = false }));
+            Reads[4].Reply.SetResult(XsrResult.Success(new ResourceSearchResult(mr, mr.Length, 0) { HasMore = false }));
         }
 
         internal void Complete(int readIndex, bool hasMore)
@@ -280,8 +368,11 @@ internal static partial class Program
             {
                 string id = "Preview" + index.ToString("D2", CultureInfo.InvariantCulture);
                 var project = new ResourceProject(id, PreviewResourceNames[index % PreviewResourceNames.Length] + " · " + (index + 1).ToString("D2", CultureInfo.InvariantCulture),
-                    "受控目录示例：展示资源检索、连续追加和失败重试。实际内容需从资源站确认。", "界面预览数据", 42000 + index * 1731, "https://example.invalid/resource-preview/" + id)
-                { Sources = [new(ResourceProvider.Modrinth, id)], Kind = ResourceKind.Mod };
+                    PreviewResourceDescriptions[index % PreviewResourceDescriptions.Length], "Nexa", 42000 + index * 1731, "https://example.invalid/resource-preview/" + id)
+                {
+                    Sources = index % 3 == 0 ? [new(ResourceProvider.Modrinth, id), new(ResourceProvider.CurseForge, (1000 + index).ToString(CultureInfo.InvariantCulture))]
+                        : [new(ResourceProvider.Modrinth, id)], Kind = ResourceKind.Mod
+                };
                 _projects[id] = project; return project;
             }).ToArray();
             Reads[readIndex].Reply.SetResult(XsrResult.Success(new ResourceSearchResult(projects, 60, page) { HasMore = hasMore }));

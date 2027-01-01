@@ -68,7 +68,12 @@ public sealed record ResourceTranslationQuery(ResourceReference Source, string O
 public sealed record ResourceTranslation(string? Description)
 { public string? Notice { get; init; } }
 public sealed record ResourceDownloadCommand(ResourceProvider Provider, string ProjectId, string VersionId, string DestinationDirectory, bool MirrorFirst = true)
-{ public bool Refresh { get; init; } public ResourceFile? ExpectedFile { get; init; } }
+{
+    public bool Refresh { get; init; }
+    public ResourceFile? ExpectedFile { get; init; }
+    public ResourcePackTarget? PackTarget { get; init; }
+}
+public sealed record ResourcePackTarget(string Root, string InstanceId, string GameVersion, ResourceKind Kind);
 
 public interface IResourceCatalogSource
 {
@@ -86,7 +91,11 @@ public sealed record ResourceDependency(string ProjectId, string? VersionId, str
 public sealed record ResourceInstanceQuery(string Root, string InstanceId, bool MirrorFirst = true);
 public sealed record ResourceInstalledFile(ResourceReference Source, string VersionId, string FileName, string Sha512, bool Enabled);
 public sealed record ResourceInstanceContext(string Game, string Loader, IReadOnlyList<ResourceInstalledFile> Installed, string? Notice)
-{ public string GameDirectory { get; init; } = ""; }
+{
+    public string GameDirectory { get; init; } = "";
+    public IReadOnlyList<ResourceModFileStamp> ModFiles { get; init; } = [];
+}
+public sealed record ResourceModFileStamp(string Name, long Size, long ModifiedUtcTicks);
 public sealed record ResourceModInstallCommand(ResourceReference Source, string? VersionId, ResourceInstanceQuery Instance)
 { public IReadOnlyList<ResourceReference> OptionalDependencies { get; init; } = []; public string? ExpectedPlanFingerprint { get; init; } }
 public sealed record ResourceModPlanQuery(ResourceModInstallCommand Command);

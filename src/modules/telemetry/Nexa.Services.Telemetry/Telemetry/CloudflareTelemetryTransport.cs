@@ -10,14 +10,18 @@ public sealed partial class CloudflareTelemetryTransport(HttpClient client, Func
 {
     private string? _lastFailure;
     private static readonly string[] CommonKeys = ["version", "os", "arch", "result"];
-    public int MaximumBatchSize => compactBatches?.Invoke() == true ? 2 : 4;
+    internal const int MaximumBodyBytes = 64 * 1024;
+    public int MaximumBatchSize => compactBatches?.Invoke() == true ? 2 : 10;
 
     public async Task<bool> SendAsync(IReadOnlyList<TelemetryEvent> batch, CancellationToken cancellationToken = default)
     {
         if (batch.Count is 0 or > 50 || batch.Any(item => !IsAllowed(item))) return Failure("遥测批次未发送：事件格式未通过本地校验。");
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://nexa-telemetry.pcln.workers.dev/v1/events");
+        request.Options.Set(Logging.DiagnosticHttpHandler.TelemetryUpload, true);
         request.Headers.UserAgent.ParseAdd("NexaCL/2.0 (+" + LauncherRepository.Url + ")");
         request.Content = new StringContent(TelemetryService.SerializeBatch(batch), Encoding.UTF8);
+        if (request.Content.Headers.ContentLength > MaximumBodyBytes)
+            return Failure("遥测批次未发送：事件过大。");
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)

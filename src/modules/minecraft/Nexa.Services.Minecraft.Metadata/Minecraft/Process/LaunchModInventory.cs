@@ -20,12 +20,17 @@ public static partial class LaunchModInventoryReader
     internal static Task<LaunchModInventory> ReadSubsetAsync(string directory, IReadOnlySet<string> names, CancellationToken token)
         => ReadDirectoryCoreAsync(directory, names, token);
 
+    // Management needs loader IDs to choose pages, never content identities.
+    // Keep this path separate from launch, dependency graphs and installation.
+    internal static Task<LaunchModInventory> ReadForNavigationAsync(string gameDirectory, CancellationToken token) =>
+        ReadDirectoryCoreAsync(Path.Combine(gameDirectory, "mods"), null, token, navigationOnly: true);
+
     // Local install diagnostics only. Keep filenames out of the launch inventory and its wire contract.
     internal static Task<LaunchModInventory> ReadForInstallAsync(string directory, Dictionary<string, string> fileDigests, CancellationToken token)
         => ReadDirectoryCoreAsync(directory, null, token, fileDigests);
 
     private static async Task<LaunchModInventory> ReadDirectoryCoreAsync(string directory, IReadOnlySet<string>? includedNames, CancellationToken token,
-        Dictionary<string, string>? fileDigests = null)
+        Dictionary<string, string>? fileDigests = null, bool navigationOnly = false)
     {
         List<LaunchModIdentity> mods = []; int unknown = 0, files = 0, archives = 0; bool complete = true;
         var budget = new ArchiveReadBudget(16 * 1024 * 1024);
@@ -36,12 +41,22 @@ public static partial class LaunchModInventoryReader
         {
             token.ThrowIfCancellationRequested();
             if (++archives > 2048 || mods.Count >= 4096) { complete = false; return; }
-            using var hash = SHA256.Create();
-            await using var hashStream = new CryptoStream(Stream.Null, hash, CryptoStreamMode.Write, leaveOpen: true);
-            await ArchiveReadBudget.CopyAsync(input, hashStream, input.Length, 256L * 1024 * 1024, hashBudget, token).ConfigureAwait(false);
-            await hashStream.FlushFinalBlockAsync(token).ConfigureAwait(false);
-            string digest = Convert.ToHexString(hash.Hash!);
-            if (depth == 0) topLevelDigest = digest;
+            string? digest = null;
+            if (navigationOnly)
+            {
+                // Account the same archive sizes even though we seek straight to the
+                // central directory and only inflate the bounded manifest entries.
+                hashBudget.Consume(input.Length);
+            }
+            else
+            {
+                using var hash = SHA256.Create();
+                await using var hashStream = new CryptoStream(Stream.Null, hash, CryptoStreamMode.Write, leaveOpen: true);
+                await ArchiveReadBudget.CopyAsync(input, hashStream, input.Length, 256L * 1024 * 1024, hashBudget, token).ConfigureAwait(false);
+                await hashStream.FlushFinalBlockAsync(token).ConfigureAwait(false);
+                digest = Convert.ToHexString(hash.Hash!);
+                if (depth == 0) topLevelDigest = digest;
+            }
             input.Position = 0;
             using var zip = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
             string? format = Formats.FirstOrDefault(name => zip.GetEntry(name) is not null);

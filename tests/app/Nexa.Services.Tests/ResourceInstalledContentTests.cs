@@ -97,10 +97,26 @@ internal static partial class Program
         }
         public Task<ResourceVersion?> ReadVersionAsync(ResourceDownloadCommand command, CancellationToken token) => Task.FromResult<ResourceVersion?>(null);
     }
+    private sealed class OverlappingJars(HttpMessageHandler next) : DelegatingHandler(next)
+    {
+        private readonly TaskCompletionSource _both = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _started;
+        internal bool Overlapped => _both.Task.IsCompletedSuccessfully;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith(".jar", StringComparison.Ordinal))
+            {
+                if (Interlocked.Increment(ref _started) == 2) _both.TrySetResult();
+                await _both.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+            }
+            return await base.SendAsync(request, token);
+        }
+    }
+
     private static async ValueTask ResourceModInstallationVerifiesActualDependenciesBeforeImport()
     {
         await ResourceLocalDependencyReuseAsync();
-        foreach (string scenario in new[] { "complete", "aliases", "missing", "old", "stale-plan" })
+        foreach (string scenario in new[] { "complete", "aliases", "missing", "old", "stale-plan", "bad-hash" })
         {
             string root = CreateTempDirectory();
             try
@@ -111,19 +127,22 @@ internal static partial class Program
                 { ProjectId = id, File = new(id + ".jar", "https://cdn.modrinth.com/data/" + id + ".jar", bytes.Length, null, Convert.ToHexString(SHA512.HashData(bytes))), Dependencies = dependencies };
                 var versions = scenario == "missing" ? new[] { Version("A", a) } : new[] { Version("A", a, new ResourceDependency("B", "B1", "required")), Version("B", b, new ResourceDependency("A", "A1", "required")) };
                 var source = new DependencyCatalog(versions); List<string> order = [];
+                if (scenario == "bad-hash") a[10] ^= 1;
                 TaskCenterService? observedTasks = null;
-                using var http = new HttpClient(new ResourceHttp(request =>
+                var respond = new ResourceHttp(request =>
                 {
                     string path = request.RequestUri!.AbsolutePath;
                     if (path.EndsWith(".jar", StringComparison.Ordinal))
                     {
                         var parent = observedTasks!.ReadEntries().Single();
                         AssertEqual(TaskCenterEntryState.Running, parent.State); AssertEqual(versions.Length, parent.TotalFiles);
-                        order.Add(Path.GetFileName(path));
+                        lock (order) order.Add(Path.GetFileName(path));
                         return new(HttpStatusCode.OK) { Content = new ByteArrayContent(path.EndsWith("A.jar", StringComparison.Ordinal) ? a : b) };
                     }
                     return new(HttpStatusCode.OK) { Content = new StringContent(path.EndsWith("version_files", StringComparison.Ordinal) ? "{}" : "{\"data\":{\"exactMatches\":[]}}") };
-                }));
+                });
+                var barrier = scenario == "complete" ? new OverlappingJars(respond) : null;
+                using var http = new HttpClient((HttpMessageHandler?)barrier ?? respond);
                 var builder = new XsrStateStoreBuilder(); DownloadService.DeclareState(builder); TaskCenterStateContract.DeclareState(builder);
                 var store = builder.Build(); var tasks = new TaskCenterService(store); using var downloads = new DownloadService(store);
                 observedTasks = tasks;
@@ -134,12 +153,15 @@ internal static partial class Program
                 {
                     var request = new ResourceModInstallCommand(new(ResourceProvider.Modrinth, "A"), "A1", new(root, "fixture", false));
                     var reviewed = await new ResourceDependencyPlanner(source).PlanAsync(request, new("1.21.1", "fabric", [], null), default);
+                    AssertEqual(scenario == "missing" ? "A" : "B,A", string.Join(',', reviewed.Select(v => v.ProjectId)));
                     await service.InstallAsync(request with { ExpectedPlanFingerprint = scenario == "stale-plan" ? "stale" : ResourceInstallPlanIdentity.Fingerprint(reviewed) }, default);
                 }
                 catch (IOException) { failed = true; }
                 bool succeeds = scenario is "complete" or "aliases";
                 AssertEqual(!succeeds, failed);
-                AssertEqual(scenario == "stale-plan" ? "" : scenario == "missing" ? "A.jar" : "B.jar,A.jar", string.Join(',', order));
+                if (barrier is not null) AssertTrue(barrier.Overlapped);
+                if (scenario == "bad-hash") AssertTrue(order.Contains("A.jar"));
+                else AssertEqual(scenario == "stale-plan" ? "" : scenario == "missing" ? "A.jar" : "A.jar,B.jar", string.Join(',', order.Order(StringComparer.Ordinal)));
                 AssertEqual(succeeds, File.Exists(Path.Combine(instance, "mods", "A.jar")));
                 AssertEqual(succeeds, File.Exists(Path.Combine(instance, "mods", "B.jar")));
                 AssertFalse(Directory.EnumerateDirectories(root, ".nexa-resource-*").Any());
@@ -191,7 +213,7 @@ internal static partial class Program
                     return new(HttpStatusCode.OK) { Content = new StringContent("{}") };
                 AssertEqual(HttpMethod.Get, request.Method);
                 string name = Path.GetFileName(request.RequestUri.AbsolutePath);
-                requests.Add(name);
+                lock (requests) requests.Add(name);
                 onTransfer?.Invoke();
                 return new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes[name]) };
             }));
@@ -218,7 +240,7 @@ internal static partial class Program
             AssertEqual(0, await Install("103"));
             AssertTrue(tasks.ReadEntries().Any(e => e.State == TaskCenterEntryState.Finished && e.Detail.Contains("已安装", StringComparison.Ordinal)));
             AssertEqual(1, await Install("Third", ResourceProvider.Modrinth));
-            AssertEqual("shared.jar,first.jar,second.jar,third.jar", string.Join(',', requests));
+            AssertEqual("first.jar,second.jar,shared.jar,third.jar", string.Join(',', requests.Order(StringComparer.Ordinal)));
             AssertFalse(File.Exists(original));
             AssertEqual(modified, File.GetLastWriteTimeUtc(renamed));
             AssertTrue((await File.ReadAllBytesAsync(renamed)).SequenceEqual(bytes["shared.jar"]));

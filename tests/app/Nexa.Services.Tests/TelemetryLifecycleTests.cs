@@ -16,13 +16,17 @@ internal static partial class Program
     private sealed class PrivacyEventRecorder : HttpMessageHandler
     {
         public List<(string Name, string Level)> Events { get; } = [];
+        public List<string> Metrics { get; } = [];
+        public List<int> Payloads { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             AssertEqual(HttpMethod.Post, request.Method);
             AssertEqual("https://nexa-telemetry.pcln.workers.dev/v1/events", request.RequestUri!.AbsoluteUri);
             AssertTrue(request.Headers.Authorization is null && !request.Headers.Contains("Cookie"));
-            using var body = JsonDocument.Parse(await request.Content!.ReadAsByteArrayAsync(token));
+            byte[] payload = await request.Content!.ReadAsByteArrayAsync(token);
+            Payloads.Add(payload.Length);
+            using var body = JsonDocument.Parse(payload);
             foreach (var item in body.RootElement.EnumerateArray())
             {
                 AssertEqual(4, item.EnumerateObject().Count());
@@ -36,10 +40,59 @@ internal static partial class Program
                     AssertEqual(4, properties.EnumerateObject().Count());
                     AssertTrue(properties.EnumerateObject().All(field => field.Name is "version" or "os" or "arch" or "result"));
                 }
+                if (name == "diagnostic.metric")
+                    Metrics.Add(item.GetProperty("properties").GetProperty("metric").GetString()!);
                 Events.Add((name, level));
             }
             return new(HttpStatusCode.NoContent);
         }
+    }
+
+    private static async ValueTask TelemetryDoesNotSampleItself()
+    {
+        var schema = LauncherDefaults.CreateSchema();
+        var builder = new XsrStateStoreBuilder();
+        SettingsService.DeclareState(builder, schema);
+        TelemetryService.DeclareState(builder);
+        var store = builder.Build();
+        var settings = new SettingsService(store, schema, new InMemorySettingsPort());
+        using var telemetry = new TelemetryService(store);
+        var log = CreateLogService();
+        using var recorder = new PrivacyEventRecorder();
+        using var client = new HttpClient(new DiagnosticHttpHandler(log, recorder));
+        bool compact = false;
+        var transport = new CloudflareTelemetryTransport(client, () => compact);
+        await using var session = new LauncherTelemetrySession(telemetry, settings, transport, log, "2.0.0.alpha.38");
+        log.AddSink(session);
+        AssertEqual(1, recorder.Payloads.Count);
+        for (int tick = 0; tick < 12; tick++)
+        {
+            AssertTrue(await session.UploadPeriodAsync(default) > 0);
+            AssertEqual(1, telemetry.PendingCount); // The upload metric is for the next cycle.
+        }
+        AssertEqual(13, recorder.Payloads.Count);
+        AssertEqual(12, recorder.Metrics.Count(name => name == "telemetry.response.ms"));
+        AssertFalse(recorder.Metrics.Contains("network.request.ms"));
+        session.OnOperation("HTTP", TimeSpan.FromMilliseconds(123), true);
+        compact = true;
+        int before = recorder.Payloads.Count;
+        int sent = await session.UploadPeriodAsync(default);
+        AssertEqual((sent + 1) / 2, recorder.Payloads.Count - before);
+        AssertEqual(1, recorder.Metrics.Count(name => name == "network.request.ms"));
+        AssertEqual(2, telemetry.PendingCount);
+
+        // Accepted symbol names can expand substantially when escaped in JSON.
+        compact = false;
+        for (int i = 0; i < 8; i++)
+            session.RecordError("launch", "error", "System.InvalidOperationException\n" +
+                string.Join('\n', Enumerable.Range(0, 32).Select(n => $" at Nexa.Load{i}_{n}{new string('<', 192)}()")));
+        int buffered = telemetry.PendingCount;
+        AssertEqual(10, buffered);
+        before = recorder.Payloads.Count;
+        while (telemetry.PendingCount > 0) AssertTrue(await telemetry.FlushAsync(transport) > 0);
+        AssertTrue(recorder.Payloads.Count > before + 1);
+        AssertTrue(recorder.Payloads.All(size => size <= 65536));
+        AssertEqual(8, recorder.Events.Count(item => item.Name == "diagnostic.error"));
     }
 
     private static async ValueTask TelemetryPrivacyUsesOnlyTheSelectedTier()

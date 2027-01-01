@@ -22,6 +22,7 @@ internal sealed partial class ResourcesPageController
     private string? _catalogMetricPinnedKey;
     private double _catalogMetricPinOffset;
     private int _catalogColumns = 1;
+    private bool _catalogTiles;
     private double _catalogCardWidth;
     private double _catalogViewportWidth, _catalogViewportHeight;
     private double EffectiveCatalogHeight => _catalogVirtualMetrics.ItemHeight > 0 ? _catalogVirtualMetrics.ItemHeight : CatalogRowHeight;
@@ -31,9 +32,22 @@ internal sealed partial class ResourcesPageController
 
     private void InitializeCatalogVirtualMetrics()
     {
-        _shell.Renderer.RegisterVirtualLayout(_entities["ResourceList"], new(DesktopResourcesText.Metric("virtual").MinWidth!.Value,
-            CatalogRowHeight, CatalogRowSpacing, RealizationLimit: CatalogAttachedRows, SupportsThemeMetrics: true,
-            Kind: XsrUiVirtualLayoutKind.Waterfall));
+        var size = DesktopResourcesText.Metric(_catalogTiles ? "virtual" : "list");
+        _shell.Renderer.RegisterVirtualLayout(_entities["ResourceList"], new(size.MinWidth ?? 0,
+            size.Height!.Value, size.Spacing, RealizationLimit: CatalogAttachedRows, SupportsThemeMetrics: true,
+            Kind: _catalogTiles ? XsrUiVirtualLayoutKind.Waterfall : XsrUiVirtualLayoutKind.List));
+    }
+
+    private void ToggleCatalogLayout()
+    {
+        _catalogTiles = !_catalogTiles;
+        WorkspaceResource(("viewLabel", DesktopResourcesText.Raw(_catalogTiles ? "layout.list" : "layout.grid")),
+            ("viewIcon", _catalogTiles ? "nexa/rows" : "nexa/tiles"));
+        // Reproject the retained facts. Do not restart the page cursor, filters,
+        // instance scan or install queue when the user changes presentation.
+        DestroyVirtualRows();
+        InitializeCatalogVirtualMetrics();
+        if (_result is not null) ReconcileVirtualRows();
     }
 
     private bool UpdateCatalogVirtualMetrics(XsrUiEntityId list)
@@ -56,10 +70,10 @@ internal sealed partial class ResourcesPageController
         int limit = next.RealizationLimit;
         int visibleLines = Math.Max(1, (int)Math.Ceiling(viewportHeight / (next.ItemHeight + next.Spacing)) + 1);
         int maximumColumns = Math.Clamp(limit / visibleLines, 1, 12);
-        int columns = next.HasColumnsOverride ? Math.Clamp(next.Columns, 1, maximumColumns)
+        int columns = !_catalogTiles ? 1 : next.HasColumnsOverride ? Math.Clamp(next.Columns, 1, maximumColumns)
             : Math.Clamp((int)Math.Floor((width + next.Spacing) / (next.ItemWidth + next.Spacing)), 1, maximumColumns);
         double cardWidth = Math.Max(1, (width - next.Spacing * (columns - 1)) / columns);
-        if (next.HasItemWidthOverride) cardWidth = Math.Min(cardWidth, next.ItemWidth);
+        if (_catalogTiles && next.HasItemWidthOverride) cardWidth = Math.Min(cardWidth, next.ItemWidth);
         bool changed = next.ItemHeight != EffectiveCatalogHeight || next.Spacing != EffectiveCatalogSpacing
             || columns != _catalogColumns || Math.Abs(cardWidth - EffectiveCatalogWidth) > .01;
         int previousColumns = _catalogColumns;
@@ -103,10 +117,8 @@ internal sealed partial class ResourcesPageController
     private void ReconcileVirtualRows()
     {
         if (_result is null) return;
-        var installed = _hideInstalled && _context is not null
-            ? _context.Installed.Select(file => file.Source).ToHashSet() : null;
         var next = _result.Projects.Where(project => !_hideLibraries || project.Kind != ResourceKind.Mod || !project.IsLibrary)
-            .Where(project => project.Kind != ResourceKind.Mod || installed is null || !installed.Overlaps(project.Sources)).ToArray();
+            .Where(project => project.Kind != ResourceKind.Mod || !_hideInstalled || !project.Sources.Any(_installed.ContainsKey)).ToArray();
         bool changed = !_projectProjection.Select(CatalogProjectKey).SequenceEqual(next.Select(CatalogProjectKey), StringComparer.Ordinal);
         _projectProjection.Clear(); _projectProjection.AddRange(next);
         var retained = _result.Projects.Select(CatalogProjectKey).ToHashSet(StringComparer.Ordinal);
@@ -218,6 +230,7 @@ internal sealed partial class ResourcesPageController
                 _resourceDynamic.Move(_catalogEmpty, list);
             }
             _windowStart = start; _windowEnd = end; _windowDirty = false;
+            _checkVisibleFiles = true;
             _shell.Tree.MarkDirty(list, XsrUiDirtyKinds.Layout);
         }
         foreach (var row in _attachedRows) ActivateRowMedia(row);
@@ -229,7 +242,8 @@ internal sealed partial class ResourcesPageController
         while (_catalogRowNames.TryGetValue(name, out var owner) && owner != key)
             name = ResourceIdentity(project.Id) + "." + (suffix++).ToString(CultureInfo.InvariantCulture);
         _catalogRowNames[name] = key;
-        var row = AppendResource(_entities["ResourceRowParking"], "ResourceProject.d.nxml", new()
+        var action = QuickCaption(project);
+        var row = AppendResource(_entities["ResourceRowParking"], _catalogTiles ? "ResourceProject.d.nxml" : "ResourceProjectList.d.nxml", new()
         {
             ["height"] = Number(EffectiveCatalogHeight),
             ["width"] = Number(EffectiveCatalogWidth),
@@ -240,9 +254,11 @@ internal sealed partial class ResourcesPageController
             ["metadata"] = "",
             ["icon"] = project.Kind switch { ResourceKind.Mod => DesktopResourcesText.Raw("icon-mod"), ResourceKind.Shader => DesktopResourcesText.Raw("icon-shader"), _ => DesktopResourcesText.Raw("icon-package") },
             ["details"] = "ResourceDetails." + name,
-            ["downloadCaption"] = L(project.Kind == ResourceKind.Modpack ? DesktopResourcesText.Raw("modpack.install") : DesktopResourcesText.Raw("copy.4673a2306165")),
+            ["downloadCaption"] = action.Caption,
+            ["downloadIcon"] = action.Icon,
             ["download"] = "ResourceQuickDownload." + name,
             ["installError"] = "ResourceInstallError." + name,
+            ["inlineStatus"] = "false",
             ["installStatus"] = "",
             ["installReady"] = "true",
             ["installFailed"] = "false",
@@ -287,7 +303,7 @@ internal sealed partial class ResourcesPageController
         row.Project = project; row.Language = language; row.CaptionStamp = _resourceCaptionStamp;
         ProjectModStatus(row);
         string count = FormatDownloads(Math.Max(0, ResourceCaptions.DownloadCount(_functionPatches.Runtime, _functionPatches.DownloadCount, project.Downloads)));
-        ReloadResource(row.Row, ("downloadCaption", L(project.Kind == ResourceKind.Modpack ? DesktopResourcesText.Raw("modpack.install") : DesktopResourcesText.Raw("copy.4673a2306165"))), ("title", ProjectTitle(DesktopResourceText.Name(project, _store))), ("description", DesktopResourceText.Description(project, _store)),
+        ReloadResource(row.Row, ("title", ProjectTitle(DesktopResourceText.Name(project, _store))), ("description", DesktopResourceText.Description(project, _store)),
             ("metadata", ResourceFormat("ProjectMetadata", ("source", project.SourceLabel), ("author", project.Author), ("downloads", count))));
     }
 

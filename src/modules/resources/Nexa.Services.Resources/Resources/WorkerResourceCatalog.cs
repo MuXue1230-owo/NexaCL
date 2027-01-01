@@ -49,6 +49,8 @@ internal sealed partial class WorkerResourceCatalog(ResourceProviderHttp http, F
         }
         catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.Forbidden)
         { throw new IOException("当前资源目录尚未启用该来源。", e); }
+        catch (HttpRequestException e) when (e.StatusCode is { } code)
+        { throw new IOException($"资源目录暂时不可用（HTTP {(int)code}），请稍后重试。", e); }
         catch (HttpRequestException e) { throw new IOException("暂时无法连接资源目录。", e); }
         try
         {

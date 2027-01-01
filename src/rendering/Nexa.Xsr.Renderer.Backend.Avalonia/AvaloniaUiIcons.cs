@@ -29,6 +29,8 @@ internal static class AvaloniaUiIcons
         ["nexa/radio"] = ["M3 12a9 9 0 1 1 18 0 9 9 0 1 1-18 0"],
         ["nexa/landscape"] = ["M2 19 9 7l5 8 3-5 5 9Z", "m6 12 3 1 2-2M16 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0"],
         ["nexa/idea"] = ["M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9Z", "M10 21h4M12 17v-6M9 9l3 2 3-2"],
+        ["nexa/tiles"] = ["M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"],
+        ["nexa/rows"] = ["M4 5h1M4 12h1M4 19h1M9 5h11M9 12h11M9 19h11"],
         ["nexa/search"] = ["M17 10a7 7 0 1 0-14 0 7 7 0 1 0 14 0M15 15l6 6"],
         ["nexa/arrow-up"] = ["M5 11l7-7 7 7M12 5v15"],
         ["nexa/reset"] = ["M4 10a8.2 8.2 0 1 1 .5 6", "M4 4v6h6"],

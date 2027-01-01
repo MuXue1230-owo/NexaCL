@@ -6,6 +6,7 @@
         <Text Content="{data name}" Localize="false" MaxLines="1" TrimOverflow="true" Class="resource-base resource-version-title" />
         <Text Content="{data metadata}" Localize="false" MaxLines="2" TrimOverflow="true" Class="resource-base resource-version-metadata" />
       </StackPanel>
+      <Button Key="{data save}" Content="{data saveCaption}" Localize="false" Icon="nexa/folder-open" IsVisible="{data canSave}" Command="ui.resources.action" Class="resource-base resource-button capsule resource-icon-button" Label="{data saveCaption}" />
       <Button Key="{data download}" Content="{data downloadCaption}" Localize="false" Icon="{data downloadIcon}" Command="ui.resources.action" Class="resource-base resource-button capsule resource-icon-button" Label="{data downloadCaption}" />
     </StackPanel>
   </StackPanel>

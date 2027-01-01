@@ -1,5 +1,26 @@
 <nxml-page>
   <Page>
+    <Node Recipe="Text" Kind="ResourceTerm" Key="target.current" Content="当前版本" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="target.choose" Content="选择实例" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="target.follow" Content="跟随启动页" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="target.download" Content="仅下载" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="target.search" Content="搜索实例" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="target.game" Content="搜索版本" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="target.read" Content="读取实例中…" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="target.install" Content="安装" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="target.enable" Content="启用" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="target.update" Content="更新" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="target.enabled" Content="已启用" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="target.updated" Content="已更新" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="target.save" Content="另存为" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="target.sort" Content="下载量" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="target.pack-missing" Content="未找到匹配此实例的 ZIP 版本，可在详情中另存为。" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="target.changed" Content="安装目标已变更，请重新选择。" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="target.review" Content="查看版本" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="target.changing" Content="正在更新…" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="target.enabling" Content="正在启用…" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="layout.grid" Content="切换到卡片视图" />
+    <Node Recipe="Text" Kind="ResourceTerm" Key="layout.list" Content="切换到列表视图" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="filter.installed" Content="隐藏已有" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="filter.libraries" Content="隐藏前置" />
     <Node Recipe="Text" Kind="ResourceTerm" Key="list-end" Content="没有啦~" />

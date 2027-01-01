@@ -1,6 +1,6 @@
 <nxml-dynamic>
   <StackPanel Key="ResourceDetailTools" Class="resource-row resource-detail-facts">
     <Text Content="{data info}" Localize="false" MaxLines="1" TrimOverflow="true" Class="resource-base resource-detail-info" />
-    <Text Content="NexaUnifiedSource" Localize="false" Class="resource-base resource-detail-credit" />
+    <Text Content="{data sourceCaption}" Localize="false" Class="resource-base resource-detail-credit" />
   </StackPanel>
 </nxml-dynamic>

@@ -107,7 +107,8 @@ public sealed class ResourceIconService : IDisposable
         {
             if (!ProviderEnabled(live ? ResourceProvider.CurseForge : ResourceProvider.Modrinth) ||
                 !AllowedRedirect(current, mirror) || live != new Uri(current).Host.EndsWith(".forgecdn.net", StringComparison.Ordinal)) return null;
-            using var request = new HttpRequestMessage(HttpMethod.Get, current);
+            using var request = new HttpRequestMessage(HttpMethod.Get, current)
+            { Version = System.Net.HttpVersion.Version20, VersionPolicy = HttpVersionPolicy.RequestVersionOrLower };
             if (live) request.Headers.CacheControl = new() { NoStore = true };
             request.Headers.UserAgent.ParseAdd("NexaCL/2.0 (https://github.com/MuXue1230-owo/NexaCL)");
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);

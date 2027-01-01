@@ -160,16 +160,18 @@ internal static partial class Program
             fixture.Shell.Stage.Navigation.Replace(page.Page); fixture.Shell.Renderer.ReducedMotion = true;
             fixture.Shell.Render(new(760, 500));
             var scene = fixture.Shell.Render(new(760, 500));
-            AssertFalse(scene.Nodes.Any(n => n.Text == "MCIM"));
+            string catalog = provider == ResourceProvider.CurseForge ? "MCIM" : "NexaUnifiedSource";
+            AssertEqual(catalog, FindByKey(fixture.Shell, scene, "ResourceSource").Text);
+            AssertFalse(scene.Nodes.Any(n => n.IsClickable && n.Text == "MCIM"));
             void Press(string key)
             {
                 Emit(fixture.Intents, "ui.resources.action", page.Find(key));
                 scene = fixture.Shell.Render(new(760, 500));
             }
             Press("ResourceDetails.ABC123");
-            AssertEqual(offered, scene.Nodes.Any(n => n.Text == "MCIM"));
+            AssertEqual(offered, scene.Nodes.Any(n => n.Entity == page.Find("ResourceSourceMirror") && n.IsClickable && n.Text == "MCIM"));
             AssertTrue(scene.Nodes.Any(n => n.Entity == page.Find("ResourceSourceOriginal") && n.Text == provider.ToString()));
-            AssertTrue(scene.Nodes.Any(n => n.Text == "NexaUnifiedSource"));
+            AssertTrue(scene.Nodes.Any(n => n.Text == catalog && !n.IsClickable));
             Press("ResourceDownload.V1");
             AssertFalse(downloads[^1].MirrorFirst);
             if (offered)
@@ -390,7 +392,7 @@ internal static partial class Program
         var body = FindByKey(fixture.Shell, scene, "ResourceProject.Valid123.Body");
         AssertTrue(body.Rect.X > card.Rect.X);
         AssertTrue(body.Rect.X + body.Rect.Width < card.Rect.X + card.Rect.Width);
-        AssertClose(168, card.Rect.Height);
+        AssertClose(DesktopResourcesText.Metric("list").Height!.Value, card.Rect.Height);
         Emit(fixture.Intents, "ui.resources.action", page.Find("ResourceCurrentInstance"));
         scene = fixture.Shell.Render(new(1000, 650));
         AssertEqual("1.21.1", source.Last!.GameVersion);

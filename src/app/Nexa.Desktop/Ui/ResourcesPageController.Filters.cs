@@ -129,8 +129,9 @@ internal sealed partial class ResourcesPageController
         _filterOverlay = AppendResource(_entities["ResourceOverlaySlot"], "ResourceFilterDropdown.d.nxml", new()
         {
             ["height"] = Number(Math.Min(metric.MaxHeight!.Value, Math.Max(metric.Height!.Value, _shell.Renderer.Viewport.Height - metric.Margin.Left))),
-            ["searchable"] = Flag(kind == "Game"),
-            ["anchor"] = "Resource" + kind,
+            ["searchable"] = Flag(kind is "Game" or "CurrentInstance"),
+            ["searchLabel"] = L(DesktopResourcesText.Raw(kind == "CurrentInstance" ? "target.search" : "target.game")),
+            ["anchor"] = kind == "CurrentInstance" ? "ResourceTargetAnchor" : "Resource" + kind,
             ["indicator"] = "true"
         });
         var names = new Dictionary<string, XsrUiEntityId>(StringComparer.Ordinal);
@@ -140,7 +141,12 @@ internal sealed partial class ResourcesPageController
         _actions[_filterOverlay] = () => CloseFilter(true);
         _actions[names["ResourceFilterDismiss"]] = () => CloseFilter(true);
         _filterActions.Add(_filterOverlay); _filterActions.Add(names["ResourceFilterDismiss"]);
-        if (kind == "Game")
+        if (kind == "CurrentInstance")
+        {
+            RefreshTargetOptions(true);
+            _shell.Renderer.Focus(_filterSearch, showIndicator: false);
+        }
+        else if (kind == "Game")
         {
             _gameFilterDraft = ""; _gameFilterRevision = -1;
             if (_resourceCatalogCommands?.TryResolve(InstallCatalogRoutes.Read, out var route) == true)
@@ -197,7 +203,8 @@ internal sealed partial class ResourcesPageController
                 WorkspaceResource(("status", L(DesktopResourcesText.Raw("copy.088ef6d8a832"))));
         }
         if (_openFilterKind == "Game") RefreshGameOptions();
-        if (_filterOverlay.IsAssigned) FitFilterHeight(searchable: _openFilterKind == "Game");
+        if (_openFilterKind == "CurrentInstance") RefreshTargetOptions(false);
+        if (_filterOverlay.IsAssigned) FitFilterHeight(searchable: _openFilterKind is "Game" or "CurrentInstance");
     }
 
     private void RefreshGameOptions()

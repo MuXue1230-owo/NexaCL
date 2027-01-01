@@ -11,7 +11,7 @@ internal sealed class ChineseResourceIndex
     private readonly Dictionary<string, Entry> _mr = new(StringComparer.OrdinalIgnoreCase), _cf = new(StringComparer.OrdinalIgnoreCase);
     private ChineseResourceIndex()
     {
-        using var stream = typeof(ChineseResourceIndex).Assembly.GetManifestResourceStream("Nexa.Services.Resources.ChineseNames.json")!;
+        using var stream = typeof(ResourceProject).Assembly.GetManifestResourceStream("Nexa.Services.Resources.ChineseNames.json")!;
         using var document = JsonDocument.Parse(stream);
         _entries = document.RootElement.EnumerateArray().Select(row => new Entry(row[0].GetInt32(), row[1].GetString()!, row[2].GetString()!, row[3].GetString()!)).ToArray();
         _entries = _entries.OrderBy(entry => entry.Name.Length).ThenBy(entry => entry.Wiki).ToArray();
@@ -34,21 +34,6 @@ internal sealed class ChineseResourceIndex
     {
         var map = (project.Sources.Count == 0 ? ResourceProvider.Modrinth : project.Sources[0].Provider) == ResourceProvider.CurseForge ? _cf : _mr;
         return map.TryGetValue(project.Slug, out var entry) ? project with { ChineseName = entry.Name, WikiId = entry.Wiki } : project;
-    }
-    internal bool SameProject(ResourceProject left, ResourceProject right)
-    {
-        if (left.Sources.Count == 0 || right.Sources.Count == 0 || left.Sources[0].Provider == right.Sources[0].Provider) return false;
-        var mr = left.Sources[0].Provider == ResourceProvider.Modrinth ? left : right;
-        var cf = left.Sources[0].Provider == ResourceProvider.CurseForge ? left : right;
-        return _mr.TryGetValue(mr.Slug, out var entry) && entry.CurseForge.Length > 0 && string.Equals(entry.CurseForge, cf.Slug, StringComparison.OrdinalIgnoreCase);
-    }
-    internal string MergeKey(ResourceProject project)
-    {
-        if (project.Sources.Count == 0) return "unknown:" + project.Id;
-        var source = project.Sources[0];
-        var map = source.Provider == ResourceProvider.Modrinth ? _mr : _cf;
-        return map.TryGetValue(project.Slug, out var entry) && entry.CurseForge.Length > 0 && entry.Modrinth.Length > 0
-            ? "pair:" + entry.CurseForge + "\0" + entry.Modrinth : source.Provider + ":" + source.ProjectId;
     }
     internal Entry[] Find(string query)
     {

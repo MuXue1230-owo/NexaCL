@@ -1,0 +1,3 @@
+<nxml-dynamic>
+  <Button Key="{data key}" Content="{data title}" Icon="{data indicator}" Label="{data title}" Localize="false" MaxLines="1" TrimOverflow="true" Selected="{data selected}" Command="ui.resources.action" Class="resource-filter-option" />
+</nxml-dynamic>

@@ -131,6 +131,15 @@ internal static class ResourceCases
             throw new InvalidDataException("Native dependency plan/install lost its admitted version.");
         string mods = Path.Combine(context.Value.GameDirectory, "mods"); var file = new FileInfo(Path.Combine(mods, "native-1.jar"));
         if (!file.Exists || Hash(await File.ReadAllBytesAsync(file.FullName, token)) != Hash(FirstJar)) throw new InvalidDataException("Native mod installation lost verified bytes.");
+        var inventory = await client.QueryResourceInstanceQueryAsync(new(root, "native-fabric"), token);
+        if (!inventory.IsSuccess || inventory.Value!.ModFiles.Single() != new ResourceModFileStamp(file.Name, file.Length, file.LastWriteTimeUtc.Ticks))
+            throw new InvalidDataException("Native resource context did not preserve file stamps.");
+        // A typed pack target may never redirect a JAR through the ordinary directory picker.
+        var wrongKind = command with { PackTarget = new(root, "native-fabric", "1.20.1", ResourceKind.ResourcePack),
+            ExpectedFile = plan.Value.Versions.Single().File, DestinationDirectory = "" };
+        if ((await client.DispatchResourceDownloadCommandAsync(wrongKind, token)).IsSuccess ||
+            File.Exists(Path.Combine(context.Value.GameDirectory, "resourcepacks", file.Name)))
+            throw new InvalidDataException("An invalid resource pack reached the game directory.");
         var query = new ResourceContentOnlineQuery(instance, "mods", file.Name, file.Length, file.LastWriteTimeUtc.Ticks) { Refresh = true, WaitForRefresh = true };
         var online = await client.QueryResourceContentOnlineQueryAsync(query, token);
         if (!online.IsSuccess || online.Value!.InstalledVersion != "1.0" || online.Value.UpdateVersion?.Id != "NativeV2")

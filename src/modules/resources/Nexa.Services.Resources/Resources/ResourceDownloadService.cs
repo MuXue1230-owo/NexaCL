@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using Nexa.Services.Downloads;
+using Nexa.Services.Minecraft;
+using Nexa.Services.Minecraft.Install;
 using Nexa.Services.Tasks;
 
 namespace Nexa.Services.Resources;
@@ -45,19 +47,30 @@ public sealed class ResourceDownloadService(IResourceCatalogSource catalog, Down
             if (!LiveCatalog && command.Provider == ResourceProvider.CurseForge && catalog is not (WorkerResourceCatalog or CurseForgeResourceCatalog))
                 throw new IOException(ResourceCatalogGateway.Unavailable);
             ResourceFile? file;
+            ResourceVersion? packVersion = null;
             string? mirror = null;
             if (catalog is WorkerResourceCatalog worker)
             {
                 var resolved = await worker.ReadDownloadAsync(command, token).ConfigureAwait(false);
+                packVersion = resolved.Version;
                 file = resolved.Version.File;
                 if (CountryPolicy.IsMainlandChina && command.MirrorFirst && MirrorEnabled()) mirror = resolved.Mirror;
             }
-            else if (catalog is IResourceFileSource files) file = await files.ReadFileAsync(command, token).ConfigureAwait(false);
+            else if (catalog is IResourceFileSource files)
+            {
+                if (command.PackTarget is null) file = await files.ReadFileAsync(command, token).ConfigureAwait(false);
+                else
+                {
+                    packVersion = await files.ReadVersionAsync(command, token).ConfigureAwait(false);
+                    file = packVersion?.File;
+                }
+            }
             else
             {
                 var detail = await catalog.DetailAsync(new(command.ProjectId) { Sources = [new(command.Provider, command.ProjectId)], MirrorFirst = command.MirrorFirst, Refresh = true }, token).ConfigureAwait(false);
                 if (detail.IsStale || detail.Notice?.Contains(ResourceOnlineInformationCache.StaleNotice, StringComparison.Ordinal) == true) throw new IOException("请连接资源站重新确认下载文件。缓存资料仍可浏览。");
-                file = detail.Versions.FirstOrDefault(v => v.Id == command.VersionId && v.Provider == command.Provider && v.ProjectId == command.ProjectId)?.File;
+                packVersion = detail.Versions.FirstOrDefault(v => v.Id == command.VersionId && v.Provider == command.Provider && v.ProjectId == command.ProjectId);
+                file = packVersion?.File;
             }
             if (file is null) throw new IOException("作者未开放此文件的直接下载，请前往项目主页下载。");
             if (command.ExpectedFile is { } expectedFile && expectedFile != file) throw new IOException("The reviewed resource file changed; prepare installation again.");
@@ -66,7 +79,19 @@ public sealed class ResourceDownloadService(IResourceCatalogSource catalog, Down
             if (command.Provider == ResourceProvider.CurseForge ? !McimCatalog.IsDownload(address, file.Name) :
                 address.IdnHost.EndsWith(".forgecdn.net", StringComparison.Ordinal) || McimCatalog.IsMirrorFile(address))
                 throw new IOException(ResourceCatalogGateway.Unavailable);
-            string directory = Path.GetFullPath(command.DestinationDirectory);
+            string directory;
+            if (command.PackTarget is { } target)
+            {
+                if (command.DestinationDirectory.Length != 0 || command.ExpectedFile is null ||
+                    packVersion is null || packVersion.Id != command.VersionId || packVersion.ProjectId != command.ProjectId ||
+                    packVersion.Provider != command.Provider || !packVersion.Games.Contains(target.GameVersion, StringComparer.OrdinalIgnoreCase) ||
+                    !file.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("没有与目标实例匹配的资源压缩包。");
+                directory = await PackDirectoryAsync(target, token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                Directory.CreateDirectory(directory);
+            }
+            else directory = Path.GetFullPath(command.DestinationDirectory);
             CheckDirectory(directory);
             string destination = Path.Combine(directory, file.Name);
             if (File.Exists(destination) || Directory.Exists(destination)) throw new IOException("目标文件已存在，请选择其他目录。");
@@ -79,7 +104,19 @@ public sealed class ResourceDownloadService(IResourceCatalogSource catalog, Down
                 ConnectionFactory = url => new Connection(http, url, file.Size, CountryPolicy)
             }, progress => report("下载", file.Name, (double)progress.DownloadedBytes / file.Size, 0, 1, progress.BytesPerSecond), token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            if (!result.Success) throw new IOException("资源下载失败，请重试。");
+            if (!result.Success)
+            {
+                // Do not surface raw transport messages, paths, tokens or signed URLs.
+                string message = (result.Errors.Count > 0 ? result.Errors[^1].Failure : null) switch
+                {
+                    HttpRequestException { StatusCode: { } status } => $"文件下载失败（HTTP {(int)status}），请稍后重试。",
+                    HttpRequestException => "无法连接文件服务器，请检查网络后重试。",
+                    InvalidDataException => "文件或下载地址未通过安全校验，请刷新版本后重试。",
+                    EndOfStreamException => "文件传输中断，请重新下载。",
+                    _ => "资源下载失败，请重试。"
+                };
+                throw new IOException(message);
+            }
             report("校验", file.Name, 1, 0, 1, 0);
             await using (var input = new FileStream(stage, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
@@ -88,6 +125,9 @@ public sealed class ResourceDownloadService(IResourceCatalogSource catalog, Down
                 byte[] actual = expected.Length == 128 ? await SHA512.HashDataAsync(input, token).ConfigureAwait(false) : await SHA1.HashDataAsync(input, token).ConfigureAwait(false);
                 if (!Convert.ToHexString(actual).Equals(expected, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("下载文件校验失败。");
             }
+            if (command.PackTarget is { } selected &&
+                !Nexa.Core.PathIdentity.Comparer.Equals(directory, await PackDirectoryAsync(selected, token).ConfigureAwait(false)))
+                throw new IOException("实例的游戏目录已改变，请重新选择。");
             token.ThrowIfCancellationRequested(); CheckDirectory(directory);
             File.Move(stage, destination, overwrite: false);
             report("校验", file.Name, 1, 1, 1, 0);
@@ -103,6 +143,30 @@ public sealed class ResourceDownloadService(IResourceCatalogSource catalog, Down
             }
         }
     }
+    // Only the Minecraft owner resolves a target to a writable location. A catalog result
+    // can name a file, never a directory. Resolve again before publishing the checked bytes.
+    private static async Task<string> PackDirectoryAsync(ResourcePackTarget target, CancellationToken token)
+    {
+        string folder = target.Kind switch
+        {
+            ResourceKind.ResourcePack => "resourcepacks",
+            ResourceKind.Shader => "shaderpacks",
+            _ => throw new InvalidDataException("该类型不支持安装到实例。")
+        };
+        if (!Path.IsPathFullyQualified(target.Root) || !MinecraftVersionPaths.IsSafeReference(target.InstanceId) ||
+            string.IsNullOrWhiteSpace(target.GameVersion))
+            throw new InvalidDataException("请重新选择安装实例。");
+        string root = Path.GetFullPath(target.Root);
+        string instance = Path.Combine(root, "versions", target.InstanceId);
+        CheckDirectory(instance);
+        var current = await MinecraftInstallEditService.ReadAsync(new(root, target.InstanceId), token).ConfigureAwait(false);
+        if (current.GameVersion != target.GameVersion) throw new IOException("实例版本已改变，请重新选择。");
+        var metadata = await new MinecraftInstanceMetadataStore().LoadAsync(instance, token).ConfigureAwait(false);
+        string game = metadata.InstanceIsolation ? instance : root;
+        CheckDirectory(game);
+        return Path.Combine(game, folder);
+    }
+
     private static void CheckDirectory(string path)
     {
         for (DirectoryInfo? directory = new(path); directory is not null; directory = directory.Parent)
@@ -136,15 +200,26 @@ public sealed class ResourceDownloadService(IResourceCatalogSource catalog, Down
         {
             var original = new Uri(url);
             string current = url;
-            for (int i = 0; i < 5; i++)
+            bool retried = false;
+            for (int redirect = 0; redirect < 5;)
             {
                 if (!Allowed(current, country)) throw new InvalidDataException("下载地址不受支持。");
-                using var request = new HttpRequestMessage(HttpMethod.Get, current);
+                using var request = new HttpRequestMessage(HttpMethod.Get, current)
+                { Version = System.Net.HttpVersion.Version20, VersionPolicy = HttpVersionPolicy.RequestVersionOrLower };
                 request.Headers.UserAgent.ParseAdd(UserAgent);
                 if (beginOffset > 0) request.Headers.Range = new(beginOffset, null);
                 _response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+                if (!retried && ResourceCatalogGateway.CanRetryGateway(_response) &&
+                    (_response.RequestMessage?.RequestUri is not { } target || target == new Uri(current)))
+                {
+                    retried = true;
+                    _response.Dispose(); _response = null;
+                    await Task.Delay(250, cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
                 if ((int)_response.StatusCode is >= 300 and < 400 && _response.Headers.Location is { } next)
                 {
+                    redirect++;
                     var destination = new Uri(new Uri(current), next);
                     _response.Dispose(); _response = null;
                     if (original.IdnHost == "cdn.modrinth.com" && destination.IdnHost != original.IdnHost)

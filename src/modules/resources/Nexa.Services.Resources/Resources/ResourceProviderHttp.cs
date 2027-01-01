@@ -139,7 +139,14 @@ public sealed class ResourceProviderHttp
         Volatile.Write(ref _lastResolution, resolution);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(RequestTimeout);
-        var document = await ResourceCatalogGateway.ReadAsync(http, path, timeout.Token).ConfigureAwait(false);
+        JsonDocument document;
+        try { document = await ResourceCatalogGateway.ReadAsync(http, path, timeout.Token).ConfigureAwait(false); }
+        catch (ResourceCatalogGateway.TransientGateway)
+        {
+            await Task.Delay(250, timeout.Token).ConfigureAwait(false);
+            if (!ProviderEnabled(provider)) throw new IOException(ResourceCatalogGateway.Unavailable);
+            document = await ResourceCatalogGateway.ReadAsync(http, path, timeout.Token).ConfigureAwait(false);
+        }
         Volatile.Write(ref _lastResolution, resolution with { ObservedAt = DateTimeOffset.UtcNow, SelectedHost = host });
         return document;
     }
@@ -147,7 +154,8 @@ public sealed class ResourceProviderHttp
     internal async Task<JsonDocument> GetAsync(string url, CancellationToken token, string? json = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token); timeout.CancelAfter(RequestTimeout);
-        using var request = new HttpRequestMessage(json is null ? HttpMethod.Get : HttpMethod.Post, url);
+        using var request = new HttpRequestMessage(json is null ? HttpMethod.Get : HttpMethod.Post, url)
+        { Version = System.Net.HttpVersion.Version20, VersionPolicy = HttpVersionPolicy.RequestVersionOrLower };
         request.Headers.UserAgent.ParseAdd("NexaCL/2.0 (https://github.com/MuXue1230-owo/NexaCL)");
         if (json is not null) request.Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);

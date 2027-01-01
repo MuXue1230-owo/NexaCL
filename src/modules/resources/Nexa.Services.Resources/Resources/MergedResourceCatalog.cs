@@ -74,14 +74,8 @@ public sealed class MergedResourceCatalog(IResourceCatalogSource modrinth, IReso
         }
         var results = await Task.WhenAll(calls).ConfigureAwait(false);
         if (results.All(r => r.Value is null)) throw new IOException("暂时无法连接资源站。");
-        var projects = new List<ResourceProject>();
-        var identities = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var p in results.Where(r => r.Value is not null).SelectMany(r => r.Value!.Projects).Select(index.Decorate))
-        {
-            string key = index.MergeKey(p);
-            if (!identities.TryGetValue(key, out int existing)) { identities[key] = projects.Count; projects.Add(p); }
-            else projects[existing] = projects[existing] with { Sources = projects[existing].Sources.Concat(p.Sources).Distinct().ToArray(), IsLibrary = projects[existing].IsLibrary || p.IsLibrary };
-        }
+        var projects = ResourceCatalogProjection.Projects(results.Where(r => r.Value is not null)
+            .SelectMany(r => r.Value!.Projects).Select(index.Decorate), query.Order);
         var result = new ResourceSearchResult(projects, results.Sum(r => r.Value?.Total ?? 0), query.Page)
         { Notice = string.Join("；", results.Select(r => r.Error).Where(s => s is not null).Distinct()), HasMore = results.Any(r => r.Value is { } value && (query.Page + 1) * 20 < value.Total) };
         token.ThrowIfCancellationRequested();

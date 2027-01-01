@@ -174,6 +174,19 @@ their time, category, version, OS, architecture and outcome. Stable builds
 keep an editable diagnostic preference. CI, Alpha and Beta continue to
 explain why diagnostics are required. A memory benchmark must use an
 isolated test transport that cannot send synthetic events to the live service.
+Each telemetry cycle limits its drain to the work queued at sampling time.
+An upload has a dedicated latency metric and cannot consume a general network
+sample. Background admission is per batch, bounded by the tiered endpoint's
+event and byte limits. No telemetry tier, sampling period or payload field changes.
+
+Resource browsing starts as a single virtualized list. Switching between list
+and card layouts changes only Desktop presentation, keeping the admitted pages,
+install target and visible item anchor. Inline actions use the common expandable
+capsule control in either layout. Only explicit user actions change the order.
+
+The Plugin Sidecar only queries Host page visibility when ordinary guest pages
+can consume it. Management-only documents do not require frame pulses. Existing
+Host foreground checks, document ownership and navigation ordering still apply.
 
 Startup loads settings metadata, effective values and navigation before
 resolving deep links. Each settings page creates editors for the selected
@@ -363,6 +376,16 @@ The new catalog uses the first-party Worker for Modrinth. Launchers in every
 region can additionally query the registered MCIM Minecraft
 endpoints directly, without any credentials. It merges those live rows in the
 current operation only. There is no client upload or shared cache for them.
+Desktop issues independent, provider-scoped reads through the same catalog route.
+Show the first successful page while the second is outstanding. Fold loaded pages
+by exact provider/project identity and join mods only by a pinned ID pair or
+an unambiguous pair in the shipped ChineseNames index. Same titles, generic
+slug equality and wiki IDs alone never establish identity. Recheck both provider
+responses before combining detail. Download counts add once per distinct provider
+and project, saturate at Int64.MaxValue and sort across all loaded pages. The
+contracts assembly owns this immutable lookup and projection so native and
+managed consumers agree without changing Sidecar wire fields. These display
+associations grant no download permission or dependency substitution.
 Neither a legacy setting nor an environment variable can enable a direct
 CurseForge API call. No launcher, installer or native module receives an API
 key. Reserved nullable wire fields remain empty for compatibility. Recheck the
@@ -1207,6 +1230,24 @@ the alternate file URL. MCIM supplies live CurseForge metadata directly to clien
 in every region, and never receives Modrinth queries from the Worker. The launcher independently
 enforces HTTPS, host, filename, length and digest.
 Local file identity checks stay separate from public discovery and never go to the Worker.
+
+Version management reads bounded mod descriptors for navigation and capability
+visibility. That inventory omits content hashes and stays inside the management
+reader. Launch, installation, integrity decisions and content graphs require their
+own full inventories. The navigation inventory cannot authorize any mutation.
+
+Resource installs follow the selected launch instance unless the user chooses another
+target in the catalog. This choice is local to the catalog and scoped to the current
+library root. Project identity always includes the provider. The Minecraft owner returns
+file stamps from the same pass that identifies installed mods. Only visible matches need
+a batched compatibility lookup. Updates and re-enabling reuse the existing checked
+content operations. A reviewed dependency plan binds the ordered files to the install.
+
+Quick resource pack and shader installs carry the instance and game version over the
+private Minecraft service wire. The owner resolves isolation, permits only the matching
+pack directory and verifies the selected file before publishing it without overwriting.
+Manual downloads retain the directory picker. The client and owner share a generated
+schema fingerprint. No Sidecar interface or remote catalog schema changes.
 
 The library owns managed installation roots and the selected default. A discovered official
 Minecraft folder is optional and must exist before registration. Folder labels are metadata.
