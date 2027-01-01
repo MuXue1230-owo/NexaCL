@@ -278,21 +278,22 @@ public sealed partial class SidecarSupervisor : IDisposable, IAsyncDisposable
             await session.HandshakeAsync(deadline.Token).ConfigureAwait(false);
             await session.AcceptRegistrationAsync(deadline.Token).ConfigureAwait(false);
             await session.AcceptStateSnapshotAsync(deadline.Token).ConfigureAwait(false);
-            if (!_memoryConstrained) await session.ActivateAsync(deadline.Token).ConfigureAwait(false);
+            bool quiescent = _memoryConstrained && !session.HasAdmittedPresentation;
+            if (!quiescent) await session.ActivateAsync(deadline.Token).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            var child = new Child(process, session) { MemoryQuiescent = _memoryConstrained };
+            var child = new Child(process, session) { MemoryQuiescent = quiescent };
             lock (_gate)
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
                 package.Child = child;
-                package.Status = _memoryConstrained ? SidecarPackageStatus.Quiescent : SidecarPackageStatus.Active;
+                package.Status = quiescent ? SidecarPackageStatus.Quiescent : SidecarPackageStatus.Active;
                 package.FailureCode = null;
                 child.Monitor = Task.Run(() => MonitorAsync(package, child), CancellationToken.None);
                 Track(child.Monitor);
             }
             process = null;
             session = null;
-            Report(package.Name, _memoryConstrained ? "quiescent" : "active");
+            Report(package.Name, quiescent ? "quiescent" : "active");
             return true;
         }
         catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)

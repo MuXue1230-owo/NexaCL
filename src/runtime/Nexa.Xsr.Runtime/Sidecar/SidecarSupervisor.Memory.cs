@@ -49,7 +49,10 @@ public sealed partial class SidecarSupervisor
                         deadline.CancelAfter(TimeSpan.FromSeconds(3));
                         try
                         {
-                            if (deactivate) await child.Session.DeactivateAsync(deadline.Token).ConfigureAwait(false);
+                            if (deactivate)
+                            {
+                                if (!await child.Session.TryQuiesceAsync(deadline.Token).ConfigureAwait(false)) continue;
+                            }
                             else await child.Session.ActivateAsync(deadline.Token).ConfigureAwait(false);
                             lock (_gate)
                             {
