@@ -30,9 +30,13 @@ internal static partial class Program
             AssertTrue(app.Commands!.TryResolve(ResourceCatalogContract.InstallMod, out var install));
             var query = new ResourceSearchQuery(ResourceKind.Mod, sequential ? "" : "Fabric API", "1.21.1", "fabric",
                 sequential ? ResourceOrder.Downloads : ResourceOrder.Relevance);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             var result = await app.Queries.QueryAsync<ResourceSearchQuery, ResourceSearchResult>(search, query, cancellationToken: stop.Token);
+            Console.WriteLine($"catalog ms={clock.ElapsedMilliseconds}");
             AssertTrue(result.IsSuccess, result.Error?.Message ?? "search");
             var projects = result.Value!.Projects;
+            if (sequential) AssertTrue(projects.SequenceEqual(projects.OrderByDescending(project => project.Downloads)));
+            AssertTrue(projects.SelectMany(project => project.Sources).GroupBy(source => source).All(group => group.Count() == 1));
             bool Has(ResourceProvider provider) => projects.Any(p => p.Sources.Any(s => s.Provider == provider));
             Console.WriteLine($"sources modrinth={Has(ResourceProvider.Modrinth)} curseforge={Has(ResourceProvider.CurseForge)}");
             AssertTrue(Has(ResourceProvider.Modrinth) && Has(ResourceProvider.CurseForge), result.Value.Notice ?? "missing provider");
@@ -48,7 +52,8 @@ internal static partial class Program
             {
                 attempted++;
                 string title = projects.First(row => row.Sources.Contains(source)).Title;
-                Console.WriteLine($"row {attempted} {source.Provider} {Label(title)}");
+                Console.WriteLine($"row {attempted} {source.Provider} {Label(title)} downloads={projects.First(row => row.Sources.Contains(source)).Downloads}");
+                clock.Restart();
                 var versions = await app.Queries.QueryAsync<ResourceDetailQuery, ResourceDetail>(detail,
                     new(source.ProjectId, query.GameVersion, query.Loader) { Sources = [source] }, cancellationToken: stop.Token);
                 AssertTrue(versions.IsSuccess, versions.Error?.Message ?? "detail");
@@ -62,6 +67,8 @@ internal static partial class Program
                     Console.WriteLine($"row {attempted} {source.Provider} no distributable build, skipped");
                     continue;
                 }
+                long detailMs = clock.ElapsedMilliseconds;
+                clock.Restart();
                 var command = new ResourceModInstallCommand(source, sequential ? null : version.Id, requested);
                 var check = await app.Queries.QueryAsync<ResourceModPlanQuery, ResourceInstallPlan>(plan, new(command), cancellationToken: stop.Token);
                 AssertTrue(check.IsSuccess, check.Error?.Message ?? "plan");
@@ -75,9 +82,12 @@ internal static partial class Program
                         p.Sha512.Equals(file.Sha512, StringComparison.OrdinalIgnoreCase) || p.Sha1 is { Length: 40 } &&
                         p.Sha1.Equals(file.Sha1, StringComparison.OrdinalIgnoreCase))));
                 }
+                long planMs = clock.ElapsedMilliseconds;
+                clock.Restart();
                 var installed = await app.Commands.Dispatch(install, command with
                 { ExpectedPlanFingerprint = ResourceInstallPlanIdentity.Fingerprint(selected) }, cancellationToken: stop.Token).Completion;
                 AssertTrue(installed.IsSuccess, installed.Error?.Message ?? "install");
+                Console.WriteLine($"row {attempted} detail={detailMs}ms plan={planMs}ms install={clock.ElapsedMilliseconds}ms");
                 prior.AddRange(selected.Select(v => v.File!));
                 AssertEqual(prior.Count, Directory.EnumerateFiles(Path.Combine(instance, "mods"), "*.jar").Count());
                 foreach (var file in prior)
@@ -108,9 +118,12 @@ internal static partial class Program
         var catalog = WorkerResourceCatalog.Compose(http, transport, cache, () => "zh-Hans");
         var results = await catalog.SearchAsync(new(ResourceKind.Mod, "sodium", "1.21.1", "fabric"), stop.Token);
         var project = results.Projects.Single(row => row.Id == "AANobbMI");
-        AssertTrue(project.Sources is [{ Provider: ResourceProvider.Modrinth }]);
+        AssertTrue(project.Sources is [{ Provider: ResourceProvider.Modrinth, ProjectId: "AANobbMI" },
+            { Provider: ResourceProvider.CurseForge }]);
         var detail = await catalog.DetailAsync(new(project.Id, "1.21.1", "fabric") { Sources = project.Sources }, stop.Token);
-        AssertTrue(detail.Versions.Any(row => row.File is { Sha512.Length: 128 }));
+        AssertTrue(project.Sources.SequenceEqual(detail.Project.Sources));
+        AssertTrue(detail.Versions.Any(row => row.Provider == ResourceProvider.Modrinth && row.File is { Sha512.Length: 128 }));
+        AssertTrue(detail.Versions.Any(row => row.Provider == ResourceProvider.CurseForge));
         Console.WriteLine($"PASS NexaUnifiedSource projects={results.Projects.Count} versions={detail.Versions.Count} title={project.Title}");
     }
 
@@ -131,8 +144,8 @@ internal static partial class Program
             var results = await app.Queries.QueryAsync<ResourceSearchQuery, ResourceSearchResult>(search,
                 new(ResourceKind.Mod, "sodium", "1.21.1", "fabric"), cancellationToken: stop.Token);
             AssertTrue(results.IsSuccess, results.Error?.Message ?? "search");
-            AssertTrue(results.Value!.Projects.Any(row => row.Sources is [{ Provider: ResourceProvider.Modrinth }]));
-            var project = results.Value.Projects.Single(row => row.Id == "AANobbMI");
+            var project = results.Value!.Projects.Single(row => row.Id == "AANobbMI" &&
+                row.Sources.Contains(new(ResourceProvider.Modrinth, "AANobbMI")));
             var versions = await app.Queries.QueryAsync<ResourceDetailQuery, ResourceDetail>(detail,
                 new(project.Id, "1.21.1", "fabric") { Sources = project.Sources }, cancellationToken: stop.Token);
             AssertTrue(versions.IsSuccess, versions.Error?.Message ?? "detail");
@@ -154,7 +167,8 @@ internal static partial class Program
             string instance = ResourceInstanceFixture(root);
             AssertTrue(app.Queries.TryResolve(ResourceCatalogContract.PlanMod, out var plan));
             AssertTrue(app.Commands.TryResolve(ResourceCatalogContract.InstallMod, out var install));
-            var command = new ResourceModInstallCommand(project.Sources.Single(), version.Id, new(root, "fixture", false));
+            var selectedSource = project.Sources.Single(s => s.Provider == version.Provider && s.ProjectId == version.ProjectId);
+            var command = new ResourceModInstallCommand(selectedSource, version.Id, new(root, "fixture", false));
             var preview = await app.Queries.QueryAsync<ResourceModPlanQuery, ResourceInstallPlan>(plan,
                 new(command), cancellationToken: stop.Token);
             AssertTrue(preview.IsSuccess, preview.Error?.Message ?? "plan");

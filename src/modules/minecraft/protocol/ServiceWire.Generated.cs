@@ -516,6 +516,13 @@ internal sealed partial class ServiceWireWriter
         Count(value.Count);
         foreach (var item in value) ResourceInstalledFile(item);
     }
+    internal void IReadOnlyList_ResourceModFileStamp(global::System.Collections.Generic.IReadOnlyList<global::Nexa.Services.Resources.ResourceModFileStamp>? value)
+    {
+        if (value is null) { Int32(-1); return; }
+        using var scope = EnterValue();
+        Count(value.Count);
+        foreach (var item in value) ResourceModFileStamp(item);
+    }
     internal void IReadOnlyList_ResourceOptionalDependency(global::System.Collections.Generic.IReadOnlyList<global::Nexa.Services.Resources.ResourceOptionalDependency>? value)
     {
         if (value is null) { Int32(-1); return; }
@@ -2956,6 +2963,7 @@ internal sealed partial class ServiceWireWriter
         String(value.DestinationDirectory);
         Boolean(value.MirrorFirst);
         ResourceFile(value.ExpectedFile);
+        ResourcePackTarget(value.PackTarget);
         Boolean(value.Refresh);
     }
     internal void ResourceFavoriteCommand(global::Nexa.Services.Resources.ResourceFavoriteCommand? value)
@@ -3027,6 +3035,7 @@ internal sealed partial class ServiceWireWriter
         IReadOnlyList_ResourceInstalledFile(value.Installed);
         String(value.Notice);
         String(value.GameDirectory);
+        IReadOnlyList_ResourceModFileStamp(value.ModFiles);
     }
     internal void ResourceInstanceQuery(global::Nexa.Services.Resources.ResourceInstanceQuery? value)
     {
@@ -3037,6 +3046,14 @@ internal sealed partial class ServiceWireWriter
         Boolean(value.MirrorFirst);
     }
     internal void ResourceKind(global::Nexa.Services.Resources.ResourceKind value) => Int32((int)value);
+    internal void ResourceModFileStamp(global::Nexa.Services.Resources.ResourceModFileStamp? value)
+    {
+        Boolean(value is not null); if (value is null) return;
+        using var scope = EnterValue();
+        String(value.Name);
+        Int64(value.Size);
+        Int64(value.ModifiedUtcTicks);
+    }
     internal void ResourceModInstallCommand(global::Nexa.Services.Resources.ResourceModInstallCommand? value)
     {
         Boolean(value is not null); if (value is null) return;
@@ -3163,6 +3180,15 @@ internal sealed partial class ServiceWireWriter
         String(value.Name);
     }
     internal void ResourceOrder(global::Nexa.Services.Resources.ResourceOrder value) => Int32((int)value);
+    internal void ResourcePackTarget(global::Nexa.Services.Resources.ResourcePackTarget? value)
+    {
+        Boolean(value is not null); if (value is null) return;
+        using var scope = EnterValue();
+        String(value.Root);
+        String(value.InstanceId);
+        String(value.GameVersion);
+        ResourceKind(value.Kind);
+    }
     internal void ResourceProject(global::Nexa.Services.Resources.ResourceProject? value)
     {
         Boolean(value is not null); if (value is null) return;
@@ -3976,6 +4002,14 @@ internal sealed partial class ServiceWireReader
         using var scope = EnterValue();
         var value = new global::Nexa.Services.Resources.ResourceInstalledFile[count];
         for (int index = 0; index < count; index++) value[index] = ResourceInstalledFile() ?? throw new global::System.IO.InvalidDataException("Missing service item.");
+        return value;
+    }
+    internal global::System.Collections.Generic.IReadOnlyList<global::Nexa.Services.Resources.ResourceModFileStamp>? IReadOnlyList_ResourceModFileStamp()
+    {
+        int count = Count(); if (count == -1) return null;
+        using var scope = EnterValue();
+        var value = new global::Nexa.Services.Resources.ResourceModFileStamp[count];
+        for (int index = 0; index < count; index++) value[index] = ResourceModFileStamp() ?? throw new global::System.IO.InvalidDataException("Missing service item.");
         return value;
     }
     internal global::System.Collections.Generic.IReadOnlyList<global::Nexa.Services.Resources.ResourceOptionalDependency>? IReadOnlyList_ResourceOptionalDependency()
@@ -6646,8 +6680,9 @@ internal sealed partial class ServiceWireReader
         var p3 = String() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
         var p4 = Boolean();
         var p5 = ResourceFile();
-        var p6 = Boolean();
-        return new global::Nexa.Services.Resources.ResourceDownloadCommand(p0, p1!, p2!, p3!, p4) { ExpectedFile = p5!, Refresh = p6 };
+        var p6 = ResourcePackTarget();
+        var p7 = Boolean();
+        return new global::Nexa.Services.Resources.ResourceDownloadCommand(p0, p1!, p2!, p3!, p4) { ExpectedFile = p5!, PackTarget = p6!, Refresh = p7 };
     }
     internal global::Nexa.Services.Resources.ResourceFavoriteCommand? ResourceFavoriteCommand()
     {
@@ -6726,7 +6761,8 @@ internal sealed partial class ServiceWireReader
         var p2 = IReadOnlyList_ResourceInstalledFile() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
         var p3 = String();
         var p4 = String() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
-        return new global::Nexa.Services.Resources.ResourceInstanceContext(p0!, p1!, p2!, p3!) { GameDirectory = p4! };
+        var p5 = IReadOnlyList_ResourceModFileStamp() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
+        return new global::Nexa.Services.Resources.ResourceInstanceContext(p0!, p1!, p2!, p3!) { GameDirectory = p4!, ModFiles = p5! };
     }
     internal global::Nexa.Services.Resources.ResourceInstanceQuery? ResourceInstanceQuery()
     {
@@ -6738,6 +6774,15 @@ internal sealed partial class ServiceWireReader
         return new global::Nexa.Services.Resources.ResourceInstanceQuery(p0!, p1!, p2);
     }
     internal global::Nexa.Services.Resources.ResourceKind ResourceKind() { int value = Int32(); return value is 0 or 1 or 2 or 3 or 4 or 5 ? (global::Nexa.Services.Resources.ResourceKind)value : throw new global::System.IO.InvalidDataException("Invalid service enum."); }
+    internal global::Nexa.Services.Resources.ResourceModFileStamp? ResourceModFileStamp()
+    {
+        if (!Boolean()) return null;
+        using var scope = EnterValue();
+        var p0 = String() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
+        var p1 = Int64();
+        var p2 = Int64();
+        return new global::Nexa.Services.Resources.ResourceModFileStamp(p0!, p1, p2);
+    }
     internal global::Nexa.Services.Resources.ResourceModInstallCommand? ResourceModInstallCommand()
     {
         if (!Boolean()) return null;
@@ -6877,6 +6922,16 @@ internal sealed partial class ServiceWireReader
         return new global::Nexa.Services.Resources.ResourceOptionalDependency(p0!, p1!, p2!);
     }
     internal global::Nexa.Services.Resources.ResourceOrder ResourceOrder() { int value = Int32(); return value is 0 or 1 or 2 ? (global::Nexa.Services.Resources.ResourceOrder)value : throw new global::System.IO.InvalidDataException("Invalid service enum."); }
+    internal global::Nexa.Services.Resources.ResourcePackTarget? ResourcePackTarget()
+    {
+        if (!Boolean()) return null;
+        using var scope = EnterValue();
+        var p0 = String() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
+        var p1 = String() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
+        var p2 = String() ?? throw new global::System.IO.InvalidDataException("Missing service field.");
+        var p3 = ResourceKind();
+        return new global::Nexa.Services.Resources.ResourcePackTarget(p0!, p1!, p2!, p3);
+    }
     internal global::Nexa.Services.Resources.ResourceProject? ResourceProject()
     {
         if (!Boolean()) return null;
@@ -7120,5 +7175,5 @@ internal sealed partial class ServiceWireReader
 
 internal static class ServiceWireSchema
 {
-    internal const string Fingerprint = "DEF6BC5AFE8BF911ED79C7F573B2E2904B984AF6D442B4776EEDC525104A3721";
+    internal const string Fingerprint = "59BF03C5F34E90B402D45B0EFCF0D49A3D269B96ED3A921D6685585F11D0FCAF";
 }

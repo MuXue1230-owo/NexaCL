@@ -97,7 +97,8 @@ internal sealed partial class ResourcesPageController
     private void UpdateSegmentWidths()
     {
         var metric = DesktopResourcesText.Metric("selector"); List<(string Key, string Value)> values = [];
-        double headerWidth = metric.Spacing;
+        double toggleWidth = metric.MinHeight!.Value + metric.Spacing;
+        double headerWidth = metric.Spacing + toggleWidth;
         foreach (var (track, minimum) in _segments)
         {
             double total = 0; string name = _shell.Tree.Name(track);
@@ -109,6 +110,7 @@ internal sealed partial class ResourcesPageController
                 values.Add((_shell.Tree.Name(option) + "_width", Number(desired))); total += desired;
             }
             if (name is "ResourceCategory" or "ResourceOrder") headerWidth += total;
+            if (name == "ResourceOrder") values.Add(("viewToolsWidth", Number(total + toggleWidth)));
             if (name != "ResourceCategory") values.Add((name + "_width", Number(total)));
         }
         _shell.Renderer.TryGetLayoutFacts(_shell.Root, out var root);

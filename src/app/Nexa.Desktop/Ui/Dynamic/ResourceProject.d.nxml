@@ -16,7 +16,7 @@
           <Button Key="{data installError}" Content="{data installFailureCaption}" Localize="false" IsVisible="{data installFailed}" Command="ui.resources.action" Class="resource-base resource-button capsule resource-project-action" Label="{data installFailureCaption}" />
         </StackPanel>
         <Button Key="{data details}" Content="详情" Command="ui.resources.action" Icon="lucide/info" Class="resource-base resource-button capsule resource-icon-button resource-project-action" Label="详情" />
-        <Button Key="{data download}" Content="{data downloadCaption}" Localize="false" Enabled="{data installReady}" Command="ui.resources.action" Icon="lucide/download" Class="resource-base resource-button capsule resource-icon-button resource-project-action" Label="{data downloadCaption}" />
+        <Button Key="{data download}" Content="{data downloadCaption}" Localize="false" Enabled="{data installReady}" Command="ui.resources.action" Icon="{data downloadIcon}" Class="resource-base resource-button capsule resource-icon-button resource-project-action" Label="{data downloadCaption}" />
       </StackPanel>
     </StackPanel>
   </StackPanel>

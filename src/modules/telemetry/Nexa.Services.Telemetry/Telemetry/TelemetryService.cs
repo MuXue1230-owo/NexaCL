@@ -150,15 +150,18 @@ public sealed class TelemetryService : IDisposable
     /// count is how many events were uploaded; on rejection or empty buffer nothing changes
     /// and the count is zero.
     /// </summary>
-    public async Task<int> FlushAsync(ITelemetryTransport transport, CancellationToken cancellationToken = default)
+    public Task<int> FlushAsync(ITelemetryTransport transport, CancellationToken cancellationToken = default)
+        => FlushAsync(transport, int.MaxValue, cancellationToken);
+
+    internal async Task<int> FlushAsync(ITelemetryTransport transport, int limit, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(transport);
         if (Interlocked.Exchange(ref _flushing, 1) != 0) return 0;
-        try { return await FlushCoreAsync(transport, cancellationToken).ConfigureAwait(false); }
+        try { return await FlushCoreAsync(transport, limit, cancellationToken).ConfigureAwait(false); }
         finally { Volatile.Write(ref _flushing, 0); }
     }
 
-    private async Task<int> FlushCoreAsync(ITelemetryTransport transport, CancellationToken cancellationToken)
+    private async Task<int> FlushCoreAsync(ITelemetryTransport transport, int limit, CancellationToken cancellationToken)
     {
         List<TelemetryEvent> batch;
         CancellationTokenSource? consent = null;
@@ -169,11 +172,28 @@ public sealed class TelemetryService : IDisposable
                 return 0;
             }
 
-            batch = [.. _necessary.Concat(_events).Take(Math.Max(1, transport.MaximumBatchSize))];
+            batch = [.. _necessary.Concat(_events).Take(Math.Min(limit, Math.Max(1, transport.MaximumBatchSize)))];
             if (batch.Any(item => item.Level == TelemetryLevel.Diagnostic))
                 consent = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _diagnosticConsent!.Token);
         }
         using var consentLifetime = consent;
+        if (transport is CloudflareTelemetryTransport)
+        {
+            // A symbol stack or inventory may be much larger than a metric. Bound a
+            // prefix, never discard the events beyond it. Only measure exact bytes
+            // when worst-case JSON escaping might reach the ingress limit.
+            int upperBound = 2;
+            for (int i = 0; i < batch.Count; i++)
+            {
+                var item = batch[i];
+                upperBound += 128 + 6 * item.Name.Length;
+                foreach (var entry in item.Properties)
+                    upperBound += 6 + 6 * (entry.Key.Length + entry.Value.Length);
+            }
+            if (upperBound > CloudflareTelemetryTransport.MaximumBodyBytes)
+                while (batch.Count > 1 && Encoding.UTF8.GetByteCount(SerializeBatch(batch)) > CloudflareTelemetryTransport.MaximumBodyBytes)
+                    batch.RemoveAt(batch.Count - 1);
+        }
         if (!await transport.SendAsync(batch, consent?.Token ?? cancellationToken).ConfigureAwait(false))
         {
             return 0;

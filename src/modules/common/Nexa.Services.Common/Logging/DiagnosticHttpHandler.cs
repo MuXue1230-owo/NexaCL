@@ -8,9 +8,14 @@ namespace Nexa.Services.Logging;
 public sealed class DiagnosticHttpHandler(LogService log, HttpMessageHandler innerHandler)
     : DelegatingHandler(innerHandler)
 {
+    // Internal request option only. Never a wire header. Keep local diagnostics while
+    // preventing upload failures and timings from feeding the general HTTP sampler.
+    internal static readonly HttpRequestOptionsKey<bool> TelemetryUpload = new("Nexa.TelemetryUpload");
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        using LogOperation operation = log.BeginOperation("HTTP", "SendRequest",
+        string module = request.Options.TryGetValue(TelemetryUpload, out bool upload) && upload ? "Telemetry" : "HTTP";
+        using LogOperation operation = log.BeginOperation(module, "SendRequest",
             $"method={request.Method} host={request.RequestUri?.IdnHost}", LogLevel.Debug);
         try
         {

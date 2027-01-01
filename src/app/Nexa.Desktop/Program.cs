@@ -885,7 +885,16 @@ internal static partial class Program
             mirrorEnabled: () => host.SettingsPolicy.Read(new()).Value?.Values.FirstOrDefault(item => item.Key == "network.provider-mirror")?.Value.Value != "false",
             inlineTranslations: true);
         launchPage.ResourcesPage = resourcesPage.Page;
+        resourcesPage.ConfigureCatalogSources(() =>
+        {
+            var policy = host.SettingsPolicy.Read(new()).Value;
+            bool Enabled(string key) => policy?.Values.FirstOrDefault(item => item.Key == key)?.Value.Value != "false";
+            return (Enabled("network.provider-modrinth"), Enabled("network.provider-curseforge"));
+        });
         resourcesPage.ConfigureDownloads(resourcesRuntime.Commands!, platformActions.PickDownloadDirectoryAsync, feedback);
+        resourcesPage.ConfigureInstallTargets(() =>
+            (MinecraftLibrarySnapshot?)host.StateStore.ReadAppliedValue(host.StateStore.Resolve(MinecraftLibraryContract.StateKey)),
+            runtime.Commands);
         resourcesPage.ConfigureModpackRoot(() => ((MinecraftLibrarySnapshot?)host.StateStore.ReadAppliedValue(host.StateStore.Resolve(MinecraftLibraryContract.StateKey)))?.RootDirectory);
         resourcesPage.ConfigureModpackImport(() => platformActions.PickModpackFileAsync(), dropController.OpenFile);
         resourcesPage.ConfigureInstanceFilter(installCatalog.Queries, () =>

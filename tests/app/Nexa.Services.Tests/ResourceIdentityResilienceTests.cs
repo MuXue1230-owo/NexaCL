@@ -42,6 +42,9 @@ internal static partial class Program
                 AssertEqual(1, calls);
                 AssertEqual(ResourceProvider.Modrinth, context.Installed.Single().Source.Provider);
                 AssertEqual("ValidProject", context.Installed.Single().Source.ProjectId);
+                var stamp = context.ModFiles.Single(item => item.Name == context.Installed.Single().FileName);
+                AssertEqual((long)bytes.Length, stamp.Size);
+                AssertEqual(File.GetLastWriteTimeUtc(Path.Combine(directory, stamp.Name)).Ticks, stamp.ModifiedUtcTicks);
                 AssertTrue(context.Notice is not null && !context.Notice.Contains(malformed, StringComparison.Ordinal));
                 AssertTrue((await File.ReadAllBytesAsync(local)).SequenceEqual(unknown));
             }

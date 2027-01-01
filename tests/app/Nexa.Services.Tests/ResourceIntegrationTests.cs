@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using Nexa.Services.Downloads;
+using Nexa.Services.Minecraft;
 using Nexa.Services.Resources;
 using Nexa.Services.Tasks;
 using Nexa.Xsr.State;
@@ -221,11 +222,70 @@ internal static partial class Program
         }
         finally { Directory.Delete(directory, true); }
     }
+    private static async ValueTask ResourceQuickPacksUseValidatedGameDirectory()
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            string instance = ResourceInstanceFixture(root);
+            var metadata = new MinecraftInstanceMetadataStore();
+            byte[] bytes = ResourceJar("testpack");
+            var file = new ResourceFile("纹理.zip", "https://cdn.modrinth.com/data/Project/pack.zip",
+                bytes.Length, null, Convert.ToHexString(SHA512.HashData(bytes)));
+            var catalog = new CatalogStub((_, _) => throw new NotSupportedException()) { File = file, Games = ["1.21.1"] };
+            int calls = 0;
+            using var http = new HttpClient(new ResourceHttp(_ =>
+            {
+                calls++;
+                return new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
+            }));
+            var builder = new XsrStateStoreBuilder();
+            DownloadService.DeclareState(builder); TaskCenterStateContract.DeclareState(builder);
+            var store = builder.Build();
+            using var tasks = new TaskCenterService(store);
+            using var engine = new DownloadService(store);
+            var service = new ResourceDownloadService(catalog, engine, tasks, http);
+            var target = new ResourcePackTarget(root, "fixture", "1.21.1", ResourceKind.ResourcePack);
+            ResourceDownloadCommand Request(ResourcePackTarget selection) =>
+                new(ResourceProvider.Modrinth, "Project", "Version", "", false) { PackTarget = selection, ExpectedFile = file };
+            async Task Reject(ResourceDownloadCommand request)
+            {
+                try { await service.DownloadAsync(request, default); }
+                catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException) { return; }
+                throw new InvalidOperationException("Unsafe pack target was accepted.");
+            }
+            await Reject(Request(target with { Kind = ResourceKind.World }));
+            await Reject(Request(target with { GameVersion = "1.20.1" }));
+            await Reject(Request(target with { InstanceId = ".." }));
+            await Reject(Request(target) with { DestinationDirectory = root });
+            await Reject(Request(target) with { ExpectedFile = null });
+            AssertEqual(0, calls);
+            AssertFalse(Directory.Exists(Path.Combine(instance, "resourcepacks")));
+            foreach (bool isolated in new[] { true, false })
+            {
+                await metadata.SaveAsync(instance, new() { InstanceIsolation = isolated });
+                foreach (var (kind, folder) in new[] { (ResourceKind.ResourcePack, "resourcepacks"), (ResourceKind.Shader, "shaderpacks") })
+                {
+                    var command = Request(target with { Kind = kind });
+                    string destination = Path.Combine(isolated ? instance : root, folder, file.Name);
+                    await service.DownloadAsync(command, default);
+                    AssertTrue((await File.ReadAllBytesAsync(destination)).SequenceEqual(bytes));
+                    await File.WriteAllTextAsync(destination, "keep");
+                    await Reject(command);
+                    AssertEqual("keep", await File.ReadAllTextAsync(destination));
+                    AssertFalse(Directory.EnumerateFiles(Path.GetDirectoryName(destination)!, ".nexa-resource-*").Any());
+                }
+            }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     private sealed class CatalogStub(Func<ResourceSearchQuery, CancellationToken, Task<ResourceSearchResult>> search) : IResourceCatalogSource
     {
         internal ResourceFile? File { get; init; }
+        internal string[] Games { get; init; } = [];
         public Task<ResourceSearchResult> SearchAsync(ResourceSearchQuery query, CancellationToken token) => search(query, token);
         public Task<ResourceDetail> DetailAsync(ResourceDetailQuery query, CancellationToken token) => Task.FromResult(new ResourceDetail(new("Project", "Test", "", "", 1, "https://modrinth.com/project/Project"), "",
-            [new("Version", "Version", "1", "release", [], [], "", "https://modrinth.com/project/Project/version/Version") { ProjectId = "Project", File = File }]));
+            [new("Version", "Version", "1", "release", Games, [], "", "https://modrinth.com/project/Project/version/Version") { ProjectId = "Project", File = File }]));
     }
 }

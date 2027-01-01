@@ -12,11 +12,14 @@
           <Button Key="ResourceCategory.5" Content="数据包" Command="ui.resources.action" Selected="{data ResourceCategory.5_selected}" Enabled="{data ResourceCategory.5_enabled}" Width="{data ResourceCategory.5_width}" Class="resource-base resource-option" Label="数据包" />
           <Button Key="ResourceCategory.6" Content="世界" Command="ui.resources.action" Selected="{data ResourceCategory.6_selected}" Enabled="{data ResourceCategory.6_enabled}" Width="{data ResourceCategory.6_width}" Class="resource-base resource-option" Label="世界" />
         </StackPanel>
-        <StackPanel Key="ResourceOrder" SegmentThumb="ResourceOrderThumb" Scroll="true" ScrollGesture="true" Class="resource-base resource-track" Width="{data ResourceOrder_width}">
-          <ContentHost Key="ResourceOrderThumb" IsVisible="false" TransitionKey="ResourceOrderThumb" Class="resource-thumb" />
-          <Button Key="ResourceOrder.2" Content="更新" Command="ui.resources.action" Selected="{data ResourceOrder.2_selected}" Enabled="{data ResourceOrder.2_enabled}" Width="{data ResourceOrder.2_width}" Class="resource-base resource-option" Label="更新" />
-          <Button Key="ResourceOrder.0" Content="相关" Command="ui.resources.action" Selected="{data ResourceOrder.0_selected}" Enabled="{data ResourceOrder.0_enabled}" Width="{data ResourceOrder.0_width}" Class="resource-base resource-option" Label="相关" />
-          <Button Key="ResourceOrder.1" Content="热门" Command="ui.resources.action" Selected="{data ResourceOrder.1_selected}" Enabled="{data ResourceOrder.1_enabled}" Width="{data ResourceOrder.1_width}" Class="resource-base resource-option" Label="热门" />
+        <StackPanel Width="{data viewToolsWidth}" Class="resource-view-tools">
+          <StackPanel Key="ResourceOrder" SegmentThumb="ResourceOrderThumb" Scroll="true" ScrollGesture="true" Class="resource-base resource-track" Width="{data ResourceOrder_width}">
+            <ContentHost Key="ResourceOrderThumb" IsVisible="false" TransitionKey="ResourceOrderThumb" Class="resource-thumb" />
+            <Button Key="ResourceOrder.2" Content="更新" Command="ui.resources.action" Selected="{data ResourceOrder.2_selected}" Enabled="{data ResourceOrder.2_enabled}" Width="{data ResourceOrder.2_width}" Class="resource-base resource-option" Label="更新" />
+            <Button Key="ResourceOrder.0" Content="相关" Command="ui.resources.action" Selected="{data ResourceOrder.0_selected}" Enabled="{data ResourceOrder.0_enabled}" Width="{data ResourceOrder.0_width}" Class="resource-base resource-option" Label="相关" />
+            <Button Key="ResourceOrder.1" Content="下载量" Command="ui.resources.action" Selected="{data ResourceOrder.1_selected}" Enabled="{data ResourceOrder.1_enabled}" Width="{data ResourceOrder.1_width}" Class="resource-base resource-option" Label="下载量" />
+          </StackPanel>
+          <Button Key="ResourceLayout" Label="{data viewLabel}" Icon="{data viewIcon}" Command="ui.resources.action" Class="resource-base resource-button resource-view-toggle" />
         </StackPanel>
       </StackPanel>
       <StackPanel Key="ResourceToolbar" Class="layout-ResourcesPage-ResourceToolbar">
@@ -24,9 +27,11 @@
           <TextInput Key="ResourceSearch" Label="搜索资源" Placeholder="搜索资源" Class="resource-base resource-search" />
         </StackPanel>
         <Button Key="ResourceSearchButton" Icon="nexa/search" Content="{data searchCaption}" Localize="{data searchLocalize}" Command="ui.resources.action" Class="resource-base resource-button resource-search-button" Label="{data searchCaption}" />
-        <Button Key="ResourceCurrentInstance" Content="当前版本" Enabled="{data currentEnabled}" Command="ui.resources.action" Class="resource-base resource-button resource-current" Label="当前版本" />
-        <Button Key="ResourceFilterButton" Icon="nexa/filter" Content="筛选" Label="筛选资源" Selected="{data filterActive}" Command="ui.resources.action" Class="resource-base resource-button resource-filter-trigger" />
-        <Button Key="ResourceReset" Icon="nexa/reset" Command="ui.resources.action" Class="resource-base resource-button resource-reset" Label="重置" />
+        <StackPanel Key="ResourceTargetAnchor" Orientation="Horizontal" Spacing="8" Width="246" Height="40">
+          <Button Key="ResourceCurrentInstance" Content="{data currentCaption}" Localize="false" MaxLines="1" TrimOverflow="true" Icon="lucide/chevron-down" Enabled="{data currentEnabled}" Command="ui.resources.action" Class="resource-base resource-button resource-current" Label="{data currentCaption}" />
+          <Button Key="ResourceFilterButton" Icon="nexa/filter" Content="筛选" Label="筛选资源" Selected="{data filterActive}" Command="ui.resources.action" Class="resource-base resource-button resource-filter-trigger" />
+          <Button Key="ResourceReset" Icon="nexa/reset" Command="ui.resources.action" Class="resource-base resource-button resource-reset" Label="重置" />
+        </StackPanel>
         <Button Key="ResourceImportModpack" Icon="nexa/folder-open" Content="导入整合包" IsVisible="{data importModpackVisible}" Command="ui.resources.action" Class="resource-base resource-button resource-import" Label="导入整合包" />
       </StackPanel>
       <Dynamic Key="ResourceExtensionCard" IsVisible="{data extensionVisible}" Scroll="true" ScrollGesture="true" Class="layout-ResourcesPage-ResourceExtensionCard resource-base resource-extension" />
@@ -44,7 +49,7 @@
             <Text Content="正在加载更多资源…" Class="loading-hint" LiveSetting="Polite" />
           </StackPanel>
         </ContentHost>
-        <Text Key="ResourceSource" Content="NexaUnifiedSource" Label="NexaUnifiedSource" Localize="false" MaxLines="1" Class="resource-base resource-unified-source" />
+        <Text Key="ResourceSource" Content="{data sourceCaption}" Label="{data sourceCaption}" Localize="false" MaxLines="1" Class="resource-base resource-unified-source" />
         <Button Key="ResourcePrevious" Icon="nexa/arrow-up" Command="ui.resources.action" Enabled="{data previousEnabled}" Class="resource-base resource-button resource-top-button" Label="返回顶部" />
         <Button Key="ResourceNext" Content="{data nextCaption}" Localize="false" Command="ui.resources.action" Enabled="{data nextEnabled}" Class="resource-base resource-button resource-page-button" Label="{data nextCaption}" />
       </StackPanel>

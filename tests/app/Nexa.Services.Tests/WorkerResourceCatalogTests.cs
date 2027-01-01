@@ -113,6 +113,8 @@ internal static partial class Program
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var uri = request.RequestUri!;
+            AssertEqual(System.Net.HttpVersion.Version20, request.Version);
+            AssertEqual(HttpVersionPolicy.RequestVersionOrLower, request.VersionPolicy);
             AssertTrue(request.Method == (uri.AbsolutePath.EndsWith("/pack-files", StringComparison.Ordinal) ? HttpMethod.Post : HttpMethod.Get) && uri.GetLeftPart(UriPartial.Authority) == "https://api.pcln.top"
                 && uri.AbsolutePath.StartsWith("/v2/launcher/resources/", StringComparison.Ordinal)
                 && !request.Headers.Contains("x-api-key") && request.Headers.Authorization is null);
@@ -122,12 +124,51 @@ internal static partial class Program
         }
     }
 
+    private static async ValueTask UnifiedSourceRetriesOnlyTransientReads()
+    {
+        foreach (var scenario in new[] { "recover", "backoff", "forbidden", "limited", "persistent", "disabled", "cancel" })
+        {
+            int requests = 0;
+            bool enabled = true;
+            McimResponse? earlier = null;
+            using var stop = new CancellationTokenSource();
+            using var client = new HttpClient(new ResourceHttp(request =>
+            {
+                AssertEqual(HttpMethod.Get, request.Method);
+                AssertEqual(HttpVersion.Version20, request.Version);
+                AssertTrue(earlier is null || earlier.Released);
+                if (++requests == 2 && scenario == "recover")
+                    return WorkerReply("search", "\"page\":0,\"projects\":[" + WorkerCard + "],\"hasMore\":false,\"total\":1");
+                if (scenario == "disabled") enabled = false;
+                if (scenario == "cancel") stop.Cancel();
+                earlier = new(scenario switch { "limited" => 429, "forbidden" => 403, _ => 502 });
+                if (scenario == "backoff") earlier.Headers.TryAddWithoutValidation("Retry-After", "30");
+                return earlier;
+            }));
+            var provider = new ResourceProviderHttp(client) { ProviderEnabled = p => enabled && p == ResourceProvider.Modrinth };
+            var catalog = new WorkerResourceCatalog(provider, () => "zh-Hans");
+            try
+            {
+                var page = await catalog.SearchAsync(new(), stop.Token);
+                AssertEqual("recover", scenario);
+                AssertEqual("ABC123", page.Projects.Single().Id);
+            }
+            catch (OperationCanceledException) when (scenario == "cancel") { }
+            catch (IOException error) when (scenario is not ("recover" or "cancel"))
+            {
+                if (scenario == "persistent") AssertTrue(error.Message.Contains("502", StringComparison.Ordinal));
+            }
+            AssertEqual(scenario is "recover" or "persistent" ? 2 : 1, requests);
+            AssertTrue(earlier?.Released == true);
+        }
+    }
+
     private static async Task CheckWorkerMirrorsAsync()
     {
         var content = "fixture!"u8.ToArray();
         const string origin = "https://cdn.modrinth.com/data/ABC123/versions/V1/a.jar";
         const string mcim = "https://mod.mcimirror.top/data/ABC123/versions/V1/a.jar";
-        foreach (var scenario in new[] { "explicit", "original", "disabled", "outside", "missing", "wrong-id", "query", "redirect", "bad-hash" })
+        foreach (var scenario in new[] { "explicit", "original", "disabled", "outside", "missing", "wrong-id", "query", "redirect", "bad-hash", "recover", "limited", "backoff" })
         {
             var root = CreateTempDirectory();
             try
@@ -149,6 +190,14 @@ internal static partial class Program
                     if (uri.Host == "api.pcln.top") return WorkerReply("version", "\"version\":" + version);
                     hosts.Add(uri.Host);
                     AssertEqual("NexaCL/2.0 (https://github.com/MuXue1230-owo/NexaCL)", request.Headers.UserAgent.ToString());
+                    if (scenario == "recover" && hosts.Count == 1) return new(HttpStatusCode.BadGateway);
+                    if (scenario == "limited") return new(HttpStatusCode.TooManyRequests) { ReasonPhrase = "sensitive" };
+                    if (scenario == "backoff")
+                    {
+                        var unavailable = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+                        unavailable.Headers.TryAddWithoutValidation("Retry-After", "30");
+                        return unavailable;
+                    }
                     if (uri.Host == "mod.mcimirror.top" && scenario == "redirect")
                     {
                         var response = new HttpResponseMessage(HttpStatusCode.Redirect);
@@ -164,10 +213,20 @@ internal static partial class Program
                 var store = state.Build();
                 var downloader = new ResourceDownloadService(catalog, new(store), new TaskCenterService(store), http) { CountryPolicy = region };
                 bool failed = false;
-                try { await downloader.DownloadAsync(new(ResourceProvider.Modrinth, "ABC123", "V1", root, scenario != "original"), default); }
-                catch (Exception error) when (error is IOException or InvalidDataException) { failed = true; }
-                AssertEqual(scenario == "bad-hash", failed);
-                AssertEqual(scenario != "bad-hash", File.Exists(Path.Combine(root, "a.jar")));
+                bool original = scenario is "original" or "recover" or "limited" or "backoff";
+                try { await downloader.DownloadAsync(new(ResourceProvider.Modrinth, "ABC123", "V1", root, !original), default); }
+                catch (Exception error) when (error is IOException or InvalidDataException)
+                {
+                    failed = true;
+                    if (scenario == "limited")
+                    {
+                        AssertTrue(error.Message.Contains("429", StringComparison.Ordinal));
+                        AssertFalse(error.Message.Contains("sensitive", StringComparison.Ordinal));
+                    }
+                }
+                AssertEqual(scenario is "bad-hash" or "limited" or "backoff", failed);
+                AssertEqual(!failed, File.Exists(Path.Combine(root, "a.jar")));
+                if (original) AssertEqual(scenario == "recover" ? 2 : 1, hosts.Count);
                 AssertEqual(scenario is "explicit" or "redirect" or "bad-hash" ? "mod.mcimirror.top" : "cdn.modrinth.com", hosts.First());
                 if (scenario == "redirect") AssertEqual("mcim-files.pysio.online", hosts.Last());
             }
@@ -297,6 +356,7 @@ internal static partial class Program
     {
         await CheckMcimCompressionAsync();
         await CheckMcimListAsync();
+        await CombinedLiveCatalogAsync();
         await CheckWorkerMirrorsAsync();
         var paths = new List<string>();
         byte[] data = "fixture!"u8.ToArray();

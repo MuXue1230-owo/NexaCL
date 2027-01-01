@@ -12,6 +12,8 @@
     <ProjectReference Include="../../../foundation/Nexa.Domain/Nexa.Domain.csproj" />
     <ProjectReference Include="../../../runtime/Nexa.Xsr.Abstractions/Nexa.Xsr.Abstractions.csproj" />
     <ProjectReference Include="../../../runtime/Nexa.Xsr.State/Nexa.Xsr.State.csproj" />
+    <EmbeddedResource Include="../Nexa.Services.Resources/Resources/ChineseNames.json" LogicalName="Nexa.Services.Resources.ChineseNames.json" />
+    <InternalsVisibleTo Include="Nexa.Desktop" />
     <InternalsVisibleTo Include="Nexa.Desktop.Tests" />
     <InternalsVisibleTo Include="Nexa.Services" />
     <InternalsVisibleTo Include="Nexa.Services.Composition" />

@@ -17,12 +17,18 @@ internal sealed class NativeDownloadHttpConnection(NativeDownloadSource source,
     {
         Uri original = new(source.Address), current = original;
         if (source.MaximumLength < 0 || source.ExactLength < 0) throw new InvalidDataException("Invalid source length admission.");
-        for (int redirect = 0; ; redirect++)
+        bool retried = false;
+        for (int redirect = 0; ;)
         {
             if (source.ResourceHostsOnly && !ResourceAllowed(current, source.MainlandChina))
                 throw new InvalidDataException("Resource download address is outside its admitted hosts.");
             if (source.ModpackHostsOnly && !ModpackAllowed(current)) throw new InvalidDataException("Modpack source is outside its admitted hosts.");
             using var request = new HttpRequestMessage(HttpMethod.Get, current);
+            if (source.ResourceHostsOnly)
+            {
+                request.Version = HttpVersion.Version20;
+                request.VersionPolicy = HttpVersionPolicy.RequestVersionOrLower;
+            }
             foreach (var header in source.Headers ?? [])
             {
                 if (source.UserAgent is not null && header.Name.Equals("User-Agent", StringComparison.OrdinalIgnoreCase)
@@ -35,9 +41,17 @@ internal sealed class NativeDownloadHttpConnection(NativeDownloadSource source,
             var timeout = source.HeaderTimeout ?? TimeSpan.FromSeconds(100);
             if (timeout != Timeout.InfiniteTimeSpan) headers.CancelAfter(timeout);
             _response = await send(request, source, source.AllowAutoRedirect && !source.ResourceHostsOnly && !source.ModpackHostsOnly, headers.Token).ConfigureAwait(false);
+            if (source.ResourceHostsOnly && !retried && ResourceCatalogGateway.CanRetryGateway(_response) &&
+                (_response.RequestMessage?.RequestUri is not { } target || target == current))
+            {
+                retried = true;
+                _response.Dispose(); _response = null;
+                await Task.Delay(250, headers.Token).ConfigureAwait(false);
+                continue;
+            }
             if ((source.ResourceHostsOnly || source.ModpackHostsOnly) && (int)_response.StatusCode is >= 300 and < 400 && _response.Headers.Location is { } location)
             {
-                if (redirect >= source.MaximumRedirects) throw new InvalidDataException("Download redirect limit exceeded.");
+                if (redirect++ >= source.MaximumRedirects) throw new InvalidDataException("Download redirect limit exceeded.");
                 current = location.IsAbsoluteUri ? location : new Uri(current, location);
                 _response.Dispose(); _response = null;
                 ResourceCatalogGateway.CheckFileRedirect(original, current);

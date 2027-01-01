@@ -1,4 +1,7 @@
 using Nexa.Desktop.Ui;
+using Nexa.Services.Minecraft;
+using Nexa.Services.Minecraft.Install;
+using Nexa.Services.Minecraft.Management;
 using Nexa.Services.Resources;
 using Nexa.Services.Settings;
 using Nexa.Xsr;
@@ -9,6 +12,150 @@ namespace Nexa.Desktop.Tests;
 
 internal static partial class Program
 {
+    private static void ResourceCatalogShowsFirstResponseAndRanksCombinedDownloads()
+    {
+        using var f = new ContinuousResourceHarness();
+        f.Page.ConfigureCatalogSources(() => (true, true));
+        f.Click("ResourceOrder.1");
+        f.Pump(() => f.Reads.Count == 3);
+        AssertTrue(f.Reads[0].Token.IsCancellationRequested);
+        AssertEqual(ResourceProvider.Modrinth, f.Reads[1].Query.Provider!.Value);
+        AssertEqual(ResourceProvider.CurseForge, f.Reads[2].Query.Provider!.Value);
+        AssertEqual(ResourceOrder.Downloads, f.Reads[2].Query.Order);
+        var a = ContinuousProject("Iris", "Iris Shaders") with { Slug = "iris", Downloads = 58 };
+        var b = ContinuousProject("455508", "Iris on CurseForge", ResourceProvider.CurseForge)
+            with { Slug = "irisshaders", Downloads = 44 };
+        var c = ContinuousProject("Other", "Other") with { Slug = "other", Downloads = 95 };
+        var d = ContinuousProject("Late", "Second pair") with { Slug = "sodium", Downloads = 41 };
+        var e = ContinuousProject("109", "Late on CurseForge", ResourceProvider.CurseForge) with { Slug = "sodium", Downloads = 72 };
+        f.Complete(2, [b], hasMore: true);
+        f.Pump(() => f.Scene.Nodes.Any(n => n.Text == b.Title));
+        AssertTrue(!f.Reads[1].Reply.Task.IsCompleted && !f.NextEnabled);
+        f.Complete(0, [ContinuousProject("stale", "Stale")], false);
+        f.Complete(1, [c, a, d], hasMore: false);
+        f.Pump(() => f.Rows.Length == 3 && f.Scene.Nodes.Any(n => n.Text == a.Title));
+        AssertTrue(f.Scene.Nodes.All(n => n.Text != b.Title && n.Text != "Stale"));
+        AssertEqual(f.Row(a.Id), f.Rows[0]);
+        AssertTrue(f.Scene.Nodes.Any(n => n.Text?.Contains("102", StringComparison.Ordinal) == true));
+        if (f.Reads.Count == 3) f.Click("ResourceNext");
+        f.Pump(() => f.Reads.Count == 4);
+        AssertEqual(ResourceProvider.CurseForge, f.Reads[3].Query.Provider!.Value);
+        AssertEqual(1, f.Reads[3].Query.Page);
+        f.Complete(3, [b, e], false);
+        f.Pump(() => f.Rows.Length == 3 && f.Rows[0] == f.Row(d.Id));
+        AssertTrue(f.Scene.Nodes.Any(n => n.Text?.Contains("113", StringComparison.Ordinal) == true));
+        AssertTrue(f.Scene.Nodes.Any(n => n.Text?.Contains("102", StringComparison.Ordinal) == true));
+        AssertEqual("NexaUnifiedSource + MCIM", FindByKey(f.Fixture.Shell, f.Scene, "ResourceSource").Text);
+        f.ReadDetails = q => new(d with { Sources = q.Sources, Downloads = 999 }, "MIT", []);
+        f.Click("ResourceDetails.Late");
+        f.Pump(() => f.Details.Count == 1);
+        AssertTrue(f.Details[0].Sources.SequenceEqual(d.Sources.Concat(e.Sources)));
+        f.Pump(() => f.Scene.Nodes.Any(n => n.Text?.Contains("113", StringComparison.Ordinal) == true &&
+            n.Text.Contains("MIT", StringComparison.Ordinal)));
+    }
+
+    private static void ResourceInstallTargetKeepsLaunchSelectionAndRoutesCompatiblePacks()
+    {
+        using var f = new ContinuousResourceHarness();
+        string root = Path.Combine(Path.GetTempPath(), "resource-target");
+        MinecraftLibrarySnapshot library = new(1, [], root, [Instance("Launch"), Instance("Creative")], "Launch", false);
+        var edits = new XsrQueryRouterBuilder();
+        edits.Register<MinecraftInstallEditQuery, MinecraftInstallEditSnapshot>(MinecraftInstallEditContract.Query, (query, _) =>
+            ValueTask.FromResult(XsrResult.Success(new MinecraftInstallEditSnapshot(query.RootDirectory, query.InstanceId,
+                query.InstanceId == "Creative" ? "1.21.1" : "1.20.1", [new(InstallLoader.Fabric, "0.16")], "fingerprint"))));
+        List<ResourceDownloadCommand> downloads = [];
+        List<ResourceModInstallCommand> installed = [];
+        var commands = new XsrCommandRouterBuilder();
+        commands.Register<ResourceDownloadCommand>(ResourceCatalogContract.Download, (command, _) =>
+        { downloads.Add(command); return ValueTask.FromResult(XsrResult.Success()); });
+        commands.Register<ResourceModInstallCommand>(ResourceCatalogContract.InstallMod, (command, _) =>
+        { installed.Add(command); return ValueTask.FromResult(XsrResult.Success()); });
+        var router = commands.Build(new NoopDispatchObserver());
+        int pickers = 0;
+        f.Page.ConfigureDownloads(router, () => { pickers++; return Task.FromResult<string?>("save"); }, f.Fixture.Feedback);
+        f.Page.ConfigureInstanceFilter(edits.Build(new NoopDispatchObserver()), () => new(root, library.SelectedInstanceId));
+        f.Page.ConfigureInstallTargets(() => library, router);
+        f.Complete(0, [], false); f.RenderFrames(2);
+        f.Click("ResourceCurrentInstance"); f.RenderFrames(2);
+        f.Click("ResourceFilterOption.1");
+        f.Pump(() => f.Reads.Count == 2);
+        AssertEqual("1.21.1", f.Reads[1].Query.GameVersion);
+        AssertEqual("fabric", f.Reads[1].Query.Loader);
+        AssertEqual("Launch", library.SelectedInstanceId);
+        var project = ContinuousProject("Build", "Build");
+        f.Complete(1, [project], false); f.Pump(() => f.Rows.Length == 1);
+        f.Click("ResourceQuickDownload.Build");
+        f.Pump(() => installed.Count == 1);
+        AssertEqual("Creative", installed.Single().Instance.InstanceId);
+        f.Click("ResourceCategory.3"); f.Pump(() => f.Reads.Count == 3);
+        AssertEqual(ResourceKind.ResourcePack, f.Reads[2].Query.Kind);
+        var pack = ContinuousProject("Blocks", "Blocks") with { Kind = ResourceKind.ResourcePack };
+        ResourceVersion File(string id, string game) => new(id, id, id, "Release", [game], [], "", "")
+        { File = new(id + ".zip", "https://cdn.modrinth.com/data/files/" + id + ".zip", 512, null, new('a', 128)), ProjectId = pack.Id };
+        f.ReadDetails = _ => new(pack, "MIT", [File("Latest", "1.22"), File("Match", "1.21.1")]);
+        f.Complete(2, [pack], false); f.Pump(() => f.Rows.Length == 1);
+        f.Click("ResourceQuickDownload.Blocks"); f.Click("ResourceQuickDownload.Blocks");
+        f.Pump(() => downloads.Count > 0);
+        AssertEqual(1, downloads.Count); AssertEqual(0, pickers);
+        AssertEqual(new ResourcePackTarget(root, "Creative", "1.21.1", ResourceKind.ResourcePack), downloads[0].PackTarget!);
+        AssertEqual("Match.zip", downloads[0].ExpectedFile!.Name);
+        AssertEqual("", downloads[0].DestinationDirectory);
+        library = library with { Revision = 2, Instances = [Instance("Launch")] };
+        f.RenderFrames(2); f.Click("ResourceQuickDownload.Blocks"); f.RenderFrames(2);
+        // Removing a pinned instance must not redirect the next click to Launch.
+        AssertEqual(1, downloads.Count);
+        f.Click("ResourceFilterOption.Download"); f.RenderFrames(2);
+        AssertEqual("下载", FindByKey(f.Fixture.Shell, f.Scene, "ResourceQuickDownload.Blocks").Text);
+        f.Click("ResourceQuickDownload.Blocks"); f.Pump(() => downloads.Count == 2);
+        AssertTrue(downloads[1].PackTarget is null);
+        AssertEqual("save", downloads[1].DestinationDirectory);
+        AssertEqual(1, pickers);
+    }
+
+    private static void ResourceCardsEnableOrUpdateOnlyMatchedLocalFiles()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cards");
+        var disabled = new ResourceInstalledFile(new(ResourceProvider.Modrinth, "Off"), "v1", "a.jar.disabled", new('a', 128), false);
+        var present = new ResourceInstalledFile(new(ResourceProvider.Modrinth, "Update"), "v1", "b.jar", new('b', 128), true);
+        var unknown = present with { Source = new(ResourceProvider.Modrinth, "NotOnPage"), FileName = "unrelated.jar" };
+        var context = new ResourceInstanceContext("1.21.1", "fabric", [disabled, present, unknown], null)
+        { ModFiles = [new(disabled.FileName, 51, 111), new(present.FileName, 53, 112), new(unknown.FileName, 21, 123)] };
+        List<ResourceContentOnlineBatchQuery> checks = [];
+        using var f = new ContinuousResourceHarness(context, builder =>
+            builder.Register<ResourceContentOnlineBatchQuery, ResourceContentOnlineBatch>(ResourceCatalogContract.ContentOnlineBatch,
+                (query, _) =>
+                {
+                    checks.Add(query);
+                    ResourceVersion newer = new("v2", "v2", "v2", "Release", ["1.21.1"], ["fabric"], "", "")
+                    { ProjectId = "Update", File = new("new.jar", "https://cdn.modrinth.com/data/b.jar", 60, null, new('c', 128)) };
+                    var info = new ResourceContentOnline(null, "v1", [], null)
+                    { InstalledFiles = [present], UpdateAvailable = true, UpdateVersion = newer };
+                    return ValueTask.FromResult(XsrResult.Success(new ResourceContentOnlineBatch([new(query.Files.Single(), info)])));
+                }));
+        MinecraftLibrarySnapshot library = new(1, [], root, [Instance("Test")], "Test", false);
+        var commands = new XsrCommandRouterBuilder();
+        List<InstanceModEnabledCommand> enabled = [];
+        List<ResourceContentUpdateCommand> updates = [];
+        commands.Register<InstanceModEnabledCommand>(InstanceManagementContract.SetModEnabled, (command, _) =>
+        { enabled.Add(command); return ValueTask.FromResult(XsrResult.Success()); });
+        commands.Register<ResourceContentUpdateCommand>(ResourceCatalogContract.UpdateContent, (command, _) =>
+        { updates.Add(command); return ValueTask.FromResult(XsrResult.Success()); });
+        var router = commands.Build(new NoopDispatchObserver());
+        f.Page.ConfigureInstallTargets(() => library, router);
+        f.Page.ConfigureDownloads(router, () => throw new InvalidOperationException(), f.Fixture.Feedback);
+        f.Complete(0, [ContinuousProject("Off", "Off"), ContinuousProject("Update", "Update"), ContinuousProject("New", "New")], false);
+        f.Pump(() => f.Rows.Length == 3 && checks.Count > 0);
+        f.RenderFrames(10);
+        AssertEqual(1, checks.Count);
+        AssertEqual(present.FileName, checks.Single().Files.Single().Name);
+        f.Click("ResourceQuickDownload.Off"); f.Click("ResourceQuickDownload.Update");
+        f.Pump(() => enabled.Count == 1 && updates.Count == 1);
+        AssertEqual(new InstanceModEnabledCommand(Path.Combine(root, "versions", "Test"), disabled.FileName, true, 51, 111), enabled.Single());
+        AssertEqual("v2", updates.Single().VersionId);
+        AssertEqual(present.Source, updates.Single().Source);
+        AssertEqual(112L, updates.Single().File.ExpectedModifiedUtcTicks);
+    }
+
     private static void ResourceInstalledFilterScansInventoryOnce()
     {
         var files = Enumerable.Range(0, 5000).Select(index => new ResourceInstalledFile(
@@ -311,7 +458,7 @@ internal static partial class Program
         f.RenderFrames(6);
         AssertEqual(3, f.Reads.Count);
         AssertEqual(3, f.Rows.Length);
-        var sourceCaption = f.Scene.Nodes.Single(node => node.Text?.StartsWith("CurseForge  ·", StringComparison.Ordinal) == true).Entity;
+        var sourceCaption = f.Scene.Nodes.Single(node => node.Text?.Contains("  ·  CurseForge  ·", StringComparison.Ordinal) == true).Entity;
         var sourceRow = sourceCaption;
         while (!f.Rows.Contains(sourceRow)) sourceRow = f.Fixture.Shell.Tree.Parent(sourceRow);
         XsrUiEntityId details = default;
@@ -517,7 +664,7 @@ internal static partial class Program
         f.Pump(() => f.Rows.Length > 0); f.RenderFrames(2);
         var shell = f.Fixture.Shell; var list = f.Page.Find("ResourceList");
         AssertTrue(shell.Renderer.TryGetVirtualLayoutMetrics(list, out var metrics));
-        AssertEqual(XsrUiVirtualLayoutKind.Waterfall, metrics.Kind);
+        AssertEqual(XsrUiVirtualLayoutKind.List, metrics.Kind);
         XsrUiSceneNode[] Cards() => f.Scene.Nodes.Where(node => f.Rows.Contains(node.Entity)).ToArray();
         int Columns() => Cards().GroupBy(node => Math.Round(node.Rect.Y, 3)).Max(line => line.Count());
         void AssertGeometry(int columns)
@@ -539,8 +686,18 @@ internal static partial class Program
             AssertClose(rows * metrics.ItemHeight + (rows - 1) * metrics.Spacing, f.Snapshot.ContentHeight);
             AssertTrue(f.Rows.Length <= metrics.RealizationLimit);
         }
-        int wideColumns = Columns(); AssertTrue(wideColumns >= 3); AssertGeometry(wideColumns);
+        AssertEqual(1, Columns()); AssertGeometry(1);
+        AssertTrue(FindByKey(shell, f.Scene, "ResourceQuickDownload.Grid0").VisualStyle.HoverExpand);
         var scroll = shell.Tree.GetComponent<XsrUiScroll>(list)!;
+        scroll.OffsetY = 12.25 * (metrics.ItemHeight + metrics.Spacing);
+        shell.Tree.MarkDirty(list, XsrUiDirtyKinds.Layout); f.RenderFrames(2);
+        f.Click("ResourceLayout"); f.RenderFrames(2);
+        AssertTrue(shell.Renderer.TryGetVirtualLayoutMetrics(list, out metrics));
+        AssertEqual(XsrUiVirtualLayoutKind.Waterfall, metrics.Kind);
+        int wideColumns = Columns(); AssertTrue(wideColumns >= 3); AssertGeometry(wideColumns);
+        AssertTrue(f.Rows.Contains(f.Row("Grid12")));
+        AssertClose((12 / wideColumns + .25) * (metrics.ItemHeight + metrics.Spacing), f.Snapshot.OffsetY);
+        AssertEqual(1, f.Reads.Count);
         scroll.OffsetY = 4.25 * (metrics.ItemHeight + metrics.Spacing);
         shell.Tree.MarkDirty(list, XsrUiDirtyKinds.Layout); f.RenderFrames(2);
         int anchorIndex = 4 * wideColumns; string anchorId = "Grid" + anchorIndex;
@@ -607,9 +764,11 @@ internal static partial class Program
                 return snapshot;
             }
         }
-        internal ContinuousResourceHarness(ResourceInstanceContext? context = null)
+        internal Func<ResourceDetailQuery, ResourceDetail>? ReadDetails { get; set; }
+        internal ContinuousResourceHarness(ResourceInstanceContext? context = null, Action<XsrQueryRouterBuilder>? register = null)
         {
             var queries = new XsrQueryRouterBuilder();
+            register?.Invoke(queries);
             if (context is not null)
                 queries.Register<ResourceInstanceQuery, ResourceInstanceContext>(ResourceCatalogContract.Instance,
                     (_, _) => ValueTask.FromResult(XsrResult.Success(context)));
@@ -621,7 +780,7 @@ internal static partial class Program
             queries.Register<ResourceDetailQuery, ResourceDetail>(ResourceCatalogContract.Detail, (query, _) =>
             {
                 Details.Add(query);
-                return ValueTask.FromResult(XsrResult.Success(new ResourceDetail(ContinuousProject(query.ProjectId, "Detail " + query.ProjectId), "MIT", [])));
+                return ValueTask.FromResult(XsrResult.Success(ReadDetails?.Invoke(query) ?? new ResourceDetail(ContinuousProject(query.ProjectId, "Detail " + query.ProjectId), "MIT", [])));
             });
             queries.Register<ResourceNetworkPolicyQuery, ResourceNetworkPolicySnapshot>(ResourceCatalogContract.NetworkPolicy, (_, _) =>
             {

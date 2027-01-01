@@ -12,6 +12,14 @@ internal static class ResourceCatalogGateway
     // Only the live CurseForge adapter is gated. Modrinth uses NexaUnifiedSource.
     internal static bool Enabled => false;
 
+    internal sealed class TransientGateway(System.Net.HttpStatusCode code) : HttpRequestException(null, null, code);
+
+    // Retry only a validated GET with a transient response. Respect server backoff
+    // even if the supplied Retry-After value is malformed.
+    internal static bool CanRetryGateway(HttpResponseMessage response) =>
+        (int)response.StatusCode is 502 or 503 or 504 or 522 or 524 &&
+        !response.Headers.NonValidated.Contains("Retry-After");
+
     internal static async Task<JsonDocument> ReadAsync(HttpClient http, string route, CancellationToken token,
         string? json = null, bool requireLive = false)
     {
@@ -19,12 +27,15 @@ internal static class ResourceCatalogGateway
         if (json is null ? operation is not ("search" or "detail" or "version" or "translation") : route != "pack-files")
             throw new ArgumentException("资源目录操作无效。", nameof(route));
         var url = new Uri($"https://{Host}/v2/launcher/resources/{route}");
-        using var request = new HttpRequestMessage(json is null ? HttpMethod.Get : HttpMethod.Post, url);
+        using var request = new HttpRequestMessage(json is null ? HttpMethod.Get : HttpMethod.Post, url)
+        { Version = System.Net.HttpVersion.Version20, VersionPolicy = HttpVersionPolicy.RequestVersionOrLower };
         request.Headers.UserAgent.ParseAdd("NexaCL/2.0 (https://github.com/MuXue1230-owo/NexaCL)");
         request.Headers.CacheControl = new CacheControlHeaderValue { NoStore = true };
         if (json is not null) request.Content = new StringContent(json, Encoding.UTF8, "application/json");
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
         if (response.RequestMessage?.RequestUri is { } final && final != url) throw Invalid();
+        if (json is null && operation is "search" or "detail" or "version" && CanRetryGateway(response))
+            throw new TransientGateway(response.StatusCode);
         if (response.StatusCode == System.Net.HttpStatusCode.Forbidden && response.Content.Headers.ContentLength is not > 4096)
         {
             try

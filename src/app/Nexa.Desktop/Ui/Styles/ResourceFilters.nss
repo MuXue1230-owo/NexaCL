@@ -1,6 +1,6 @@
 /* Search keeps the category and sort controls in place while a draft is edited. */
 .resource-filter-trigger { Width: 78; }
-.resource-unified-source { Width: 142; Height: 28; FontSize: 12; TextAlignment: End; Foreground: #52657b; }
+.resource-unified-source { Width: 182; Height: 28; FontSize: 12; TextAlignment: End; Foreground: #52657b; }
 .resource-filter-scrim { Background: #141C285C; }
 .resource-filter-panel { Orientation: Vertical; Width: 400; HorizontalAlignment: Center; VerticalAlignment: Center; Background: #ffffff; Border: #E3E9F2; BorderWidth: 1; CornerRadius: 16; }
 .resource-filter-content { Orientation: Vertical; Margin: 20; Spacing: 10; Weight: 1; }

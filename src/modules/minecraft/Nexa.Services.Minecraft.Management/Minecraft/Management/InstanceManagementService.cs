@@ -29,7 +29,9 @@ public static class InstanceManagementService
             var metadata = await new MinecraftInstanceMetadataStore().LoadAsync(instance, token).ConfigureAwait(false);
             string gameDirectory = metadata.InstanceIsolation ? instance : versions.Parent.FullName;
             var edit = await MinecraftInstallEditService.ReadAsync(new(versions.Parent.FullName, Path.GetFileName(instance)), token).ConfigureAwait(false);
-            var inventory = await LaunchModInventoryReader.ReadAsync(gameDirectory, token).ConfigureAwait(false);
+            var inventory = query.IncludeContentGraph
+                ? await LaunchModInventoryReader.ReadAsync(gameDirectory, token).ConfigureAwait(false)
+                : await LaunchModInventoryReader.ReadForNavigationAsync(gameDirectory, token).ConfigureAwait(false);
             var pages = Pages(gameDirectory, edit.Selection, inventory);
             List<InstanceContentSnapshot> contents = [];
             var mediaBudget = new Nexa.Services.Files.ArchiveReadBudget(64 * 1024 * 1024);

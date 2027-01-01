@@ -36,6 +36,13 @@
 .resource-project-title { Height: 22; FontSize: 15; FontWeight: 600; }
 .resource-project-description { Height: 42; FontSize: 13; Foreground: #5e6e82; WrapText: true; }
 .resource-project-metadata { Height: 18; FontSize: 11; Foreground: #5e6e82; }
+.resource-project-list-body { Orientation: Horizontal; Margin: 14,10,14,10; Spacing: 14; Weight: 1; }
+.resource-project-list-copy { VerticalAlignment: Center; Spacing: 2; }
+.resource-project-list-icon { Width: 48; Height: 48; }
+.resource-project-list-summary { Height: 20; WrapText: false; }
+.resource-project-list-buttons { Orientation: Horizontal; Spacing: 6; VerticalAlignment: Center; Height: 32; }
+.resource-view-tools { Orientation: Horizontal; Spacing: 8; Height: 34; }
+.resource-view-toggle { Width: 34; Height: 34; }
 .resource-icon-button { Width: 76; HoverExpand: true; }
 .resource-message { Height: 54; FontSize: 14; Foreground: #5e6e82; }
 .resource-retry { Width: 80; }
@@ -45,7 +52,7 @@
 .resource-detail-author { Height: 24; FontSize: 12; Foreground: #5e6e82; }
 .resource-detail-description { Height: 58; FontSize: 14; Margin: 4,0,4,0; Foreground: #2b3340; WrapText: true; }
 .resource-detail-facts { Margin: 4,0,4,0; }
-.resource-detail-credit { Width: 140; Height: 34; TextAlignment: End; FontSize: 12; Foreground: #5e6e82; }
+.resource-detail-credit { Width: 182; Height: 34; TextAlignment: End; FontSize: 12; Foreground: #5e6e82; }
 .resource-detail-toolbar { Margin: 0,4,0,4; VerticalAlignment: Center; }
 .resource-source-label { Width: 64; Height: 38; VerticalAlignment: Center; FontSize: 12; Foreground: #5e6e82; TextAlignment: End; }
 .resource-source-options { Orientation: Horizontal; Padding: 3; Spacing: 2; Background: #e4e9f0; CornerRadius: 10; }
@@ -83,5 +90,6 @@
 .resource-extension-submit { Width: 68; }
 /* Finite viewport metrics and text-width estimates. */
 .resource-metric-virtual { Height: 168; Spacing: 12; Width: 48; MinWidth: 280; Padding: 4; MaxHeight: 600; MaxWidth: 100000; }
+.resource-metric-list { Height: 86; Spacing: 8; }
 .resource-metric-selector { Width: 13; Height: 7; MinHeight: 34; Spacing: 8; Padding: 20; }
 .resource-metric-overlay { MaxHeight: 340; MinHeight: 80; Height: 120; Margin: 220,0,0,0; Padding: 16; Width: 34; Spacing: 40; }

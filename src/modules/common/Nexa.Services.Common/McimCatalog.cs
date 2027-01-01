@@ -70,7 +70,8 @@ internal static class McimCatalog
             }
         }
         var target = new Uri(Root + path);
-        using var request = new HttpRequestMessage(body is null ? HttpMethod.Get : HttpMethod.Post, target);
+        using var request = new HttpRequestMessage(body is null ? HttpMethod.Get : HttpMethod.Post, target)
+        { Version = System.Net.HttpVersion.Version20, VersionPolicy = HttpVersionPolicy.RequestVersionOrLower };
         request.Headers.UserAgent.ParseAdd(Agent);
         request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
         request.Headers.CacheControl = new CacheControlHeaderValue { NoStore = true };
@@ -81,8 +82,7 @@ internal static class McimCatalog
         idle.CancelAfter(IdleTimeout);
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, idle.Token).ConfigureAwait(false);
         if (response.RequestMessage?.RequestUri is { } actual && actual != target) throw Invalid();
-        if (resourceGet && body is null && (int)response.StatusCode is 502 or 503 or 504 or 522 or 524
-            && !response.Headers.NonValidated.Contains("Retry-After"))
+        if (resourceGet && body is null && ResourceCatalogGateway.CanRetryGateway(response))
             throw new GatewayFailure(response.StatusCode);
         response.EnsureSuccessStatusCode();
         var headers = response.Content.Headers;

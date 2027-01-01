@@ -27,6 +27,5 @@
     <InternalsVisibleTo Include="Nexa.Services.Composition" />
     <InternalsVisibleTo Include="Nexa.Native.Minecraft" />
     <InternalsVisibleTo Include="Nexa.Services.Tests" />
-    <EmbeddedResource Include="Resources/ChineseNames.json" LogicalName="Nexa.Services.Resources.ChineseNames.json" />
   </ItemGroup>
 </Project>

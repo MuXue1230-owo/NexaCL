@@ -30,19 +30,33 @@ public sealed class ResourceInstanceService(ResourceProviderHttp http, ResourceO
             return new ResourceInstallFiles(new(edit.GameVersion, loader, [], null) { GameDirectory = Path.GetDirectoryName(mods)! }, []);
         }
         CheckLinks(mods);
-        List<Fingerprint> files = [];
+        List<FileInfo> eligible = [];
         long budget = 2L * 1024 * 1024 * 1024;
         bool complete = true;
         foreach (string path in Directory.EnumerateFiles(mods).Where(p => p.EndsWith(".jar", StringComparison.OrdinalIgnoreCase) || (p.EndsWith(".jar.disabled", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".disabled.jar", StringComparison.OrdinalIgnoreCase))).Take(513))
         {
             token.ThrowIfCancellationRequested();
-            if (files.Count >= 512) { complete = false; break; }
+            if (eligible.Count >= 512) { complete = false; break; }
             var file = new FileInfo(path);
             if ((file.Attributes & FileAttributes.ReparsePoint) != 0 || file.Length > 256L * 1024 * 1024 || file.Length > budget) { complete = false; continue; }
             budget -= file.Length;
-            var fingerprint = await ReadFingerprintAsync(file, token).ConfigureAwait(false);
-            if (fingerprint is not null) files.Add(fingerprint); else complete = false;
+            eligible.Add(file);
         }
+        // Bound cold disk and cache reads independently of the number of installed
+        // mods. Admission and byte limits above are shared, not per worker.
+        var results = new Fingerprint?[eligible.Count];
+        await Parallel.ForEachAsync(Enumerable.Range(0, eligible.Count),
+            new ParallelOptions { MaxDegreeOfParallelism = 2, CancellationToken = token },
+            async (index, ct) =>
+            {
+                var file = eligible[index];
+                long length = file.Length;
+                file.Refresh();
+                if (!file.Exists || file.Length != length || (file.Attributes & FileAttributes.ReparsePoint) != 0) return;
+                results[index] = await ReadFingerprintAsync(file, ct).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        var files = results.OfType<Fingerprint>().ToList();
+        complete &= files.Count == eligible.Count;
         var lookups = await IdentifyManyAsync(files, query.MirrorFirst, token).ConfigureAwait(false);
         var installed = files.SelectMany(file => lookups.TryGetValue(file.Sha512, out var value)
             ? value.Files.Select(match => match with { FileName = file.Name, Enabled = file.Enabled }) : []).DistinctBy(f => (f.Source, f.FileName)).ToArray();
@@ -50,7 +64,10 @@ public sealed class ResourceInstanceService(ResourceProviderHttp http, ResourceO
         return new ResourceInstallFiles(new(edit.GameVersion, loader, installed,
             lookups.Values.Any(value => value.IsStale) ? ResourceOnlineInformationCache.StaleNotice
             : complete && lookups.Values.All(r => r.Complete) ? null : "部分模组暂时无法识别，未识别的项目仍会显示。")
-        { GameDirectory = Path.GetDirectoryName(mods)! }, files);
+        {
+            GameDirectory = Path.GetDirectoryName(mods)!,
+            ModFiles = files.Select(file => new ResourceModFileStamp(file.Name, file.Size, file.Modified)).ToArray()
+        }, files);
     }, token);
     internal async Task<Fingerprint?> ReadFingerprintAsync(FileInfo file, CancellationToken token)
     {

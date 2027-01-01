@@ -30,6 +30,7 @@ internal sealed partial class ResourcesPageController
         CancelIcons(); ReleaseIcons(); _iconPage = Page; CancelTranslations();
         _listGeneration++;
         _retainedPages.Clear(); _result = null; _nextCatalogPage = 0;
+        _endedProviders.Clear();
         _listHasMore = true; _autoLoadStalled = false; _listMediaPaused = false; _listFailure = null; _listFailureInResults = false;
         _filter = _filter with { Text = Draft(_search), GameVersion = Draft(_game), Loader = Draft(_loader), Page = 0, WaitForRefresh = false };
         Clear(_entities["ResourceList"], _listActions);
@@ -49,20 +50,30 @@ internal sealed partial class ResourcesPageController
         { _listFailure = DesktopResourcesText.Raw("copy.0260b97dada7"); UpdateContinuousStatus(); return; }
         _listRequest = _filter with { Page = _nextCatalogPage, WaitForRefresh = false };
         _requestGeneration = _listGeneration;
-        _searching = _queries.QueryAsync<ResourceSearchQuery, ResourceSearchResult>(route, _listRequest,
-            cancellationToken: _listStop.Token).AsTask();
+        _searching = StartCatalogPage(route, _listRequest, _listStop.Token);
         Wake(_searching, _listStop.Token);
         UpdateContinuousStatus();
     }
 
     private void UpdateContinuousList()
     {
+        if (_searching is { IsCompleted: false } && _listRequest is { Page: 0 } && _result is null
+            && _requestGeneration == _listGeneration && _providerReads is { } loading && loading.Preview() is { } preview)
+        {
+            // A provisional page never enters the retained page index or advances the
+            // cursor. The completed response replaces it once, even after navigation.
+            _result = preview;
+            ShowResults();
+            UpdateContinuousStatus();
+        }
         if (_searching is { IsCompleted: true } completed)
         {
             var captured = _listRequest;
             _searching = null; _listRequest = null;
             bool matching = _requestGeneration == _listGeneration && captured is not null;
             bool success = matching && PendingQuery.Succeeded(completed) && completed.Result.Value?.Page == captured!.Page;
+            if (success) _providerReads?.RecordEnds(_endedProviders);
+            _providerReads = null;
             _sidecarSignals?.ResourceSearchCompleted(success);
             if (success)
             {
@@ -71,7 +82,7 @@ internal sealed partial class ResourcesPageController
                 _retainedPages[captured!.Page] = new(captured, page);
                 _nextCatalogPage = captured.Page + 1;
                 _listHasMore = !empty && (page.HasMore ?? (_nextCatalogPage * ResourceCatalogContract.PageSize < page.Total));
-                int previousCount = _result?.Projects.Count ?? 0;
+                int previousCount = captured.Page == 0 ? 0 : _result?.Projects.Count ?? 0;
                 RebuildRetainedProjects();
                 _autoLoadStalled = _result!.Projects.Count == previousCount;
                 _listFailure = null; _listFailureInResults = false;
@@ -171,7 +182,7 @@ internal sealed partial class ResourcesPageController
         foreach (var page in _retainedPages.Values)
             foreach (var project in page.Result.Projects)
                 index.Admit(project);
-        var projects = index.Projects();
+        var projects = ResourceCatalogProjection.Projects(index.Projects(), _filter.Order);
         var last = _retainedPages.Values.LastOrDefault()?.Result;
         string? notice = string.Join(" · ", _retainedPages.Values.Select(page => page.Result.Notice).Where(text => !string.IsNullOrWhiteSpace(text)).Distinct());
         _result = new(projects, last?.Total ?? projects.Length, Math.Max(0, _nextCatalogPage - 1))
@@ -197,7 +208,7 @@ internal sealed partial class ResourcesPageController
             if (!string.IsNullOrWhiteSpace(_result.Notice)) status = ResourceFormat("Notice", ("text", status), ("notice", _shell.Renderer.LocalizeText(_result.Notice)));
         }
         // Localize finite status fragments before appending provider notices/counts.
-        WorkspaceResource(("initialLoading", Flag(_searching is not null && _result is null)),
+        WorkspaceResource(("sourceCaption", SourceCaption(_result?.Projects)), ("initialLoading", Flag(_searching is not null && _result is null)),
             ("appendLoading", Flag(_searching is not null && _result is not null)), ("status", status), ("previousEnabled", Flag(_result?.Projects.Count > 0)),
             ("nextEnabled", Flag(_searching is null && !_favoriteMode && _listHasMore && !initialFailure)),
             ("nextCaption", L(_listFailure is null ? DesktopResourcesText.Raw("copy.af90a08fec8e") : DesktopResourcesText.Raw("copy.8924c7887461"))));
@@ -213,7 +224,8 @@ internal sealed partial class ResourcesPageController
     private void PauseContinuousList()
     {
         _listStop.Cancel(); _listStop.Dispose(); _listStop = new();
-        _searching = null; _listRequest = null;
+        if (_providerReads is not null && _nextCatalogPage == 0) _result = null;
+        _providerReads = null; _searching = null; _listRequest = null;
         foreach (var page in _retainedPages.Values) page.Renewal = null;
         DeactivateListMedia();
         if (!_disposed) UpdateContinuousStatus();

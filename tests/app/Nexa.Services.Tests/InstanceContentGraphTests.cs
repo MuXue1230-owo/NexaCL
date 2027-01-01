@@ -113,7 +113,14 @@ internal static partial class Program
             WriteJar(instance, "isolated", "minecraft"); WriteJar(root, "shared", "uninspected-alias");
             var normal = await InstanceManagementService.ReadAsync(new(instance));
             AssertTrue(normal.ContentGraph is null); AssertTrue(normal.Pages.Any(page => page.Id == "contentgraph"));
+            var navigation = await LaunchModInventoryReader.ReadForNavigationAsync(instance, default);
+            var launch = await LaunchModInventoryReader.ReadAsync(instance);
+            AssertTrue(navigation.Complete && launch.Complete);
+            AssertEqual(launch.Mods.Single().Id, navigation.Mods.Single().Id);
+            AssertTrue(navigation.Mods.Single().ContentSha256 is null);
+            AssertTrue(launch.Mods.Single().ContentSha256 is { Length: 64 });
             var isolated = await InstanceManagementService.ReadAsync(new(instance) { IncludeContentGraph = true });
+            AssertTrue(normal.Pages.SequenceEqual(isolated.Pages));
             AssertEqual("isolated", isolated.ContentGraph!.Nodes.Single().Id);
             await new Nexa.Services.Minecraft.MinecraftInstanceMetadataStore().SaveAsync(instance,
                 new Nexa.Services.Minecraft.MinecraftInstanceMetadata { InstanceIsolation = false });

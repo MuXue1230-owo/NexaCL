@@ -108,7 +108,8 @@ public sealed class ResourceCatalogService(HttpClient http, ResourceProviderHttp
     private async Task<JsonDocument> ReadAsync(string path, CancellationToken token, bool mirrorFirst = true)
     {
         if (transport is not null) return await transport.ReadAsync(ResourceProvider.Modrinth, path, mirrorFirst, token).ConfigureAwait(false);
-        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.modrinth.com/v2/" + path);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.modrinth.com/v2/" + path)
+        { Version = System.Net.HttpVersion.Version20, VersionPolicy = HttpVersionPolicy.RequestVersionOrLower };
         request.Headers.UserAgent.ParseAdd("NexaCL/2.0 (https://github.com/PCL-N-Edition/PCL-N)");
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();

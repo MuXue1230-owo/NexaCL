@@ -6,16 +6,11 @@ internal sealed partial class WorkerResourceCatalog
     // request data survives this operation. Re-probe after five minutes, even when disabled.
     private CurseForgeResourceCatalog? Direct { get; init; }
     private long _disabledUntil;
-    private bool DirectMode => Direct is not null && Volatile.Read(ref _disabledUntil) > Environment.TickCount64;
+    private bool DirectMode => Direct is not null && (!ResourceCatalogGateway.Enabled || Volatile.Read(ref _disabledUntil) > Environment.TickCount64);
     private void Disabled() => Volatile.Write(ref _disabledUntil, Environment.TickCount64 + 300_000);
     private static bool IsUnavailable(Exception error, CancellationToken token) =>
         !token.IsCancellationRequested && error is HttpRequestException or IOException or InvalidDataException or
             System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException or OperationCanceledException;
-
-    // One-to-one project IDs verified by the installer's add-on mappings. Neither slugs nor
-    // a pair supplied in the request can authorize cross-source identity.
-    private static bool Pair(string mr, string cf) =>
-        (mr, cf) is ("P7dR8mSH", "306612") or ("qvIfYCYJ", "634179");
 
     private static async Task<T?> Partial<T>(Func<Task<T>> call, CancellationToken token) where T : class
     {
@@ -56,25 +51,8 @@ internal sealed partial class WorkerResourceCatalog
         var second = await remote.ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         if (first is null && second is null) throw new IOException("暂时无法连接资源站。");
-        if (first is null) return second! with { Notice = "Modrinth 暂时不可用" };
-        if (second is null) return first with { Notice = "CurseForge 暂时不可用" };
-
-        var cfRows = second.Projects.ToList();
-        var rows = new List<ResourceProject>(first.Projects.Count + second.Projects.Count);
-        foreach (var project in first.Projects)
-        {
-            int index = cfRows.FindIndex(item => item.Kind == project.Kind && Pair(project.Id, item.Id));
-            if (index < 0) { rows.Add(project); continue; }
-            var other = cfRows[index];
-            cfRows.RemoveAt(index);
-            rows.Add(project with { Sources = [.. project.Sources, .. other.Sources], IsLibrary = project.IsLibrary || other.IsLibrary });
-        }
-        // Interleave ranked pages so that one provider cannot bury all the other's hits.
-        int merged = second.Projects.Count - cfRows.Count;
-        for (int i = 0; i < cfRows.Count; i++) rows.Insert(Math.Min(2 * i + 1, rows.Count), cfRows[i]);
-        if (query.Order == ResourceOrder.Downloads) rows = rows.OrderByDescending(p => p.Downloads).ToList();
-        return new(rows, Math.Max(rows.Count, first.Total + second.Total - merged), query.Page)
-        { HasMore = first.HasMore == true || second.HasMore == true, Notice = second.Notice };
+        if (first is null || second is null) return ResourceCatalogProjection.Partial(first, second);
+        return ResourceCatalogProjection.Page(first, second, query.Order, collapse: true);
     }
 
     public async Task<ResourceDetail> DetailAsync(ResourceDetailQuery query, CancellationToken token)
@@ -92,13 +70,7 @@ internal sealed partial class WorkerResourceCatalog
             if (mr is null) throw new IOException(ResourceCatalogGateway.Unavailable);
             return await WorkerDetail(query with { ProjectId = mr.ProjectId, Sources = [mr] }, token).ConfigureAwait(false);
         }
-        if (mr is not null && (!http.ProviderEnabled(ResourceProvider.Modrinth) || !Pair(mr.ProjectId, cf.ProjectId)))
-        {
-            // A historic favorite or custom request can carry unverified associations.
-            if (query.ProjectId == mr.ProjectId && http.ProviderEnabled(ResourceProvider.Modrinth))
-                return await WorkerDetail(query with { Sources = [mr] }, token).ConfigureAwait(false);
-            mr = null;
-        }
+        if (!http.ProviderEnabled(ResourceProvider.Modrinth)) mr = null;
         var directQuery = query with { ProjectId = cf.ProjectId, Sources = [cf] };
         ResourceDetail? first = null;
         if (!DirectMode)
@@ -118,8 +90,16 @@ internal sealed partial class WorkerResourceCatalog
         if (first is null && second is null) throw new IOException("暂时无法加载资源详情。");
         if (first is null) return second! with { Notice = "Modrinth 暂时不可用" };
         if (second is null) return first with { Notice = "CurseForge 暂时不可用" };
-        if (second.Project.Kind != first.Project.Kind || first.Project.Id != mr.ProjectId) throw Invalid();
-        return new(first.Project with { Sources = [mr, cf] }, first.License,
-            first.Versions.Concat(second.Versions).OrderByDescending(v => v.Published, StringComparer.Ordinal).ToArray());
+        if (first.Project.Id != mr.ProjectId || second.Project.Id != cf.ProjectId) throw Invalid();
+        // Neither a historical favorite nor the input pair establishes identity.
+        // Unrelated results must never provide each other's file candidates.
+        if (!ResourceCatalogProjection.Matches(first.Project, second.Project))
+            return query.ProjectId == mr.ProjectId ? first : second;
+        return new(ResourceCatalogProjection.Combine(first.Project, second.Project), first.License,
+            first.Versions.Concat(second.Versions).OrderByDescending(v => v.Published, StringComparer.Ordinal).ToArray())
+        {
+            Notice = first.Notice ?? second.Notice,
+            IsStale = first.IsStale || second.IsStale
+        };
     }
 }
