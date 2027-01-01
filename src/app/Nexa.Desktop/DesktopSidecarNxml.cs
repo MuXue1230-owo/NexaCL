@@ -29,6 +29,15 @@ internal sealed partial class DesktopSidecarNxml
             NxmlPresentationCoordinator.ValidateTarget(source.Target);
             var program = _programs.GetValue(source, item => new(item.EntryPoint, item.Files, styles: DesktopMarkup.SharedStyles));
             var document = program.Compile(data);
+            if (source.Target is "#NavigationPages" or "#NavigationFooterPages")
+            {
+                var item = document.Root.Root;
+                if (source.Operation != SidecarNxmlOperation.Append || item.Role != XsrUiSemanticRole.NavigationItem
+                    || item.Command?.Value != "ui.sidecar.page.open" || item.Argument is not { Length: > 1 } target
+                    || target.Contains('?') || target.Contains('/') || item.Children.Count != 0)
+                    throw new NxmlCompileException("Navigation groups accept one native root page link per entry.");
+                NxmlPresentationCoordinator.ValidateTarget(target);
+            }
             if (source.Operation is SidecarNxmlOperation.Page or SidecarNxmlOperation.OnboardingPage or SidecarNxmlOperation.Dialog
                 && (document.Root.Root.Role != XsrUiSemanticRole.Page || document.Root.Root.Key != source.Target[1..]))
                 throw new NxmlCompileException("Standalone pages require a Page root matching their target key.");
@@ -105,9 +114,12 @@ internal sealed partial class DesktopSidecarNxml
                 _coordinator.Update(_layers);
                 if (_styledStructure != _shell.Tree.StructureRevision)
                 {
+                    _navigationByPage.Clear();
                     foreach (var node in _shell.Tree.LiveEntities)
                         if (_shell.Tree.GetComponent<XsrUiSemantic>(node)?.Role == XsrUiSemanticRole.NavigationItem
-                            && _coordinator.TryGetExposure(node, out _)) _shell.PrepareAuxiliaryNavigation(node);
+                            && _coordinator.TryGetExposure(node, out var exposure)) PrepareNavigation(node, exposure);
+                    if (_opened != default && _pages.TryGetValue(_opened, out var active) && _shell.Stage.Navigation.Contains(active.Root))
+                        SelectNavigation(_opened);
                     _styledStructure = _shell.Tree.StructureRevision;
                 }
             }

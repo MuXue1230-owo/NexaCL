@@ -27,7 +27,7 @@ internal static partial class Program
         await using var startup = await AvaloniaUiStartupSession.StartWithAppearanceAsync([], disableHardwareAcceleration: true,
             new AvaloniaUiStartupAppearance(theme == "dark" ? XsrUiThemeMode.Dark : XsrUiThemeMode.Light, ReducedMotion: true), cancellationToken: timeout.Token);
         LauncherMigrationUiFixture? harness = null;
-        DesktopAppearanceSession? appearance = null;
+        DefaultPreviewTheme? previewTheme = null;
         AvaloniaUiShellWindow? window = null;
         AvaloniaUiSceneSurface? surface = null;
         Task<int>? lifetime = null;
@@ -38,14 +38,14 @@ internal static partial class Program
         Size acceptedWindowSize = default;
         try
         {
-            await startup.InvokeAsync(() =>
+            await startup.InvokeAsync(async () =>
             {
                 harness = new();
                 var f = harness.Fixture;
                 AssertTrue(f.Foundation.Host.SettingsPolicy.Set(new("general.language", SettingsLayer.Global, new(SettingsOverrideMode.Custom, "zh-Hans"))).IsSuccess);
                 AssertTrue(f.Foundation.Host.SettingsPolicy.Set(new("appearance.theme-mode", SettingsLayer.Global, new(SettingsOverrideMode.Custom, theme == "dark" ? "1" : "0"))).IsSuccess);
                 AssertTrue(f.Foundation.Host.SettingsPolicy.Set(new("appearance.reduced-motion", SettingsLayer.Global, new(SettingsOverrideMode.Custom, "true"))).IsSuccess);
-                appearance = new(f.Shell, f.Store, actions);
+                previewTheme = await DefaultPreviewTheme.LoadAsync(f, actions);
                 f.Controller.SettingsPage = harness.Settings.Page;
                 Emit(f.Intents, "ui.navigation.settings");
                 harness.DiscoveryHandler = (_, _) => new(XsrResult.Success(new LauncherMigrationDiscoveryResult(
@@ -295,7 +295,8 @@ internal static partial class Program
         { Console.Error.WriteLine("FAIL: native launcher migration preview\n" + error); }
         finally
         {
-            void Cleanup() { window?.Close(); appearance?.Dispose(); harness?.Dispose(); }
+            if (previewTheme is not null) await previewTheme.DisposeAsync();
+            void Cleanup() { window?.Close(); harness?.Dispose(); }
             if (!startup.Completion.IsCompleted) await Dispatcher.UIThread.InvokeAsync(Cleanup);
             else Cleanup();
             if (lifetime is not null) AssertEqual(0, await lifetime.WaitAsync(TimeSpan.FromSeconds(10)));

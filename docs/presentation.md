@@ -10,6 +10,16 @@ Layout, virtualization, and hit testing share generation-matched metrics and geo
 
 Distribute UI resources with the runtime. Verify light/dark themes, narrow windows, keyboard/controller navigation, failures, and actual native windows. See [themes](themes.md) and [Sidecar](sidecar.md).
 
+## Preview the shipping theme
+
+Use the packaged default Liuli theme (`Themes/BuiltIn`, `nexa.builtin`) for
+desktop and hosted Sidecar previews, including screenshots shared for review.
+Choose the light or dark mode through settings. Load the actual package before
+rendering and keep its native resources attached throughout the capture.
+`DefaultPreviewTheme` checks the active package, compiled styles, and native
+generation. If a check fails, fix the preview before sharing it. Use separate,
+clearly labeled captures for intentional alternate-theme or fallback tests.
+
 ## Launcher interaction review
 
 The Host owns page titles, back navigation and the active page stack, including Market and online subpages. Keep one primary action per section. An icon-only button needs a localized accessible name and a pointer or keyboard hint. Pair progress, selection and errors with shape or text so that color alone never carries the state. Keep confirmation, consent, device-code and destructive-action warnings visible.

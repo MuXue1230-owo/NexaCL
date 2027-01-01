@@ -25,6 +25,7 @@ internal static partial class Program
                 try
                 {
                     using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]), memoryPort: new CardMemoryPort());
+                    await using var previewTheme = await DefaultPreviewTheme.LoadAsync(fixture);
                     fixture.Shell.Renderer.ReducedMotion = true;
                     var localization = new UiLocalizationCatalog();
                     localization.SetLanguage("en");
@@ -34,10 +35,10 @@ internal static partial class Program
                     Emit(fixture.Intents, "ui.launch.widget.memory");
                     foreach (bool dark in MemoryPreviewThemes)
                     {
-                        fixture.Shell.Renderer.ColorScheme = new(dark);
+                        await previewTheme.SetDarkAsync(dark);
                         foreach (var size in MemoryPreviewSizes)
                         {
-                            var scene = CaptureNativeReviewScene(window, fixture.Shell, size,
+                            var scene = CaptureNativeReviewScene(window, previewTheme, size,
                                 Path.Combine(output, $"memory-{(dark ? "dark" : "light")}-{size.Width}.png"));
                             var pager = FindByKey(fixture.Shell, scene, "LaunchWidgetPager").Rect;
                             var deep = FindByKey(fixture.Shell, scene, "MemoryDeep").Rect;

@@ -35,7 +35,7 @@ internal static partial class Program
             new AvaloniaUiStartupAppearance(theme == "dark" ? XsrUiThemeMode.Dark : XsrUiThemeMode.Light, ReducedMotion: true),
             cancellationToken: timeout.Token);
         NativeNxmlSettingsHarness? harness = null;
-        DesktopAppearanceSession? appearance = null;
+        DefaultPreviewTheme? previewTheme = null;
         AvaloniaUiShellWindow? window = null;
         AvaloniaUiSceneSurface? surface = null;
         Task<int>? lifetime = null;
@@ -44,7 +44,7 @@ internal static partial class Program
         int outcome = 1;
         try
         {
-            await startup.InvokeAsync(() =>
+            await startup.InvokeAsync(async () =>
             {
                 harness = new();
                 var configured = harness;
@@ -55,7 +55,8 @@ internal static partial class Program
                 AssertTrue(configured.Fixture.Foundation.Host.SettingsPolicy.Set(new("developer.enabled", SettingsLayer.Global,
                     new(SettingsOverrideMode.Custom, "true"))).IsSuccess);
                 EnableInstanceDevelopmentMode(configured.Fixture, configured.InstanceDirectory);
-                appearance = new(configured.Fixture.Shell, configured.Fixture.Store, actions);
+                previewTheme = await DefaultPreviewTheme.LoadAsync(configured.Fixture, actions);
+                configured.Global.ThemeSession = previewTheme.Settings;
                 configured.Fixture.Shell.Stage.Navigation.Replace(configured.Global.Page);
                 configured.Fixture.Shell.Render(new(1040, 740));
             }, timeout.Token);
@@ -413,10 +414,11 @@ internal static partial class Program
         { Console.Error.WriteLine("FAIL: native NXML settings preview\n" + error); }
         finally
         {
+            if (previewTheme is not null) await previewTheme.DisposeAsync();
             void Cleanup()
             {
                 if (harness is not null) harness.Fixture.Shell.Renderer.ReducedMotion = true;
-                window?.Close(); appearance?.Dispose(); harness?.Dispose();
+                window?.Close(); harness?.Dispose();
             }
             if (!startup.Completion.IsCompleted) await Dispatcher.UIThread.InvokeAsync(Cleanup);
             else Cleanup();

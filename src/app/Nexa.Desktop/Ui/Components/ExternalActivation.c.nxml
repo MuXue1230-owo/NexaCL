@@ -1,0 +1,3 @@
+<nxml-component>
+  <Node Recipe="CommandInput" Kind="ExternalActivation" Key="ExternalActivation" Required="Command" IsVisible="false" Clickable="false" Focusable="false" AcceptsChildren="false" />
+</nxml-component>

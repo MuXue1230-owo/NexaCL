@@ -10,30 +10,30 @@
   Background: accent(selected, b8); Border: accent(fill, 60); Foreground: var(ink);
 }
 .launch-install-catalog-row { Foreground: var(ink); Hover: accent(selected, 70); }
-.launch-install-choice, .version-secondary, .version-input, .resource-button,
+.launch-install-choice, .version-secondary, .version-input, .resource-button, .control-action,
 .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply,
 .settings-content-button, .settings-content-pill, .feedback-dialog-secondary,
 .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry,
 .layout-WardrobePage-WardrobeLibrary {
   Background: accent(soft, c0); Foreground: accent(fill); Border: #ffffff70; BorderWidth: 1; Hover: accent(soft-hover);
 }
-.launch-install-start, .layout-WardrobePage-WardrobeBrowse {
+.launch-install-start, .control-primary, .layout-WardrobePage-WardrobeBrowse {
   Background: accent(fill); Foreground: #ffffff; Hover: accent(hover);
 }
-.resource-search-surface, .resource-extension, .settings-content-search,
+.resource-search-surface, .control-field, .resource-extension, .settings-content-search,
 .command-palette-search, .command-palette-row, .launch-install-input, .resource-filter-choice {
   Background: #ffffffa0; Foreground: var(ink); Border: #a4c2ca60; BorderWidth: 1; CornerRadius: 12;
 }
-.resource-search { Background: #00000000; BorderWidth: 0; }
+.resource-search, .control-input { Background: #00000000; BorderWidth: 0; }
 .resource-filter-option { Background: #ffffff00; Foreground: var(ink); Hover: accent(selected, 70); }
-.resource-track, .java-install-navigation-surface,
+.resource-track, .control-track, .java-install-navigation-surface,
 .settings-content-category-track, .settings-content-binary-track {
   Background: #dcebefa8; Foreground: var(ink); CornerRadius: 12;
 }
-.resource-thumb, .launch-install-thumb, .settings-content-category-thumb {
+.resource-thumb, .control-thumb, .launch-install-thumb, .settings-content-category-thumb {
   Background: #fffffff0; Foreground: accent(fill); CornerRadius: 9; Shadow: #244c6018 0 2 5;
 }
-.resource-option, .resource-check, .launch-install-tab,
+.resource-option, .control-choice, .resource-check, .launch-install-tab,
 .settings-content-category, .settings-content-binary-option { Foreground: var(muted); Hover: #ffffff55; }
 .launch-install-tab-active, .settings-content-category-selected,
 .version-marker, .launch-install-catalog-check-selected, .settings-content-selection-mark { Foreground: accent(fill); }
@@ -50,7 +50,7 @@
 .layout-TaskCenterPage-TaskCenterSummary, .layout-TaskCenterPage-TaskCenterEmptyTitle,
 .layout-TaskCard-TaskCardTitle, .layout-TaskCard-TaskCardPercent { Foreground: var(ink); }
 
-.resource-project-description, .resource-project-metadata, .resource-message, .resource-status,
+.resource-project-description, .resource-project-metadata, .resource-message, .resource-status, .control-status,
 .resource-detail-author, .resource-detail-description, .resource-detail-notice, .resource-detail-info,
 .resource-version-metadata, .resource-version-page-text, .resource-optional-summary,
 .version-detail, .version-empty, .settings-content-path, .settings-content-count,
@@ -89,22 +89,22 @@
     Background: accent(dark-selected, a0); Border: accent(dark-text, 60); Foreground: #e3f0f2;
   }
   .launch-install-catalog-row { Foreground: #e3f0f2; Hover: accent(dark-text, 18); }
-  .launch-install-choice, .version-secondary, .version-input, .resource-button,
+  .launch-install-choice, .version-secondary, .version-input, .resource-button, .control-action,
   .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply,
   .settings-content-button, .settings-content-pill, .feedback-dialog-secondary,
   .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry,
   .layout-WardrobePage-WardrobeLibrary {
     Background: accent(dark-soft, 20); Foreground: accent(dark-ink); Border: #b0dfe32a; Hover: accent(dark-soft-hover, 3b);
   }
-  .resource-search-surface, .resource-extension, .settings-content-search,
+  .resource-search-surface, .control-field, .resource-extension, .settings-content-search,
   .command-palette-search, .command-palette-row, .launch-install-input, .resource-filter-choice {
     Background: #102431a8; Foreground: #e3f0f2; Border: #8fbacb30;
   }
   .resource-filter-option { Foreground: #e3f0f2; Hover: accent(dark-text, 18); }
-  .resource-track, .java-install-navigation-surface,
+  .resource-track, .control-track, .java-install-navigation-surface,
   .settings-content-category-track, .settings-content-binary-track { Background: #071c2a65; Foreground: #e3f0f2; }
-  .resource-thumb, .launch-install-thumb, .settings-content-category-thumb { Background: accent(dark-thumb, d0); Foreground: accent(dark-ink); }
-  .resource-option, .resource-check, .launch-install-tab,
+  .resource-thumb, .control-thumb, .launch-install-thumb, .settings-content-category-thumb { Background: accent(dark-thumb, d0); Foreground: accent(dark-ink); }
+  .resource-option, .control-choice, .resource-check, .launch-install-tab,
   .settings-content-category, .settings-content-binary-option { Foreground: #a4bdc7; Hover: accent(dark-text, 18); }
   .launch-install-tab-active, .settings-content-category-selected,
   .version-marker, .launch-install-catalog-check-selected { Foreground: accent(dark-bright); }
@@ -119,7 +119,7 @@
   .launch-install-catalog-name, .launch-install-catalog-title,
   .layout-TaskCenterPage-TaskCenterSummary, .layout-TaskCenterPage-TaskCenterEmptyTitle,
   .layout-TaskCard-TaskCardTitle, .layout-TaskCard-TaskCardPercent { Foreground: #e3f0f2; }
-  .resource-project-description, .resource-project-metadata, .resource-message, .resource-status,
+  .resource-project-description, .resource-project-metadata, .resource-message, .resource-status, .control-status,
   .resource-detail-author, .resource-detail-description, .resource-detail-notice, .resource-detail-info,
   .resource-version-metadata, .resource-version-page-text, .resource-optional-summary,
   .version-detail, .version-empty, .settings-content-path, .settings-content-count,

@@ -21,10 +21,11 @@ internal static partial class Program
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await using var startup = await AvaloniaUiStartupSession.StartWithAppearanceAsync([], true,
             new AvaloniaUiStartupAppearance(XsrUiThemeMode.Light, ReducedMotion: true), cancellationToken: timeout.Token);
-        await startup.InvokeAsync(() =>
+        await startup.InvokeAsync(async () =>
         {
             // Mainland China uses the same Install destination as every other region.
             using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]), regionalPolicy: new("CN"));
+            await using var previewTheme = await DefaultPreviewTheme.LoadAsync(fixture);
             fixture.Shell.Renderer.ReducedMotion = true;
             var window = new Window { Width = 1280, Height = 800, ShowInTaskbar = false };
             window.Show();
@@ -32,12 +33,12 @@ internal static partial class Program
             {
                 foreach (bool dark in InstallPreviewThemes)
                 {
-                    fixture.Shell.Renderer.ColorScheme = new(dark);
+                    await previewTheme.SetDarkAsync(dark);
                     foreach (var size in InstallPreviewSizes)
                     {
                         Emit(fixture.Intents, "ui.navigation.launch");
                         Emit(fixture.Intents, "ui.navigation.download");
-                        var scene = CaptureNativeReviewScene(window, fixture.Shell, size,
+                        var scene = CaptureNativeReviewScene(window, previewTheme, size,
                             Path.Combine(output, $"java-install-{(dark ? "dark" : "light")}-{size.Width}.png"));
                         AssertTrue(HasKey(fixture.Shell, scene, "JavaInstallPage"));
                         var start = FindByKey(fixture.Shell, scene, "JavaInstallStart");
@@ -46,7 +47,7 @@ internal static partial class Program
                         const string row = "CatalogRow:game:1.20.1", glyph = "CatalogCheck:game:1.20.1";
                         AssertEqual("nexa/version/Grass", FindByKey(fixture.Shell, scene, glyph).ImageSource);
                         AssertTrue(fixture.Shell.Renderer.Activate(FindByKey(fixture.Shell, scene, row).Entity));
-                        var selected = CaptureNativeReviewScene(window, fixture.Shell, size,
+                        var selected = CaptureNativeReviewScene(window, previewTheme, size,
                             Path.Combine(output, $"java-selected-{(dark ? "dark" : "light")}-{size.Width}.png"));
                         AssertTrue(FindByKey(fixture.Shell, selected, row).IsSelected);
                         AssertEqual("lucide/circle-check", FindByKey(fixture.Shell, selected, glyph).ImageSource);
@@ -65,10 +66,10 @@ internal static partial class Program
         return 0;
     }
 
-    private static XsrUiScene CaptureNativeReviewScene(Window window, XsrUiShell shell, XsrUiSize size, string path)
+    private static XsrUiScene CaptureNativeReviewScene(Window window, DefaultPreviewTheme previewTheme, XsrUiSize size, string path)
     {
         window.Width = size.Width; window.Height = size.Height;
-        using var surface = new AvaloniaUiSceneSurface(shell) { Width = size.Width, Height = size.Height };
+        using var surface = previewTheme.CreateSurface(size.Width, size.Height);
         window.Content = surface;
         surface.Measure(new Size(size.Width, size.Height));
         surface.Arrange(new Rect(0, 0, size.Width, size.Height));

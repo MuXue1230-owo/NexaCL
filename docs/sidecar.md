@@ -1,5 +1,27 @@
 # Sidecar
 
+## Declaring a navigation destination
+
+Starting with Host `2.0.0.alpha.38`, register the root `Page` and append a
+`NavigationItem` to `#NavigationPages` or `#NavigationFooterPages` using
+`SidecarNxmlOperation.Append`. Each entry opens one root in its own session.
+The shell supplies the row height and selection state. For example,
+
+```xml
+<NavigationItem Key="LibraryNav" Label="Library" Content="Library" Icon="lucide/blocks"
+                Command="ui.sidecar.page.open" Argument="#LibraryPage" />
+```
+
+Use `DismissCommand="ui.page.back"` for child pages. The Host keeps the root
+selected while they are open. Release catalogs must set the minimum Host
+version to a build that supplies the targets and control styles being used.
+
+In a page, declare `<PageActivation Command="example.open" />` for normal
+entry and `<ExternalActivation Command="example.open" />` to opt into
+external links. These declarations carry a command but never take focus,
+receive input, or occupy space. The Host checks the session, destination and
+command route before dispatch. Older documents with keyed triggers still work.
+
 This repository owns `src/sidecar/Nexa.Sidecar.Protocol`, Transport, and XSR Host supervision. Separate repositories maintain the execution engine and SDK. An `.nsc` is a native executable, not an in-process managed DLL.
 
 Host verifies source and signature, creates an authenticated local connection, and supervises the process. Lifecycle phases include handshake, discovery, verification, load, registration, readiness, activation, deactivation, unregister, and shutdown. Registration validates counts, payloads, and deadlines before publishing complete state; failures cannot leave partial registrations or mirrors.

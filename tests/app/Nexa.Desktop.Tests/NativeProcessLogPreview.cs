@@ -37,6 +37,7 @@ internal static partial class Program
                         using var runtime = ProcessLogRuntime((_, _) => ValueTask.FromResult(XsrResult.Success(
                             new MinecraftProcessOutputSnapshot(session, "GTQT", MinecraftProcessState.Failed, 1, 0, entries))));
                         using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]), runtime, ownsMinecraftRuntime: false);
+                        await using var previewTheme = await DefaultPreviewTheme.LoadAsync(fixture);
                         fixture.Shell.Renderer.ReducedMotion = true;
                         PublishLogSessions(fixture, new MinecraftProcessSnapshot(session, "GTQT", 11, MinecraftProcessState.Failed, 1,
                             DateTimeOffset.UtcNow, DateTimeOffset.UtcNow));
@@ -45,10 +46,10 @@ internal static partial class Program
                         await fixture.Controller.WaitForProcessLogsAsync();
                         foreach (bool dark in ProcessLogPreviewThemes)
                         {
-                            fixture.Shell.Renderer.ColorScheme = new(dark);
+                            await previewTheme.SetDarkAsync(dark);
                             foreach (XsrUiSize size in new XsrUiSize[] { new(850, 500), new(1100, 700) })
                             {
-                                var scene = CaptureNativeReviewScene(window, fixture.Shell, size,
+                                var scene = CaptureNativeReviewScene(window, previewTheme, size,
                                     Path.Combine(output, $"process-log-{count}-{(dark ? "dark" : "light")}-{size.Width}.png"));
                                 var footer = FindByKey(fixture.Shell, scene, "ProcessLogFooter").Rect;
                                 AssertTrue(footer.Y + footer.Height <= size.Height);
@@ -59,12 +60,12 @@ internal static partial class Program
                         {
                             var scene = fixture.Shell.Render(new(1100, 700));
                             Emit(fixture.Intents, "ui.process.log.select", FindByKey(fixture.Shell, scene, "ProcessLogEntry:1").Entity);
-                            fixture.Shell.Renderer.ColorScheme = new(true);
-                            CaptureNativeReviewScene(window, fixture.Shell, new(1100, 700), Path.Combine(output, $"process-log-{count}-selected.png"));
+                            await previewTheme.SetDarkAsync(true);
+                            CaptureNativeReviewScene(window, previewTheme, new(1100, 700), Path.Combine(output, $"process-log-{count}-selected.png"));
                             var language = new UiLocalizationCatalog();
                             language.SetLanguage("en");
                             fixture.Shell.Renderer.TextLocalizer = language.Translate;
-                            CaptureNativeReviewScene(window, fixture.Shell, new(850, 500), Path.Combine(output, $"process-log-{count}-english.png"));
+                            CaptureNativeReviewScene(window, previewTheme, new(850, 500), Path.Combine(output, $"process-log-{count}-english.png"));
                         }
                     }
                 }

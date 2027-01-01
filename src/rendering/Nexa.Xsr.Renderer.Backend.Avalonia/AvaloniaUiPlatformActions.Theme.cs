@@ -20,6 +20,10 @@ public sealed partial class AvaloniaUiPlatformActions
     public IXsrUiTextLayoutProvider? PreparedTextLayoutProvider => _themeAppearance?.TextLayout;
     public long ThemeAppearanceGeneration => Interlocked.Read(ref _themeAppearanceGeneration);
 
+    // Offscreen surfaces have no shell window to attach the current native resource lease.
+    internal void AttachThemeAppearance(AvaloniaUiSceneSurface surface) =>
+        surface.ApplyThemeResources(_themeAppearance ?? throw new InvalidOperationException("No prepared theme appearance."));
+
     public Task<AvaloniaUiPreparedThemeAppearance> PrepareThemeAppearanceAsync(AvaloniaUiThemeAppearance appearance,
         CancellationToken cancellationToken = default)
     {

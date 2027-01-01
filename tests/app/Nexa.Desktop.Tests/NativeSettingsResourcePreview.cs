@@ -17,11 +17,13 @@ internal static partial class Program
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await using var startup = await AvaloniaUiStartupSession.StartWithAppearanceAsync([], true,
             new AvaloniaUiStartupAppearance(XsrUiThemeMode.Light, ReducedMotion: true), cancellationToken: timeout.Token);
-        await startup.InvokeAsync(() =>
+        await startup.InvokeAsync(async () =>
         {
             using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
+            await using var previewTheme = await DefaultPreviewTheme.LoadAsync(fixture);
             using var settings = new SettingsPageController(fixture.Shell, fixture.Intents, fixture.Foundation.Queries,
                 fixture.Foundation.Commands, fixture.Store, fixture.Feedback, regionalPolicy: new("CN"));
+            settings.ThemeSession = previewTheme.Settings;
             fixture.Controller.SettingsPage = settings.Page;
             fixture.Shell.Renderer.ReducedMotion = true;
             var window = new Window { Width = 1280, Height = 800, ShowInTaskbar = false };
@@ -36,25 +38,26 @@ internal static partial class Program
                 }, TimeSpan.FromSeconds(5)));
                 foreach (bool dark in InstallPreviewThemes)
                 {
-                    fixture.Shell.Renderer.ColorScheme = new(dark);
+                    await previewTheme.SetDarkAsync(dark);
                     foreach (var page in SettingsCatalog.GlobalPages)
                     {
                         var navigation = fixture.Shell.Tree.LiveEntities.Single(node => fixture.Shell.Tree.Name(node) == "SettingsNav." + page.Id);
                         Emit(fixture.Intents, "ui.settings.section", navigation);
                         fixture.Shell.Render(new(1280, 800));
-                        CaptureNativeReviewScene(window, fixture.Shell, new(1280, 800),
+                        CaptureNativeReviewScene(window, previewTheme, new(1280, 800),
                             Path.Combine(output, $"settings-{page.Id}-{(dark ? "dark" : "light")}.png"));
                     }
                 }
                 Emit(fixture.Intents, "ui.navigation.launch");
                 using var resources = new NativeResourcePreviewHarness();
+                await using var resourceTheme = await DefaultPreviewTheme.LoadAsync(resources.Fixture);
                 resources.Fixture.Shell.Renderer.ReducedMotion = true;
                 foreach (bool dark in InstallPreviewThemes)
                 {
-                    resources.Fixture.Shell.Renderer.ColorScheme = new(dark);
+                    await resourceTheme.SetDarkAsync(dark);
                     foreach (var size in InstallPreviewSizes)
                     {
-                        var scene = CaptureNativeReviewScene(window, resources.Fixture.Shell, size,
+                        var scene = CaptureNativeReviewScene(window, resourceTheme, size,
                             Path.Combine(output, $"resources-loading-{(dark ? "dark" : "light")}-{size.Width}.png"));
                         var filters = FindByKey(resources.Fixture.Shell, scene, "ResourceFilterButton");
                         var loading = FindByKey(resources.Fixture.Shell, scene, "ResourceInitialLoading");

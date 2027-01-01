@@ -364,7 +364,7 @@ internal static partial class Program
         ("OperationCopyRetainsTaskAndLogIdentityAcrossLanguageChanges", OperationCopyRetainsTaskAndLogIdentityAcrossLanguageChanges),
         ("OfflineReadinessCoalescesRetiresScopesAndInvalidatesSettingsRevision", OfflineReadinessCoalescesRetiresScopesAndInvalidatesSettingsRevision),
         ("InstanceIdentityEditorWritesTypedMetadataAndKeepsServerList", InstanceIdentityEditorWritesTypedMetadataAndKeepsServerList),
-        ("ContentBatchUpdatesDispatchOnlySelectedLiveFiles", ContentBatchUpdatesDispatchOnlySelectedLiveFiles),
+        ("ContentBatchUpdatesDispatchOnlySelectedLiveFiles", () => ContentBatchUpdatesDispatchOnlySelectedLiveFiles().GetAwaiter().GetResult()),
         ("LaunchProfileSettingsEditNamedAndTemporaryLayers", LaunchProfileSettingsEditNamedAndTemporaryLayers),
         ("SystemRegistrationsAndCustomAppearancePreserveBounds", SystemRegistrationsAndCustomAppearancePreserveBounds),
         ("SystemAutostartIsOwnedReversibleAndLocal", SystemAutostartIsOwnedReversibleAndLocal),

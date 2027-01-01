@@ -16,8 +16,10 @@ Launcher startup never waits for an update. The automatic check runs in the back
 
 ## Update center
 
-The update center lists the launcher and registered Sidecars together. Check,
-install and restart actions apply to the queue. Each row shows its own version,
+The update center checks the launcher and registered Sidecars together. Only
+pending work and problems need rows. A successful check with nothing to install
+shows one status in the header. A failed check supersedes any earlier "current"
+result. Check, install and restart apply to the queue. Each row shows its version,
 progress, retry and restart status. A failed download leaves the remaining
 items eligible. Changing channels retires old offers. A Sidecar requiring a
 newer Host stays blocked until that version is running.
@@ -26,7 +28,8 @@ After installing a full package over a previous version, historical slot records
 can remain in the installation directory. An older completed transaction does
 not require another restart. A paused transaction at or below the running
 version is no longer resumed. A valid pending upgrade still survives a check
-or a channel change. The launcher row expands to show secondary actions.
+or a channel change. Secondary actions remain accessible from the header even
+when rollback is available and the launcher itself has no pending update.
 
 Startup checks include Sidecars. A [registration](sidecar.md#registering-an-update-entry)
 belongs to the authenticated session and expires with it. Each component keeps

@@ -96,6 +96,7 @@ internal static partial class Program
         AssertTrue(HasKey(fixture.Shell, scene, "SettingsCheckUpdate"));
         AssertFalse(HasKey(fixture.Shell, scene, "SettingsInstallAllUpdates"));
         AssertFalse(HasKey(fixture.Shell, scene, "SettingsRestartAllUpdates"));
+        AssertOnlySummary();
 
         // A failed transport can leave the last successful snapshot untouched.
         components.CheckError = new IOException("offline");
@@ -106,10 +107,38 @@ internal static partial class Program
             return FindByKey(fixture.Shell, scene, "SettingsUpdateHeading").Text == "部分更新未能检查";
         }, TimeSpan.FromSeconds(5)));
         AssertEqual("检查失败", FindByKey(fixture.Shell, scene, "SidecarUpdateStatus").Text);
+        AssertFalse(HasKey(fixture.Shell, scene, "SettingsLauncherUpdateRow"));
         components.CheckError = null;
         AssertTrue(fixture.Shell.Renderer.Activate(FindByKey(fixture.Shell, scene, "SettingsCheckUpdate").Entity));
         AssertTrue(SpinWait.SpinUntil(() => FindByKey(fixture.Shell, fixture.Shell.Render(new(1040, 1200)),
             "SettingsUpdateHeading").Text == "已是最新版本", TimeSpan.FromSeconds(5)));
+        AssertOnlySummary();
+
+        var current = components.Snapshot.Items[0];
+        var blocked = new SidecarUpdateItem("Plugin", "1", "2", "host-required", false);
+        components.Snapshot = new("checked", [current, blocked]);
+        scene = fixture.Shell.Render(new(800, 700));
+        AssertEqual("Plugin", FindByKey(fixture.Shell, scene, "SidecarUpdateName").Text);
+        AssertEqual("请先更新启动器", FindByKey(fixture.Shell, scene, "SidecarUpdateStatus").Text);
+        AssertFalse(scene.Nodes.Any(node => node.Text is "已是最新版本" or "Market"));
+        AssertFalse(HasKey(fixture.Shell, scene, "SettingsLauncherUpdateRow"));
+        components.Snapshot = new("checked", [current, blocked with { Phase = "available", CanInstall = true }]);
+        scene = fixture.Shell.Render(new(800, 700));
+        AssertTrue(HasKey(fixture.Shell, scene, "SettingsInstallAllUpdates"));
+        AssertFalse(HasKey(fixture.Shell, scene, "SettingsLauncherUpdateRow"));
+        AssertFalse(scene.Nodes.Any(node => node.Text is "已是最新版本" or "Market"));
+        components.Snapshot = new("checked", [current, blocked with { Phase = "current", AvailableVersion = null }]);
+        AssertOnlySummary();
+
+        void AssertOnlySummary()
+        {
+            scene = fixture.Shell.Render(new(800, 700));
+            AssertEqual("已是最新版本", FindByKey(fixture.Shell, scene, "SettingsUpdateHeading").Text);
+            AssertEqual(1, scene.Nodes.Count(node => node.Text == "已是最新版本"));
+            AssertFalse(HasKey(fixture.Shell, scene, "SettingsLauncherUpdateRow"));
+            AssertFalse(HasKey(fixture.Shell, scene, "SidecarUpdateName"));
+            AssertFalse(HasKey(fixture.Shell, scene, "SettingsSidecarUpdates"));
+        }
     }
 
     private static void UpdateCenterManualDownloadAndOptions()
@@ -180,7 +209,7 @@ internal static partial class Program
         AssertEqual(1, sidecars.Checks);
         scene = fixture.Shell.Render(new(1040, 1200));
         AssertTrue(scene.Nodes.Any(node => node.Text == "Friendly Market"));
-        AssertTrue(scene.Nodes.Any(node => node.Text == "Registered without catalog"));
+        AssertFalse(scene.Nodes.Any(node => node.Text == "Registered without catalog"));
         var name = scene.Nodes.First(node => node.Text == "Friendly Market");
         var action = scene.Nodes.First(node => fixture.Shell.Tree.Name(node.Entity) == "SidecarInstall");
         AssertTrue(action.Rect.X > name.Rect.X + name.Rect.Width);

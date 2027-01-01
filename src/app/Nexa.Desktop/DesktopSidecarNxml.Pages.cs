@@ -38,6 +38,7 @@ internal sealed partial class DesktopSidecarNxml
         private static readonly XsrSemanticId OpenPage = XsrSemanticId.Parse("ui.sidecar.page.open");
         private static readonly XsrSemanticId ContinueOnboarding = XsrSemanticId.Parse("ui.sidecar.onboarding.continue");
         private readonly Dictionary<Guid, PageInstance> _pages = [];
+        private readonly Dictionary<Guid, XsrUiEntityId> _navigationByPage = [];
         private readonly HashSet<Guid> _completed = [];
         private readonly XsrUiEntityId _onboardingFallback;
         private Guid _onboarding, _opened;
@@ -66,6 +67,26 @@ internal sealed partial class DesktopSidecarNxml
             foreach (var key in _pages.Keys.Where(key => !keep.Contains(key)).ToArray()) RetirePage(key);
         }
 
+        private void PrepareNavigation(XsrUiEntityId node, Guid exposure)
+        {
+            _shell.PrepareAuxiliaryNavigation(node);
+            if (_shell.Tree.GetComponent<XsrUiCommandBinding>(node)?.Command != OpenPage) return;
+            var parent = _coordinator.GetPresentationParent(node);
+            while (parent.IsAssigned && parent != _shell.Navigation) parent = _coordinator.GetPresentationParent(parent);
+            if (!parent.IsAssigned) return;
+            string target = _shell.Renderer.ReadIntentArgument(node);
+            if (_owner.Runtime.TryResolvePage(exposure, target, out var module)
+                && _pages.TryGetValue(module!.Exposure, out var page) && !IsSubpage(page))
+                _navigationByPage.TryAdd(module.Exposure, node);
+        }
+
+        private void SelectNavigation(Guid exposure)
+        {
+            if (_navigationByPage.TryGetValue(exposure, out var node) && _shell.Tree.IsAlive(node)
+                && _shell.Tree.GetComponent<XsrUiSelection>(node)?.IsSelected != true)
+                _shell.SelectAuxiliaryNavigation(node);
+        }
+
         private bool OpenStandalonePage(Guid exposure, PageInstance page, string target, XsrUiEntityId source = default)
         {
             var navigation = _shell.Stage.Navigation;
@@ -91,6 +112,7 @@ internal sealed partial class DesktopSidecarNxml
             }
             _opened = exposure;
             if (navigation.Current != page.Root) navigation.Replace(page.Root);
+            SelectNavigation(exposure);
             return true;
         }
 
@@ -134,9 +156,7 @@ internal sealed partial class DesktopSidecarNxml
             }
             if (intent.Command == OpenPage)
             {
-                if (OpenLinkedPage(exposure, intent.Source)
-                    && _shell.Tree.GetComponent<XsrUiSemantic>(intent.Source)?.Role == XsrUiSemanticRole.NavigationItem)
-                    _shell.SelectAuxiliaryNavigation(intent.Source);
+                OpenLinkedPage(exposure, intent.Source);
                 return true;
             }
             if (intent.Command == ContinueOnboarding)

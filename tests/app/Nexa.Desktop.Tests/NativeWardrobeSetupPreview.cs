@@ -22,18 +22,20 @@ internal static partial class Program
         await startup.InvokeAsync(async () =>
         {
             using var fixture = LibraryFixture(LaunchProfileKind.Microsoft);
+            fixture.Shell.Renderer.ReducedMotion = true;
+            await using var previewTheme = await DefaultPreviewTheme.LoadAsync(fixture);
             File.WriteAllText(Path.Combine(output, "preview-data.txt"), "Actual Avalonia rendering of product controllers/templates. Skin/cape/profile identities and pending setup settings are read-only fixtures. No sign-in, account persistence, setup completion or game launch is performed.");
             foreach (bool dark in WardrobePreviewThemes)
             {
-                fixture.Shell.Renderer.ColorScheme = new(dark); string theme = dark ? "dark" : "light";
-                await Capture(fixture.Shell, "launch-default-" + theme, 960, 600);
+                await previewTheme.SetDarkAsync(dark); string theme = dark ? "dark" : "light";
+                await Capture(previewTheme, "launch-default-" + theme, 960, 600);
                 Emit(fixture.Intents, "ui.account.add"); fixture.Shell.Render(new(1000, 640));
-                await Capture(fixture.Shell, "account-providers-" + theme);
+                await Capture(previewTheme, "account-providers-" + theme);
                 Emit(fixture.Intents, "ui.account.third-party"); fixture.Shell.Render(new(1000, 640));
                 fixture.Shell.Renderer.SetTextInputValue(FindEntity(fixture.Shell, "AuthUsername"), "literal user");
                 fixture.Shell.Renderer.SetTextInputValue(FindEntity(fixture.Shell, "AuthServer"), "https://example.invalid/auth");
-                await Capture(fixture.Shell, "account-third-party-" + theme);
-                await Capture(fixture.Shell, "account-third-party-compact-" + theme, 800, 600);
+                await Capture(previewTheme, "account-third-party-" + theme);
+                await Capture(previewTheme, "account-third-party-compact-" + theme, 800, 600);
                 Emit(fixture.Intents, "ui.account.close"); fixture.Shell.Render(new(1000, 640));
             }
             var queries = new XsrQueryRouterBuilder();
@@ -54,30 +56,32 @@ internal static partial class Program
             fixture.Shell.Stage.Navigation.Replace(wardrobe.Page);
             foreach (bool dark in WardrobePreviewThemes)
             {
-                fixture.Shell.Renderer.ColorScheme = new(dark);
-                await Capture(fixture.Shell, "wardrobe-" + (dark ? "dark" : "light"));
-                await Capture(fixture.Shell, "wardrobe-compact-" + (dark ? "dark" : "light"), 800, 600);
+                await previewTheme.SetDarkAsync(dark);
+                await Capture(previewTheme, "wardrobe-" + (dark ? "dark" : "light"));
+                await Capture(previewTheme, "wardrobe-compact-" + (dark ? "dark" : "light"), 800, 600);
             }
             DragWardrobeModel(fixture, "WardrobePlayerPreview", 1000, 640);
-            await Capture(fixture.Shell, "wardrobe-orbit");
+            await Capture(previewTheme, "wardrobe-orbit");
             using (var local = new OfflineWardrobeFixture(equipped: true))
             {
+                local.App.Shell.Renderer.ReducedMotion = true;
+                await using var localTheme = await DefaultPreviewTheme.LoadAsync(local.App);
                 foreach (bool dark in WardrobePreviewThemes)
                 {
-                    local.App.Shell.Renderer.ColorScheme = new(dark);
-                    await Capture(local.App.Shell, "wardrobe-offline-" + (dark ? "dark" : "light"));
+                    await localTheme.SetDarkAsync(dark);
+                    await Capture(localTheme, "wardrobe-offline-" + (dark ? "dark" : "light"));
                 }
                 local.SelectedPath = @"C:\我的游戏\自绘披风.png";
                 WardrobeEmit(local.App, "ui.wardrobe.browse.cape", "WardrobeBrowseCape");
                 WardrobePump(local.App, () => WardrobeEnabled(local.App, "WardrobeUpload"));
-                await Capture(local.App.Shell, "wardrobe-cape-preview", 800, 600);
+                await Capture(localTheme, "wardrobe-cape-preview", 800, 600);
             }
             fixture.Shell.Stage.Navigation.Replace(wardrobe.Page);
             WardrobeEmit(fixture, "ui.wardrobe.browse", "WardrobeBrowse"); fixture.Shell.Render(new(1000, 640));
             foreach (bool dark in WardrobePreviewThemes)
             {
-                fixture.Shell.Renderer.ColorScheme = new(dark);
-                await Capture(fixture.Shell, "wardrobe-local-" + (dark ? "dark" : "light"), 800, 600);
+                await previewTheme.SetDarkAsync(dark);
+                await Capture(previewTheme, "wardrobe-local-" + (dark ? "dark" : "light"), 800, 600);
             }
             WardrobeEmit(fixture, "ui.wardrobe.local.close", "WardrobeLocalClose"); fixture.Shell.Render(new(1000, 640));
             var publicQueries = LibraryQueries(fixture);
@@ -88,23 +92,23 @@ internal static partial class Program
             fixture.Shell.Stage.Navigation.Replace(publicLibrary.Page);
             foreach (bool dark in WardrobePreviewThemes)
             {
-                fixture.Shell.Renderer.ColorScheme = new(dark); string theme = dark ? "dark" : "light";
-                await Capture(fixture.Shell, "wardrobe-library-" + theme);
-                await Capture(fixture.Shell, "wardrobe-library-compact-" + theme, 800, 600);
+                await previewTheme.SetDarkAsync(dark); string theme = dark ? "dark" : "light";
+                await Capture(previewTheme, "wardrobe-library-" + theme);
+                await Capture(previewTheme, "wardrobe-library-compact-" + theme, 800, 600);
             }
             fixture.Shell.Stage.Navigation.Replace(wardrobe.Page); fixture.Shell.Render(new(1000, 640));
             publicLibrary.Dispose();
             wardrobe.Dispose();
             foreach (bool dark in WardrobePreviewThemes)
             {
-                fixture.Shell.Renderer.ColorScheme = new(dark);
+                await previewTheme.SetDarkAsync(dark);
                 string theme = dark ? "dark" : "light";
                 Emit(fixture.Intents, "ui.navigation.launch");
-                await Capture(fixture.Shell, "launch-" + theme, 800, 600);
+                await Capture(previewTheme, "launch-" + theme, 800, 600);
                 Emit(fixture.Intents, "ui.navigation.download");
-                await Capture(fixture.Shell, "install-" + theme, 800, 600);
+                await Capture(previewTheme, "install-" + theme, 800, 600);
                 Emit(fixture.Intents, "ui.install.java");
-                await Capture(fixture.Shell, "java-install-" + theme, 800, 600);
+                await Capture(previewTheme, "java-install-" + theme, 800, 600);
             }
             var service = new FirstRunService(Path.Combine(output, "setup-data"), Path.Combine(output, "locator.json"));
             using var setup = new FirstRunController(fixture.Shell, fixture.Intents, fixture.Store,
@@ -113,9 +117,9 @@ internal static partial class Program
             {
                 foreach (bool dark in WardrobePreviewThemes)
                 {
-                    fixture.Shell.Renderer.ColorScheme = new(dark);
-                    await Capture(fixture.Shell, "setup-" + step + "-" + (dark ? "dark" : "light"));
-                    await Capture(fixture.Shell, "setup-compact-" + step + "-" + (dark ? "dark" : "light"), 800, 600);
+                    await previewTheme.SetDarkAsync(dark);
+                    await Capture(previewTheme, "setup-" + step + "-" + (dark ? "dark" : "light"));
+                    await Capture(previewTheme, "setup-compact-" + step + "-" + (dark ? "dark" : "light"), 800, 600);
                 }
                 if (step < 3) { Emit(fixture.Intents, "ui.setup.next"); fixture.Shell.Render(new(1000, 640)); }
             }
@@ -126,18 +130,16 @@ internal static partial class Program
             Emit(fixture.Intents, "ui.setup.next"); fixture.Shell.Render(new(1000, 640));
             foreach (bool dark in WardrobePreviewThemes)
             {
-                fixture.Shell.Renderer.ColorScheme = new(dark);
-                await Capture(fixture.Shell, "setup-required-" + (dark ? "dark" : "light"));
-                await Capture(fixture.Shell, "setup-required-compact-" + (dark ? "dark" : "light"), 800, 600);
+                await previewTheme.SetDarkAsync(dark);
+                await Capture(previewTheme, "setup-required-" + (dark ? "dark" : "light"));
+                await Capture(previewTheme, "setup-required-compact-" + (dark ? "dark" : "light"), 800, 600);
             }
-            async Task Capture(XsrUiShell shell, string name, int width = 1000, int height = 640)
+            async Task Capture(DefaultPreviewTheme selectedTheme, string name, int width = 1000, int height = 640)
             {
-                shell.Renderer.ReducedMotion = true;
-                using var surface = new AvaloniaUiSceneSurface(shell);
+                using var surface = selectedTheme.CreateSurface(width, height);
                 var window = new Avalonia.Controls.Window { Width = width, Height = height, Content = surface, ShowInTaskbar = false };
                 window.Show();
                 await Task.Delay(100);
-                surface.Width = width; surface.Height = height;
                 surface.Measure(new Size(width, height)); surface.Arrange(new Rect(0, 0, width, height));
                 for (int frame = 0; frame < 12; frame++) surface.CommitScene();
                 window.UpdateLayout(); surface.UpdateLayout();

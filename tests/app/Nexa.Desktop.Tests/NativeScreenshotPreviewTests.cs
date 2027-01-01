@@ -33,7 +33,7 @@ internal static partial class Program
             cancellationToken: timeout.Token);
         LaunchPageFixture? fixture = null;
         SettingsPageController? settings = null;
-        DesktopAppearanceSession? appearance = null;
+        DefaultPreviewTheme? previewTheme = null;
         AvaloniaUiShellWindow? window = null;
         AvaloniaUiSceneSurface? surface = null;
         Task<int>? lifetime = null;
@@ -42,7 +42,7 @@ internal static partial class Program
         int outcome = 1;
         try
         {
-            await startup.InvokeAsync(() =>
+            await startup.InvokeAsync(async () =>
             {
                 fixture = new(new ImmediateInstanceSource([]));
                 var configuredFixture = fixture;
@@ -50,7 +50,7 @@ internal static partial class Program
                     new(SettingsOverrideMode.Custom, "zh-Hans"))).IsSuccess);
                 AssertTrue(configuredFixture.Foundation.Host.SettingsPolicy.Set(new("appearance.theme-mode", SettingsLayer.Global,
                     new(SettingsOverrideMode.Custom, theme == "dark" ? "1" : "0"))).IsSuccess);
-                appearance = new(configuredFixture.Shell, configuredFixture.Store, actions);
+                previewTheme = await DefaultPreviewTheme.LoadAsync(configuredFixture, actions);
                 string instance = Path.Combine(outputDirectory, "fixture-instance");
                 string directory = Path.Combine(instance, "screenshots");
                 Directory.CreateDirectory(directory);
@@ -233,13 +233,14 @@ internal static partial class Program
         { Console.Error.WriteLine("FAIL: native screenshot gallery and tray preview\n" + error); }
         finally
         {
+            if (previewTheme is not null) await previewTheme.DisposeAsync();
             if (!startup.Completion.IsCompleted)
                 await Dispatcher.UIThread.InvokeAsync(() =>
                 {
                     if (fixture is not null) fixture.Shell.Renderer.ReducedMotion = true;
-                    window?.Close(); settings?.Dispose(); appearance?.Dispose(); fixture?.Dispose();
+                    window?.Close(); settings?.Dispose(); fixture?.Dispose();
                 });
-            else { settings?.Dispose(); appearance?.Dispose(); fixture?.Dispose(); }
+            else { settings?.Dispose(); fixture?.Dispose(); }
             if (lifetime is not null) AssertEqual(0, await lifetime.WaitAsync(TimeSpan.FromSeconds(5)));
         }
         if (outcome == 0) Console.WriteLine("PASS: actual native screenshot waterfall, enlarged actions, crop toggle, preserved gallery scroll and animated same-window tray hide/restore.");

@@ -7,7 +7,7 @@
 .theme-step, .launch-memory-clean, .java-choice-button {
   Background: accent(soft, c0); Foreground: accent(fill); Border: #ffffff90; BorderWidth: 1; Hover: accent(soft-hover);
 }
-.launch-memory-clean { CornerRadius: 14; }
+.launch-memory-clean { CornerRadius: 14; Foreground: accent(hover); }
 .theme-watch, .theme-option-value, .theme-file-path,
 .launch-memory-title, .launch-memory-usage, .launch-memory-toggle, .launch-memory-deep,
 .launch-memory-threshold-label { Foreground: var(ink); }
@@ -32,7 +32,7 @@ ProgressRing { Foreground: accent(fill); }
 .launch-install-home-profile {
   Background: var(glass); Foreground: var(ink); Border: var(edge); BorderWidth: 1; CornerRadius: option(radius); Surface: Glass;
 }
-.launch-install-home-profile-selected, .wardrobe-library-selected { Background: accent(selected, b8); Foreground: accent(fill); }  .resource-project-icon, .resource-detail-icon,
+.launch-install-home-profile-selected, .wardrobe-library-selected { Background: accent(selected, b8); Foreground: accent(fill); }  .resource-project-icon, .control-icon, .resource-detail-icon,
 .settings-content-icon, .settings-content-hero-icon { Background: #e4f1f580; }
 .settings-content-screenshot-dialog { Background: #f7fbfcf5; Foreground: var(ink); Border: #ffffffd0; BorderWidth: 1; }
 .settings-content-screenshot-input { Background: #ffffffa0; Foreground: var(ink); Border: #a4c2ca60; BorderWidth: 1; }
@@ -41,7 +41,8 @@ ProgressRing { Foreground: accent(fill); }
 
 @when mode = dark {
   .theme-entry { Background: #21384780; Foreground: #e3f0f2; Border: #a7d9e02e; }
-  .theme-step, .launch-memory-clean, .java-choice-button { Background: accent(dark-soft, 20); Foreground: accent(dark-ink); Border: #b0dfe32a; Hover: accent(dark-soft-hover, 3b); }
+  .launch-memory-clean { Background: #284050; Foreground: accent(dark-bright); Hover: #345263; Border: #b0dfe32a; }
+  .theme-step, .java-choice-button { Background: accent(dark-soft, 20); Foreground: accent(dark-ink); Border: #b0dfe32a; Hover: accent(dark-soft-hover, 3b); }
   .theme-watch, .theme-option-value, .theme-file-path,
   .launch-memory-title, .launch-memory-usage, .launch-memory-toggle, .launch-memory-deep,
   .launch-memory-threshold-label { Foreground: #e3f0f2; }
@@ -56,7 +57,7 @@ ProgressRing { Foreground: accent(fill); }
   .resource-message, .settings-content-empty, .version-empty { Foreground: #ffffff; }
   ProgressRing { Foreground: accent(dark-text); }
   .launch-install-home-profile { Background: #192d3bce; Foreground: #e3f0f2; Border: #a7d9e022; }
-  .launch-install-home-profile-selected, .wardrobe-library-selected { Background: accent(dark-selected, a0); Foreground: accent(dark-bright); }  .resource-project-icon, .resource-detail-icon,
+  .launch-install-home-profile-selected, .wardrobe-library-selected { Background: accent(dark-selected, a0); Foreground: accent(dark-bright); }  .resource-project-icon, .control-icon, .resource-detail-icon,
   .settings-content-icon, .settings-content-hero-icon { Background: #42647730; }
   .settings-content-screenshot-dialog { Background: #172c3af5; Foreground: #e3f0f2; Border: #a7d9e044; }
   .settings-content-screenshot-input { Background: #102431a8; Foreground: #e3f0f2; Border: #8fbacb30; }

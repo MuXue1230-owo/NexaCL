@@ -4,6 +4,20 @@ English | [简体中文](architecture.zh-CN.md)
 
 ## Navigation continuity
 
+The shell owns two destinations for declarative navigation. A Sidecar appends
+one native `NavigationItem` per root page to `#NavigationPages` (main section)
+or `#NavigationFooterPages` (account and session destinations). The shell owns
+placement, spacing, sizing, expansion and selection. It resolves links within
+the contributing session, including root switches initiated inside another page.
+Child pages keep the root selected and use the existing Host history. Older
+relative mounts continue to work. The protocol and the built-in navigation IDs
+are unchanged. The new targets and shared styles require Host 2.0.0.alpha.38.
+
+The desktop shares its action, input and card styles with extension documents.
+Choice groups use the same radio group, radio button, focus and moving indicator
+as Settings. The Host handles sign-out confirmation through the existing
+confirmation service. Only the owner can change its session after acceptance.
+
 Before opening a Sidecar page or dialog, the Host waits for the requesting
 session's data at admission, or a later projection from the same lease,
 to reach its local presentation. Opens retain their place in the bounded

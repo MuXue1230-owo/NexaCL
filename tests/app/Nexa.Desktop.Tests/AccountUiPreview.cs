@@ -2,6 +2,8 @@ namespace Nexa.Desktop.Tests;
 
 internal static partial class Program
 {
+    private const string SignOutTitle = "退出此启动器？";
+    private const string SignOutDetails = "将清除此启动器保存的登录信息，其他设备上的登录不受影响。";
     private const string AccountSwitchMessage = "此处已连接其他账户。连接后将合并本机与当前账户的数据。";
     private const string AccountLastSync = "上次同步  12-26 09:20";
 
@@ -17,7 +19,7 @@ internal static partial class Program
         "account-sync-busy" => "正在同步…",
         "account-switch" => AccountSwitchMessage,
         "account-local" => "退出此启动器",
-        "account-signout" => "确认退出",
+        "account-signout" => SignOutTitle + "\n\n" + SignOutDetails,
         _ => throw new InvalidOperationException("No account marker for " + name)
     };
 
@@ -101,9 +103,6 @@ internal static partial class Program
 
         Section("local", "此启动器");
         Account("storage", "登录信息仅保存在此设备上。");
-        Account("signout.confirm", "false");
         await capture("account-local");
-        Account("signout.confirm", "true");
-        await capture("account-signout");
     }
 }

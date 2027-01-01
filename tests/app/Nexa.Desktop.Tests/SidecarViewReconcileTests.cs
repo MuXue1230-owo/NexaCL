@@ -70,7 +70,14 @@ internal static partial class Program
             async Task Change(long revision, int index, bool open)
             {
                 var change = adapter.ChangeDialogAsync(session, revision, index, open, default).AsTask();
-                Frame(); await change;
+                // A reconciled document may need another frame after the asynchronous
+                // mirror refresh. Pump the same frames as the Host until the command settles.
+                do
+                {
+                    Frame();
+                    if (!change.IsCompleted) await Task.Delay(1);
+                } while (!change.IsCompleted);
+                await change;
             }
             Frame(); await Change(0, 0, true);
             var before = session.CapturePresentation(0);
@@ -100,6 +107,12 @@ internal static partial class Program
             foreach (var action in new[] { bodyAction, childAction })
                 await peer.SendAsync(new(SidecarProtocol.Version, SidecarMessageType.CommandResult, SidecarFrameTraits.Final,
                     action.CorrelationId, SidecarDataMessages.EncodeBinaryResult(true, new(0, []), null)));
+            // Sending replies only queues them. Wait for both original exchanges to
+            // finish before a later native close can cancel a different request.
+            using (var received = new CancellationTokenSource(TimeSpan.FromSeconds(3)))
+            {
+                while (session.PendingCount != 0) await Task.Delay(1, received.Token);
+            }
             await Change(1, 0, true);
             AssertEqual(2, fixture.Shell.Stage.Overlays.Count(node => fixture.Shell.Tree.GetComponent<XsrUiOverlayLayer>(node)?.IsModal == true));
             await Change(1, 0, false);
@@ -129,6 +142,7 @@ internal static partial class Program
             await Change(2, 0, true);
             AssertTrue(fixture.Shell.Renderer.Activate(Node("RetainedSubmit")));
             var retiring = await peer.ReceiveAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+            AssertEqual(SidecarMessageType.CommandRequest, retiring.MessageType);
             AssertTrue((await Apply(2, Keep(2))).IsSuccess);
             cancelled = await peer.ReceiveAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
             AssertEqual(SidecarMessageType.Cancel, cancelled.MessageType); AssertEqual(retiring.CorrelationId, cancelled.CorrelationId);

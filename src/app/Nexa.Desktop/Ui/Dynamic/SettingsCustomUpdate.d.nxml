@@ -13,8 +13,10 @@
         <Button Key="SettingsRestartAllUpdates" Content="立即重启" Label="重新启动以完成更新" Command="ui.settings.update.restartAll" IsVisible="{data restart}" Enabled="{data restart}" Class="settings-update-primary" />
         <Button Key="SettingsResumeUpdate" Content="继续更新" Label="继续更新" Command="ui.settings.update.install" IsVisible="{data resume}" Enabled="{data resume}" Class="settings-update-primary" />
         <Button Key="SettingsManualUpdate" Content="下载安装包" Label="下载安装包" Command="ui.settings.update.download" IsVisible="{data download}" Enabled="{data download}" Class="settings-update-primary" />
+        <Button Key="SettingsUpdateMore" Icon="{data moreIcon}" Label="{data moreLabel}" Localize="false" Command="ui.settings.update.more" IsVisible="{data more}" Enabled="{data more}" Class="settings-catalog-action settings-update-toggle" />
       </StackPanel>
-      <StackPanel Key="SettingsLauncherUpdateRow" Class="settings-update-panel">
+      <Dynamic Key="SettingsUpdateActions" IsVisible="{data expanded}" Class="settings-custom-update-actions" />
+      <StackPanel Key="SettingsLauncherUpdateRow" IsVisible="{data showLauncher}" Class="settings-update-panel">
         <StackPanel Class="settings-update-inner">
           <StackPanel Class="settings-update-row">
             <StackPanel Weight="1" Spacing="3" VerticalAlignment="Center">
@@ -23,12 +25,10 @@
             </StackPanel>
             <Text Key="SettingsUpdateStatus" Content="{data status}" IsVisible="{data !installLauncher}" Localize="false" Class="settings-update-state" />
             <Button Key="SettingsInstallUpdate" Content="{data itemLabel}" Label="仅更新启动器" Command="ui.settings.update.install" IsVisible="{data installLauncher}" Enabled="{data installLauncher}" Class="settings-catalog-action settings-update-item-action" />
-            <Button Key="SettingsUpdateMore" Icon="{data moreIcon}" Label="{data moreLabel}" Localize="false" Command="ui.settings.update.more" IsVisible="{data more}" Enabled="{data more}" Class="settings-catalog-action settings-update-toggle" />
           </StackPanel>
-          <Dynamic Key="SettingsUpdateActions" IsVisible="{data expanded}" Class="settings-custom-update-actions" />
         </StackPanel>
       </StackPanel>
-      <Dynamic Key="SettingsSidecarUpdates" Class="settings-custom-column" />
+      <Dynamic Key="SettingsSidecarUpdates" IsVisible="{data showComponents}" Class="settings-custom-column" />
       <Text Content="{data sidecarStatus}" IsVisible="{data showSidecarNotice}" Localize="false" Class="settings-custom-update-note" />
     </StackPanel>
   </StackPanel>

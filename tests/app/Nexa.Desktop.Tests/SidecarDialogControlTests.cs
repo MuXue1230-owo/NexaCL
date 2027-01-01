@@ -129,7 +129,16 @@ internal static partial class Program
             await Present(); AssertFalse((await state).Value.Dialogs.Single(dialog => dialog.Document == 1).Open);
             // Hold back the projected caption for one frame. A retained modal must not
             // flash its previous content or complete the following read ahead of the open.
-            var updated = fixture.Store.Read<XsrNxmlModuleSnapshot>(adapter.State).Value!;
+            // The eager document already contains the new text, but a mirror refresh
+            // can still be pending. Replay only a snapshot the open may actually use.
+            var expected = session.CapturePresentation(1);
+            XsrNxmlModuleSnapshot updated;
+            using (var ready = new CancellationTokenSource(TimeSpan.FromSeconds(3)))
+            {
+                while (!expected.IsProjected(updated = fixture.Store.Read<XsrNxmlModuleSnapshot>(adapter.State).Value!, 1))
+                    await Task.Delay(1, ready.Token);
+            }
+            AssertFalse(expected.IsProjected(previous, 1));
             fixture.Store.Publish(adapter.State, previous);
             var pendingOpen = adapter.ChangeDialogAsync(session, 1, 1, true, default).AsTask();
             var followingRead = adapter.ReadDialogsAsync(session, 1, default).AsTask();

@@ -17,13 +17,13 @@ internal static partial class Program
         {
             var window = new Window { Width = 1100, Height = 900, ShowInTaskbar = false };
             window.Show(); await Task.Delay(100);
-            _captureContentSelection = fixture =>
+            _captureContentSelection = async fixture =>
             {
-                var previous = fixture.Shell.Renderer.ColorScheme;
+                await using var previewTheme = await DefaultPreviewTheme.LoadAsync(fixture);
                 foreach (bool dark in WardrobePreviewThemes)
                 {
-                    fixture.Shell.Renderer.ColorScheme = new(dark);
-                    using var surface = new AvaloniaUiSceneSurface(fixture.Shell) { Width = 1100, Height = 900 };
+                    await previewTheme.SetDarkAsync(dark);
+                    using var surface = previewTheme.CreateSurface(1100, 900);
                     window.Content = surface;
                     surface.Measure(new Size(1100, 900)); surface.Arrange(new Rect(0, 0, 1100, 900));
                     for (int frame = 0; frame < 4; frame++) surface.CommitScene();
@@ -33,9 +33,8 @@ internal static partial class Program
                     bitmap.Save(Path.Combine(output, dark ? "mods-selected-dark.png" : "mods-selected-light.png"), PngBitmapEncoderOptions.Default);
                     window.Content = null;
                 }
-                fixture.Shell.Renderer.ColorScheme = previous;
             };
-            try { ContentBatchUpdatesDispatchOnlySelectedLiveFiles(); }
+            try { await ContentBatchUpdatesDispatchOnlySelectedLiveFiles(); }
             finally { _captureContentSelection = null; window.Close(); }
         });
     }

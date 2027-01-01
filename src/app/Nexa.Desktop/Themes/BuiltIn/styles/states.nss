@@ -12,6 +12,11 @@
 @when option(appearance.accent) = "green" { .theme-step, .launch-memory-clean, .java-choice-button { Background: #e0ede8c0; Foreground: #006b3d; Hover: #c2dbd0; } }
 @when option(appearance.accent) = "orange" { .theme-step, .launch-memory-clean, .java-choice-button { Background: #f3e8e0c0; Foreground: #9b4000; Hover: #e7d1c2; } }
 .launch-memory-clean { CornerRadius: 14; }
+@when option(appearance.accent) = "teal" { .launch-memory-clean { Foreground: #195d70; } }
+@when option(appearance.accent) = "blue" { .launch-memory-clean { Foreground: #094dad; } }
+@when option(appearance.accent) = "purple" { .launch-memory-clean { Foreground: #542a98; } }
+@when option(appearance.accent) = "green" { .launch-memory-clean { Foreground: #005b34; } }
+@when option(appearance.accent) = "orange" { .launch-memory-clean { Foreground: #843600; } }
 .theme-watch, .theme-option-value, .theme-file-path,
 .launch-memory-title, .launch-memory-usage, .launch-memory-toggle, .launch-memory-deep,
 .launch-memory-threshold-label { Foreground: var(ink); }
@@ -71,7 +76,7 @@ CheckBox { Border: #93adba; BorderWidth: 1; }
 @when option(appearance.accent) = "blue" { .launch-install-home-profile-selected, .wardrobe-library-selected { Background: #c9dbf4b8; Foreground: #0b5bcb; } }
 @when option(appearance.accent) = "purple" { .launch-install-home-profile-selected, .wardrobe-library-selected { Background: #ddd2eeb8; Foreground: #6331b3; } }
 @when option(appearance.accent) = "green" { .launch-install-home-profile-selected, .wardrobe-library-selected { Background: #c7ded4b8; Foreground: #006b3d; } }
-@when option(appearance.accent) = "orange" { .launch-install-home-profile-selected, .wardrobe-library-selected { Background: #e9d5c7b8; Foreground: #9b4000; } }  .resource-project-icon, .resource-detail-icon,
+@when option(appearance.accent) = "orange" { .launch-install-home-profile-selected, .wardrobe-library-selected { Background: #e9d5c7b8; Foreground: #9b4000; } }  .resource-project-icon, .control-icon, .resource-detail-icon,
 .settings-content-icon, .settings-content-hero-icon { Background: #e4f1f580; }
 .settings-content-screenshot-dialog { Background: #f7fbfcf5; Foreground: var(ink); Border: #ffffffd0; BorderWidth: 1; }
 .settings-content-screenshot-input { Background: #ffffffa0; Foreground: var(ink); Border: #a4c2ca60; BorderWidth: 1; }
@@ -80,12 +85,18 @@ CheckBox { Border: #93adba; BorderWidth: 1; }
 
 @when mode = dark {
   .theme-entry { Background: #21384780; Foreground: #e3f0f2; Border: #a7d9e02e; }
-  .theme-step, .launch-memory-clean, .java-choice-button { Border: #b0dfe32a; }
-  @when option(appearance.accent) = "teal" { .theme-step, .launch-memory-clean, .java-choice-button { Background: #6eacbc20; Foreground: #b6e4e9; Hover: #80c7d33b; } }
-  @when option(appearance.accent) = "blue" { .theme-step, .launch-memory-clean, .java-choice-button { Background: #3780e520; Foreground: #8abbff; Hover: #448aed3b; } }
-  @when option(appearance.accent) = "purple" { .theme-step, .launch-memory-clean, .java-choice-button { Background: #9068d920; Foreground: #ceb7ff; Hover: #9e78e43b; } }
-  @when option(appearance.accent) = "green" { .theme-step, .launch-memory-clean, .java-choice-button { Background: #2f9e6e20; Foreground: #86ddb7; Hover: #3dae7d3b; } }
-  @when option(appearance.accent) = "orange" { .theme-step, .launch-memory-clean, .java-choice-button { Background: #cd7a3620; Foreground: #ffc790; Hover: #dc8b463b; } }
+  .launch-memory-clean { Background: #284050; Hover: #345263; Border: #b0dfe32a; }
+  @when option(appearance.accent) = "teal" { .launch-memory-clean { Foreground: #c3eef2; } }
+  @when option(appearance.accent) = "blue" { .launch-memory-clean { Foreground: #a9cdff; } }
+  @when option(appearance.accent) = "purple" { .launch-memory-clean { Foreground: #dbcaff; } }
+  @when option(appearance.accent) = "green" { .launch-memory-clean { Foreground: #a6e6ca; } }
+  @when option(appearance.accent) = "orange" { .launch-memory-clean { Foreground: #ffd6ae; } }
+  .theme-step, .java-choice-button { Border: #b0dfe32a; }
+  @when option(appearance.accent) = "teal" { .theme-step, .java-choice-button { Background: #6eacbc20; Foreground: #b6e4e9; Hover: #80c7d33b; } }
+  @when option(appearance.accent) = "blue" { .theme-step, .java-choice-button { Background: #3780e520; Foreground: #8abbff; Hover: #448aed3b; } }
+  @when option(appearance.accent) = "purple" { .theme-step, .java-choice-button { Background: #9068d920; Foreground: #ceb7ff; Hover: #9e78e43b; } }
+  @when option(appearance.accent) = "green" { .theme-step, .java-choice-button { Background: #2f9e6e20; Foreground: #86ddb7; Hover: #3dae7d3b; } }
+  @when option(appearance.accent) = "orange" { .theme-step, .java-choice-button { Background: #cd7a3620; Foreground: #ffc790; Hover: #dc8b463b; } }
   .theme-watch, .theme-option-value, .theme-file-path,
   .launch-memory-title, .launch-memory-usage, .launch-memory-toggle, .launch-memory-deep,
   .launch-memory-threshold-label { Foreground: #e3f0f2; }
@@ -125,7 +136,7 @@ CheckBox { Border: #93adba; BorderWidth: 1; }
   @when option(appearance.accent) = "blue" { .launch-install-home-profile-selected, .wardrobe-library-selected { Background: #345078a0; Foreground: #a9cdff; } }
   @when option(appearance.accent) = "purple" { .launch-install-home-profile-selected, .wardrobe-library-selected { Background: #574e78a0; Foreground: #dbcaff; } }
   @when option(appearance.accent) = "green" { .launch-install-home-profile-selected, .wardrobe-library-selected { Background: #336253a0; Foreground: #a6e6ca; } }
-  @when option(appearance.accent) = "orange" { .launch-install-home-profile-selected, .wardrobe-library-selected { Background: #705640a0; Foreground: #ffd6ae; } }  .resource-project-icon, .resource-detail-icon,
+  @when option(appearance.accent) = "orange" { .launch-install-home-profile-selected, .wardrobe-library-selected { Background: #705640a0; Foreground: #ffd6ae; } }  .resource-project-icon, .control-icon, .resource-detail-icon,
   .settings-content-icon, .settings-content-hero-icon { Background: #42647730; }
   .settings-content-screenshot-dialog { Background: #172c3af5; Foreground: #e3f0f2; Border: #a7d9e044; }
   .settings-content-screenshot-input { Background: #102431a8; Foreground: #e3f0f2; Border: #8fbacb30; }

@@ -19,44 +19,44 @@
 @when option(appearance.accent) = "purple" { .launch-install-catalog-row { Hover: #ddd2ee70; } }
 @when option(appearance.accent) = "green" { .launch-install-catalog-row { Hover: #c7ded470; } }
 @when option(appearance.accent) = "orange" { .launch-install-catalog-row { Hover: #e9d5c770; } }
-.launch-install-choice, .version-secondary, .version-input, .resource-button,
+.launch-install-choice, .version-secondary, .version-input, .resource-button, .control-action,
 .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply,
 .settings-content-button, .settings-content-pill, .feedback-dialog-secondary,
 .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry,
 .layout-WardrobePage-WardrobeLibrary { Border: #ffffff70; BorderWidth: 1; }
-@when option(appearance.accent) = "teal" { .launch-install-choice, .version-secondary, .version-input, .resource-button, .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply, .settings-content-button, .settings-content-pill, .feedback-dialog-secondary, .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry, .layout-WardrobePage-WardrobeLibrary { Background: #e1eff2c0; Foreground: #216f82; Hover: #c9e7eb; } }
-@when option(appearance.accent) = "blue" { .launch-install-choice, .version-secondary, .version-input, .resource-button, .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply, .settings-content-button, .settings-content-pill, .feedback-dialog-secondary, .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry, .layout-WardrobePage-WardrobeLibrary { Background: #e2ebf9c0; Foreground: #0b5bcb; Hover: #c4d8f3; } }
-@when option(appearance.accent) = "purple" { .launch-install-choice, .version-secondary, .version-input, .resource-button, .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply, .settings-content-button, .settings-content-pill, .feedback-dialog-secondary, .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry, .layout-WardrobePage-WardrobeLibrary { Background: #ece6f6c0; Foreground: #6331b3; Hover: #daceed; } }
-@when option(appearance.accent) = "green" { .launch-install-choice, .version-secondary, .version-input, .resource-button, .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply, .settings-content-button, .settings-content-pill, .feedback-dialog-secondary, .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry, .layout-WardrobePage-WardrobeLibrary { Background: #e0ede8c0; Foreground: #006b3d; Hover: #c2dbd0; } }
-@when option(appearance.accent) = "orange" { .launch-install-choice, .version-secondary, .version-input, .resource-button, .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply, .settings-content-button, .settings-content-pill, .feedback-dialog-secondary, .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry, .layout-WardrobePage-WardrobeLibrary { Background: #f3e8e0c0; Foreground: #9b4000; Hover: #e7d1c2; } }
-.launch-install-start, .layout-WardrobePage-WardrobeBrowse { Foreground: #ffffff; }
-@when option(appearance.accent) = "teal" { .launch-install-start, .layout-WardrobePage-WardrobeBrowse { Background: #216f82; Hover: #195d70; } }
-@when option(appearance.accent) = "blue" { .launch-install-start, .layout-WardrobePage-WardrobeBrowse { Background: #0b5bcb; Hover: #094dad; } }
-@when option(appearance.accent) = "purple" { .launch-install-start, .layout-WardrobePage-WardrobeBrowse { Background: #6331b3; Hover: #542a98; } }
-@when option(appearance.accent) = "green" { .launch-install-start, .layout-WardrobePage-WardrobeBrowse { Background: #006b3d; Hover: #005b34; } }
-@when option(appearance.accent) = "orange" { .launch-install-start, .layout-WardrobePage-WardrobeBrowse { Background: #9b4000; Hover: #843600; } }
-.resource-search-surface, .resource-extension, .settings-content-search,
+@when option(appearance.accent) = "teal" { .launch-install-choice, .version-secondary, .version-input, .resource-button, .control-action, .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply, .settings-content-button, .settings-content-pill, .feedback-dialog-secondary, .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry, .layout-WardrobePage-WardrobeLibrary { Background: #e1eff2c0; Foreground: #216f82; Hover: #c9e7eb; } }
+@when option(appearance.accent) = "blue" { .launch-install-choice, .version-secondary, .version-input, .resource-button, .control-action, .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply, .settings-content-button, .settings-content-pill, .feedback-dialog-secondary, .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry, .layout-WardrobePage-WardrobeLibrary { Background: #e2ebf9c0; Foreground: #0b5bcb; Hover: #c4d8f3; } }
+@when option(appearance.accent) = "purple" { .launch-install-choice, .version-secondary, .version-input, .resource-button, .control-action, .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply, .settings-content-button, .settings-content-pill, .feedback-dialog-secondary, .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry, .layout-WardrobePage-WardrobeLibrary { Background: #ece6f6c0; Foreground: #6331b3; Hover: #daceed; } }
+@when option(appearance.accent) = "green" { .launch-install-choice, .version-secondary, .version-input, .resource-button, .control-action, .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply, .settings-content-button, .settings-content-pill, .feedback-dialog-secondary, .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry, .layout-WardrobePage-WardrobeLibrary { Background: #e0ede8c0; Foreground: #006b3d; Hover: #c2dbd0; } }
+@when option(appearance.accent) = "orange" { .launch-install-choice, .version-secondary, .version-input, .resource-button, .control-action, .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply, .settings-content-button, .settings-content-pill, .feedback-dialog-secondary, .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry, .layout-WardrobePage-WardrobeLibrary { Background: #f3e8e0c0; Foreground: #9b4000; Hover: #e7d1c2; } }
+.launch-install-start, .control-primary, .layout-WardrobePage-WardrobeBrowse { Foreground: #ffffff; }
+@when option(appearance.accent) = "teal" { .launch-install-start, .control-primary, .layout-WardrobePage-WardrobeBrowse { Background: #216f82; Hover: #195d70; } }
+@when option(appearance.accent) = "blue" { .launch-install-start, .control-primary, .layout-WardrobePage-WardrobeBrowse { Background: #0b5bcb; Hover: #094dad; } }
+@when option(appearance.accent) = "purple" { .launch-install-start, .control-primary, .layout-WardrobePage-WardrobeBrowse { Background: #6331b3; Hover: #542a98; } }
+@when option(appearance.accent) = "green" { .launch-install-start, .control-primary, .layout-WardrobePage-WardrobeBrowse { Background: #006b3d; Hover: #005b34; } }
+@when option(appearance.accent) = "orange" { .launch-install-start, .control-primary, .layout-WardrobePage-WardrobeBrowse { Background: #9b4000; Hover: #843600; } }
+.resource-search-surface, .control-field, .resource-extension, .settings-content-search,
 .command-palette-search, .command-palette-row, .launch-install-input, .resource-filter-choice {
   Background: #ffffffa0; Foreground: var(ink); Border: #a4c2ca60; BorderWidth: 1; CornerRadius: 12;
 }
-.resource-search { Background: #00000000; BorderWidth: 0; }
+.resource-search, .control-input { Background: #00000000; BorderWidth: 0; }
 .resource-filter-option { Background: #ffffff00; Foreground: var(ink); }
 @when option(appearance.accent) = "teal" { .resource-filter-option { Hover: #c6e7e970; } }
 @when option(appearance.accent) = "blue" { .resource-filter-option { Hover: #c9dbf470; } }
 @when option(appearance.accent) = "purple" { .resource-filter-option { Hover: #ddd2ee70; } }
 @when option(appearance.accent) = "green" { .resource-filter-option { Hover: #c7ded470; } }
 @when option(appearance.accent) = "orange" { .resource-filter-option { Hover: #e9d5c770; } }
-.resource-track, .java-install-navigation-surface,
+.resource-track, .control-track, .java-install-navigation-surface,
 .settings-content-category-track, .settings-content-binary-track {
   Background: #dcebefa8; Foreground: var(ink); CornerRadius: 12;
 }
-.resource-thumb, .launch-install-thumb, .settings-content-category-thumb { Background: #fffffff0; CornerRadius: 9; Shadow: #244c6018 0 2 5; }
-@when option(appearance.accent) = "teal" { .resource-thumb, .launch-install-thumb, .settings-content-category-thumb { Foreground: #216f82; } }
-@when option(appearance.accent) = "blue" { .resource-thumb, .launch-install-thumb, .settings-content-category-thumb { Foreground: #0b5bcb; } }
-@when option(appearance.accent) = "purple" { .resource-thumb, .launch-install-thumb, .settings-content-category-thumb { Foreground: #6331b3; } }
-@when option(appearance.accent) = "green" { .resource-thumb, .launch-install-thumb, .settings-content-category-thumb { Foreground: #006b3d; } }
-@when option(appearance.accent) = "orange" { .resource-thumb, .launch-install-thumb, .settings-content-category-thumb { Foreground: #9b4000; } }
-.resource-option, .resource-check, .launch-install-tab,
+.resource-thumb, .control-thumb, .launch-install-thumb, .settings-content-category-thumb { Background: #fffffff0; CornerRadius: 9; Shadow: #244c6018 0 2 5; }
+@when option(appearance.accent) = "teal" { .resource-thumb, .control-thumb, .launch-install-thumb, .settings-content-category-thumb { Foreground: #216f82; } }
+@when option(appearance.accent) = "blue" { .resource-thumb, .control-thumb, .launch-install-thumb, .settings-content-category-thumb { Foreground: #0b5bcb; } }
+@when option(appearance.accent) = "purple" { .resource-thumb, .control-thumb, .launch-install-thumb, .settings-content-category-thumb { Foreground: #6331b3; } }
+@when option(appearance.accent) = "green" { .resource-thumb, .control-thumb, .launch-install-thumb, .settings-content-category-thumb { Foreground: #006b3d; } }
+@when option(appearance.accent) = "orange" { .resource-thumb, .control-thumb, .launch-install-thumb, .settings-content-category-thumb { Foreground: #9b4000; } }
+.resource-option, .control-choice, .resource-check, .launch-install-tab,
 .settings-content-category, .settings-content-binary-option { Foreground: var(muted); Hover: #ffffff55; }
 @when option(appearance.accent) = "teal" { .launch-install-tab-active, .settings-content-category-selected, .version-marker, .launch-install-catalog-check-selected, .settings-content-selection-mark { Foreground: #216f82; } }
 @when option(appearance.accent) = "blue" { .launch-install-tab-active, .settings-content-category-selected, .version-marker, .launch-install-catalog-check-selected, .settings-content-selection-mark { Foreground: #0b5bcb; } }
@@ -80,7 +80,7 @@
 .layout-TaskCenterPage-TaskCenterSummary, .layout-TaskCenterPage-TaskCenterEmptyTitle,
 .layout-TaskCard-TaskCardTitle, .layout-TaskCard-TaskCardPercent { Foreground: var(ink); }
 
-.resource-project-description, .resource-project-metadata, .resource-message, .resource-status,
+.resource-project-description, .resource-project-metadata, .resource-message, .resource-status, .control-status,
 .resource-detail-author, .resource-detail-description, .resource-detail-notice, .resource-detail-info,
 .resource-version-metadata, .resource-version-page-text, .resource-optional-summary,
 .version-detail, .version-empty, .settings-content-path, .settings-content-count,
@@ -127,17 +127,17 @@
   @when option(appearance.accent) = "purple" { .launch-install-catalog-row { Hover: #be9fff18; } }
   @when option(appearance.accent) = "green" { .launch-install-catalog-row { Hover: #5ed29f18; } }
   @when option(appearance.accent) = "orange" { .launch-install-catalog-row { Hover: #ffb46b18; } }
-  .launch-install-choice, .version-secondary, .version-input, .resource-button,
+  .launch-install-choice, .version-secondary, .version-input, .resource-button, .control-action,
   .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply,
   .settings-content-button, .settings-content-pill, .feedback-dialog-secondary,
   .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry,
   .layout-WardrobePage-WardrobeLibrary { Border: #b0dfe32a; }
-  @when option(appearance.accent) = "teal" { .launch-install-choice, .version-secondary, .version-input, .resource-button, .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply, .settings-content-button, .settings-content-pill, .feedback-dialog-secondary, .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry, .layout-WardrobePage-WardrobeLibrary { Background: #6eacbc20; Foreground: #b6e4e9; Hover: #80c7d33b; } }
-  @when option(appearance.accent) = "blue" { .launch-install-choice, .version-secondary, .version-input, .resource-button, .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply, .settings-content-button, .settings-content-pill, .feedback-dialog-secondary, .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry, .layout-WardrobePage-WardrobeLibrary { Background: #3780e520; Foreground: #8abbff; Hover: #448aed3b; } }
-  @when option(appearance.accent) = "purple" { .launch-install-choice, .version-secondary, .version-input, .resource-button, .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply, .settings-content-button, .settings-content-pill, .feedback-dialog-secondary, .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry, .layout-WardrobePage-WardrobeLibrary { Background: #9068d920; Foreground: #ceb7ff; Hover: #9e78e43b; } }
-  @when option(appearance.accent) = "green" { .launch-install-choice, .version-secondary, .version-input, .resource-button, .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply, .settings-content-button, .settings-content-pill, .feedback-dialog-secondary, .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry, .layout-WardrobePage-WardrobeLibrary { Background: #2f9e6e20; Foreground: #86ddb7; Hover: #3dae7d3b; } }
-  @when option(appearance.accent) = "orange" { .launch-install-choice, .version-secondary, .version-input, .resource-button, .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply, .settings-content-button, .settings-content-pill, .feedback-dialog-secondary, .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry, .layout-WardrobePage-WardrobeLibrary { Background: #cd7a3620; Foreground: #ffc790; Hover: #dc8b463b; } }
-  .resource-search-surface, .resource-extension, .settings-content-search,
+  @when option(appearance.accent) = "teal" { .launch-install-choice, .version-secondary, .version-input, .resource-button, .control-action, .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply, .settings-content-button, .settings-content-pill, .feedback-dialog-secondary, .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry, .layout-WardrobePage-WardrobeLibrary { Background: #6eacbc20; Foreground: #b6e4e9; Hover: #80c7d33b; } }
+  @when option(appearance.accent) = "blue" { .launch-install-choice, .version-secondary, .version-input, .resource-button, .control-action, .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply, .settings-content-button, .settings-content-pill, .feedback-dialog-secondary, .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry, .layout-WardrobePage-WardrobeLibrary { Background: #3780e520; Foreground: #8abbff; Hover: #448aed3b; } }
+  @when option(appearance.accent) = "purple" { .launch-install-choice, .version-secondary, .version-input, .resource-button, .control-action, .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply, .settings-content-button, .settings-content-pill, .feedback-dialog-secondary, .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry, .layout-WardrobePage-WardrobeLibrary { Background: #9068d920; Foreground: #ceb7ff; Hover: #9e78e43b; } }
+  @when option(appearance.accent) = "green" { .launch-install-choice, .version-secondary, .version-input, .resource-button, .control-action, .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply, .settings-content-button, .settings-content-pill, .feedback-dialog-secondary, .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry, .layout-WardrobePage-WardrobeLibrary { Background: #2f9e6e20; Foreground: #86ddb7; Hover: #3dae7d3b; } }
+  @when option(appearance.accent) = "orange" { .launch-install-choice, .version-secondary, .version-input, .resource-button, .control-action, .wardrobe-button, .wardrobe-library-button, .wardrobe-card-apply, .settings-content-button, .settings-content-pill, .feedback-dialog-secondary, .command-palette-close, .layout-TaskCenterPage-TaskCenterClear, .layout-TaskCard-TaskCardRetry, .layout-WardrobePage-WardrobeLibrary { Background: #cd7a3620; Foreground: #ffc790; Hover: #dc8b463b; } }
+  .resource-search-surface, .control-field, .resource-extension, .settings-content-search,
   .command-palette-search, .command-palette-row, .launch-install-input, .resource-filter-choice {
     Background: #102431a8; Foreground: #e3f0f2; Border: #8fbacb30;
   }
@@ -147,20 +147,20 @@
   @when option(appearance.accent) = "purple" { .resource-filter-option { Hover: #be9fff18; } }
   @when option(appearance.accent) = "green" { .resource-filter-option { Hover: #5ed29f18; } }
   @when option(appearance.accent) = "orange" { .resource-filter-option { Hover: #ffb46b18; } }
-  .resource-track, .java-install-navigation-surface,
+  .resource-track, .control-track, .java-install-navigation-surface,
   .settings-content-category-track, .settings-content-binary-track { Background: #071c2a65; Foreground: #e3f0f2; }
-    @when option(appearance.accent) = "teal" { .resource-thumb, .launch-install-thumb, .settings-content-category-thumb { Background: #3b5e70d0; Foreground: #b6e4e9; } }
-  @when option(appearance.accent) = "blue" { .resource-thumb, .launch-install-thumb, .settings-content-category-thumb { Background: #324b6fd0; Foreground: #8abbff; } }
-  @when option(appearance.accent) = "purple" { .resource-thumb, .launch-install-thumb, .settings-content-category-thumb { Background: #50496fd0; Foreground: #ceb7ff; } }
-  @when option(appearance.accent) = "green" { .resource-thumb, .launch-install-thumb, .settings-content-category-thumb { Background: #305b4ed0; Foreground: #86ddb7; } }
-  @when option(appearance.accent) = "orange" { .resource-thumb, .launch-install-thumb, .settings-content-category-thumb { Background: #67503dd0; Foreground: #ffc790; } }
-  .resource-option, .resource-check, .launch-install-tab,
+    @when option(appearance.accent) = "teal" { .resource-thumb, .control-thumb, .launch-install-thumb, .settings-content-category-thumb { Background: #3b5e70d0; Foreground: #b6e4e9; } }
+  @when option(appearance.accent) = "blue" { .resource-thumb, .control-thumb, .launch-install-thumb, .settings-content-category-thumb { Background: #324b6fd0; Foreground: #8abbff; } }
+  @when option(appearance.accent) = "purple" { .resource-thumb, .control-thumb, .launch-install-thumb, .settings-content-category-thumb { Background: #50496fd0; Foreground: #ceb7ff; } }
+  @when option(appearance.accent) = "green" { .resource-thumb, .control-thumb, .launch-install-thumb, .settings-content-category-thumb { Background: #305b4ed0; Foreground: #86ddb7; } }
+  @when option(appearance.accent) = "orange" { .resource-thumb, .control-thumb, .launch-install-thumb, .settings-content-category-thumb { Background: #67503dd0; Foreground: #ffc790; } }
+  .resource-option, .control-choice, .resource-check, .launch-install-tab,
   .settings-content-category, .settings-content-binary-option { Foreground: #a4bdc7; }
-  @when option(appearance.accent) = "teal" { .resource-option, .resource-check, .launch-install-tab, .settings-content-category, .settings-content-binary-option { Hover: #a8e0e718; } }
-  @when option(appearance.accent) = "blue" { .resource-option, .resource-check, .launch-install-tab, .settings-content-category, .settings-content-binary-option { Hover: #63a4ff18; } }
-  @when option(appearance.accent) = "purple" { .resource-option, .resource-check, .launch-install-tab, .settings-content-category, .settings-content-binary-option { Hover: #be9fff18; } }
-  @when option(appearance.accent) = "green" { .resource-option, .resource-check, .launch-install-tab, .settings-content-category, .settings-content-binary-option { Hover: #5ed29f18; } }
-  @when option(appearance.accent) = "orange" { .resource-option, .resource-check, .launch-install-tab, .settings-content-category, .settings-content-binary-option { Hover: #ffb46b18; } }
+  @when option(appearance.accent) = "teal" { .resource-option, .control-choice, .resource-check, .launch-install-tab, .settings-content-category, .settings-content-binary-option { Hover: #a8e0e718; } }
+  @when option(appearance.accent) = "blue" { .resource-option, .control-choice, .resource-check, .launch-install-tab, .settings-content-category, .settings-content-binary-option { Hover: #63a4ff18; } }
+  @when option(appearance.accent) = "purple" { .resource-option, .control-choice, .resource-check, .launch-install-tab, .settings-content-category, .settings-content-binary-option { Hover: #be9fff18; } }
+  @when option(appearance.accent) = "green" { .resource-option, .control-choice, .resource-check, .launch-install-tab, .settings-content-category, .settings-content-binary-option { Hover: #5ed29f18; } }
+  @when option(appearance.accent) = "orange" { .resource-option, .control-choice, .resource-check, .launch-install-tab, .settings-content-category, .settings-content-binary-option { Hover: #ffb46b18; } }
     @when option(appearance.accent) = "teal" { .launch-install-tab-active, .settings-content-category-selected, .version-marker, .launch-install-catalog-check-selected { Foreground: #c3eef2; } }
   @when option(appearance.accent) = "blue" { .launch-install-tab-active, .settings-content-category-selected, .version-marker, .launch-install-catalog-check-selected { Foreground: #a9cdff; } }
   @when option(appearance.accent) = "purple" { .launch-install-tab-active, .settings-content-category-selected, .version-marker, .launch-install-catalog-check-selected { Foreground: #dbcaff; } }
@@ -181,7 +181,7 @@
   .launch-install-catalog-name, .launch-install-catalog-title,
   .layout-TaskCenterPage-TaskCenterSummary, .layout-TaskCenterPage-TaskCenterEmptyTitle,
   .layout-TaskCard-TaskCardTitle, .layout-TaskCard-TaskCardPercent { Foreground: #e3f0f2; }
-  .resource-project-description, .resource-project-metadata, .resource-message, .resource-status,
+  .resource-project-description, .resource-project-metadata, .resource-message, .resource-status, .control-status,
   .resource-detail-author, .resource-detail-description, .resource-detail-notice, .resource-detail-info,
   .resource-version-metadata, .resource-version-page-text, .resource-optional-summary,
   .version-detail, .version-empty, .settings-content-path, .settings-content-count,

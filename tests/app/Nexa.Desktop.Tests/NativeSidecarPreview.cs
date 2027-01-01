@@ -20,7 +20,7 @@ internal static partial class Program
         await using var startup = await AvaloniaUiStartupSession.StartWithAppearanceAsync([], disableHardwareAcceleration: true,
             new AvaloniaUiStartupAppearance(XsrUiThemeMode.Light, ReducedMotion: false), cancellationToken: startupTimeout.Token);
         LaunchPageFixture? fixture = null;
-        DesktopAppearanceSession? appearance = null;
+        DefaultPreviewTheme? previewTheme = null;
         IDisposable? edge = null;
         DesktopSidecarNxml? adapter = null;
         var actions = new AvaloniaUiPlatformActions();
@@ -31,11 +31,11 @@ internal static partial class Program
         Task? receive = null;
         try
         {
-            await startup.InvokeAsync(() =>
+            await startup.InvokeAsync(async () =>
             {
                 fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
                 var f = fixture;
-                appearance = new(f.Shell, f.Store, actions, XsrUiThemeMode.Light);
+                previewTheme = await DefaultPreviewTheme.LoadAsync(f, actions);
                 f.Shell.Render(new(1024, 700));
                 adapter = new(f.Store);
                 edge = adapter.Attach(f.Shell, f.Intents, f.Store, Console.Error.WriteLine, f.Shell.Stage.Navigation.Current,
@@ -72,6 +72,7 @@ internal static partial class Program
         }
         finally
         {
+            if (previewTheme is not null) await previewTheme.DisposeAsync();
             lifetimeStop.Cancel(); session?.Dispose();
             if (receive is not null)
                 try { await receive; } catch (OperationCanceledException) { }
@@ -84,7 +85,7 @@ internal static partial class Program
                 }
                 process.Dispose();
             }
-            edge?.Dispose(); appearance?.Dispose(); fixture?.Dispose();
+            edge?.Dispose(); fixture?.Dispose();
         }
     }
 }

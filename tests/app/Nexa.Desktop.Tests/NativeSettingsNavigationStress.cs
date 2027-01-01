@@ -20,6 +20,7 @@ internal static partial class Program
                 new(XsrUiThemeMode.Dark), cancellationToken: timeout.Token);
             LaunchPageFixture? fixture = null;
             SettingsPageController? settings = null;
+            DefaultPreviewTheme? previewTheme = null;
             AvaloniaUiShellWindow? window = null;
             Task<int>? lifetime = null;
             var actions = new AvaloniaUiPlatformActions();
@@ -29,8 +30,11 @@ internal static partial class Program
                 await startup.InvokeAsync(async () =>
                 {
                     fixture = new(new ImmediateInstanceSource([]));
+                    previewTheme = await DefaultPreviewTheme.LoadAsync(fixture, actions);
+                    await previewTheme.SetDarkAsync(true);
                     settings = new(fixture.Shell, fixture.Intents, fixture.Foundation.Queries,
                         fixture.Foundation.Commands, fixture.Store, fixture.Feedback);
+                    settings.ThemeSession = previewTheme.Settings;
                     fixture.Controller.SettingsPage = settings.Page;
                     await settings.PrepareStartupAsync(timeout.Token);
                     fixture.Shell.Renderer.ReducedMotion = false;
@@ -132,6 +136,7 @@ internal static partial class Program
                 if (!startup.Completion.IsCompleted)
                     await startup.InvokeAsync(() => window?.Close());
                 if (lifetime is not null) AssertEqual(0, await lifetime.WaitAsync(TimeSpan.FromSeconds(10)));
+                if (previewTheme is not null) await previewTheme.DisposeAsync();
                 settings?.Dispose(); fixture?.Dispose();
             }
             return 0;

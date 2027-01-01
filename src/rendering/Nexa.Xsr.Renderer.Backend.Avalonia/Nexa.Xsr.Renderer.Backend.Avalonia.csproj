@@ -12,6 +12,7 @@
     <ProjectReference Include="../../foundation/Nexa.Core/Nexa.Core.csproj" />
     <Compile Include="../../platform/Nexa.Platform.Runtime/Processes/MinecraftWorldSessionLease.cs" Link="Platform/AvaloniaUiWorldEditLease.cs" />
     <InternalsVisibleTo Include="Nexa.Native.Window" />
+    <InternalsVisibleTo Include="Nexa.Desktop.Tests" />
     <EmbeddedResource Include="Assets/Avatars/Steve.png" />
     <EmbeddedResource Include="Assets/Avatars/Alex.png" />
     <EmbeddedResource Include="Assets/Versions/*.png" />

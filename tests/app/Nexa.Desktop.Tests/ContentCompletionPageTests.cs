@@ -10,9 +10,9 @@ namespace Nexa.Desktop.Tests;
 
 internal static partial class Program
 {
-    private static Action<LaunchPageFixture>? _captureContentSelection;
+    private static Func<LaunchPageFixture, Task>? _captureContentSelection;
 
-    private static void ContentBatchUpdatesDispatchOnlySelectedLiveFiles()
+    private static async Task ContentBatchUpdatesDispatchOnlySelectedLiveFiles()
     {
         foreach (bool selectedOnly in new[] { true, false })
         {
@@ -81,7 +81,7 @@ internal static partial class Program
                 ClickRow("b.jar.disabled", XsrUiClickModifiers.Extend);
                 AssertTrue(Row("a.jar").IsSelected && Row("b.jar.disabled").IsSelected);
                 AssertEqual(retained, Row("a.jar").Entity);
-                _captureContentSelection?.Invoke(fixture);
+                if (_captureContentSelection is { } capture) await capture(fixture);
                 Emit(fixture.Intents, "ui.settings.management.action", FindByKey(fixture.Shell, scene, "ContentSelectionClear").Entity);
                 scene = fixture.Shell.Render(new(1100, 900));
                 AssertFalse(Row("a.jar").IsSelected || Row("b.jar.disabled").IsSelected);

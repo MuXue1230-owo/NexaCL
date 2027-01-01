@@ -46,7 +46,7 @@ internal static partial class Program
         LaunchPageFixture? fixture = null;
         SettingsPageController? settings = null;
         ResourcesPageController? resources = null;
-        DesktopAppearanceSession? appearance = null;
+        DefaultPreviewTheme? previewTheme = null;
         DesktopPresentationSession? presentation = null;
         AvaloniaUiShellWindow? window = null;
         AvaloniaUiSceneSurface? surface = null;
@@ -62,11 +62,12 @@ internal static partial class Program
                 // DesktopPresentationSession replaces the startup flag with the committed preference.
                 AssertTrue(fixture.Foundation.Host.SettingsPolicy.Set(new("appearance.reduced-motion", SettingsLayer.Global,
                     new(SettingsOverrideMode.Custom, "true"))).IsSuccess);
-                appearance = new(fixture.Shell, fixture.Store, actions);
+                previewTheme = await DefaultPreviewTheme.LoadAsync(fixture, actions);
                 presentation = new(fixture.Shell, fixture.Store, actions.SetWindowResizeEnabled,
                     actions.SetAnimationFrameRate, fixture.Foundation.Queries, action => Dispatcher.UIThread.Post(action));
                 settings = new(fixture.Shell, fixture.Intents, fixture.Foundation.Queries,
                     fixture.Foundation.Commands, fixture.Store, fixture.Feedback);
+                settings.ThemeSession = previewTheme.Settings;
                 fixture.Controller.SettingsPage = settings.Page;
                 await settings.PrepareStartupAsync(timeout.Token);
                 Emit(fixture.Intents, "ui.navigation.settings");
@@ -94,7 +95,7 @@ internal static partial class Program
             await SelectCategory("appearance");
             await Eventually(() => !controller.SettingsWritePending && f.Shell.Renderer.ColorScheme.IsDark == dark
                 && AvaloniaUiRuntimeDiagnostics.Capture().ActiveMotionTracks == 0);
-            await startup.InvokeAsync(() =>
+            await startup.InvokeAsync(async () =>
             {
                 bool hasRetiredSetting = false;
                 f.Shell.Tree.Walk(controller.Page, entity =>
@@ -787,9 +788,10 @@ internal static partial class Program
         }
         finally
         {
+            if (previewTheme is not null) await previewTheme.DisposeAsync();
             void Cleanup()
             {
-                presentation?.Dispose(); appearance?.Dispose(); resources?.Dispose(); settings?.Dispose();
+                presentation?.Dispose(); resources?.Dispose(); settings?.Dispose();
                 if (window is not null) { fixture!.Shell.Renderer.ReducedMotion = true; window.Close(); }
                 fixture?.Dispose();
             }

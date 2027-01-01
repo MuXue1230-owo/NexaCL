@@ -1,19 +1,20 @@
-/* Complete resource discovery, retained rows, detail and dependency confirmation. */
-.resource-base { Background: #00000000; Foreground: #2B3340; CornerRadius: 0; FontSize: 13; FontWeight: 400; Hover: #cfe1fe; Surface: Solid; }
+/* Shared desktop controls. Keep the resource selectors for existing themes and packages. */
+.resource-base, .control-primary, .control-action, .control-choice, .control-track { Background: #00000000; Foreground: #2B3340; CornerRadius: 0; FontSize: 13; FontWeight: 400; Hover: #cfe1fe; Surface: Solid; }
 .resource-workspace-slot, .resource-workspace { Weight: 1; }
-.resource-button { Height: 40; VerticalAlignment: Center; Background: #f1f5fa; Foreground: #0b5bcb; CornerRadius: 8; TextAlignment: Center; }
-.resource-search-surface { Orientation: Vertical; Weight: 1; Background: #f1f5fa; Foreground: #2b3340; CornerRadius: 8; }
-.resource-search { Height: 40; Padding: 12,0,12,0; }
+.resource-button, .control-action, .control-primary { Height: 40; VerticalAlignment: Center; Background: #f1f5fa; Foreground: #0b5bcb; CornerRadius: 8; TextAlignment: Center; }
+.control-primary { Background: #0b5bcb; Foreground: #ffffff; FontWeight: 600; Hover: #084ba8; }
+.resource-search-surface, .control-field { Orientation: Vertical; Weight: 1; Background: #f1f5fa; Foreground: #2b3340; CornerRadius: 8; }
+.resource-search, .control-input { Height: 40; Padding: 12,0,12,0; }
 .resource-search-button { Width: 80; }
 .resource-current { Width: 112; }
 .resource-reset { Width: 40; }
 .resource-import { Width: 112; }
-.resource-track { Orientation: Horizontal; Spacing: 0; MaxWidth: 960; Background: #f1f5fa; Foreground: #2b3340; CornerRadius: 8; }
-.resource-track-fill { Weight: 1; }
-.resource-option { Height: 34; VerticalAlignment: Center; TextAlignment: Center; CornerRadius: 8; }
+.resource-track, .control-track { Orientation: Horizontal; Spacing: 0; MaxWidth: 960; Background: #f1f5fa; Foreground: #2b3340; CornerRadius: 8; }
+.resource-track-fill, .control-fill { Weight: 1; }
+.resource-option, .control-choice { Height: 34; VerticalAlignment: Center; TextAlignment: Center; CornerRadius: 8; }
 .resource-option-small { Height: 28; }
-.resource-thumb { Background: #ffffff; Foreground: #2b3340; CornerRadius: 8; }
-.resource-status { Height: 28; Weight: 1; FontSize: 12; Foreground: #5e6e82; }
+.resource-thumb, .control-thumb { Background: #ffffff; Foreground: #2b3340; CornerRadius: 8; }
+.resource-status, .control-status { Height: 28; Weight: 1; FontSize: 12; Foreground: #5e6e82; }
 .resource-page-button { Width: 80; Height: 30; }
 .resource-top-button { Width: 32; Height: 30; }
 .resource-check { Height: 36; FontSize: 13; Foreground: #2b3340; CornerRadius: 6; TextAlignment: Start; VerticalAlignment: Center; }
@@ -22,8 +23,8 @@
 .resource-column { Orientation: Vertical; Spacing: 2; }
 .resource-row { Orientation: Horizontal; Spacing: 12; }
 .resource-copy { Orientation: Vertical; Spacing: 2; Weight: 1; }
-.resource-card { Orientation: Vertical; Spacing: 2; Background: #ffffff; CornerRadius: 8; }
-.resource-card-body { Orientation: Horizontal; Margin: 16,12,16,12; Spacing: 12; }
+.resource-card, .control-card { Orientation: Vertical; Spacing: 2; Background: #ffffff; CornerRadius: 8; }
+.resource-card-body, .control-card-body { Orientation: Horizontal; Margin: 16,12,16,12; Spacing: 12; }
 .resource-project { Orientation: Vertical; Height: 168; Background: #ffffff; Border: #e4e9f0; BorderWidth: 1; CornerRadius: 12; }
 .resource-grid-row { Orientation: Horizontal; }
 .resource-project-body { Orientation: Vertical; Margin: 16,14,16,14; Spacing: 8; Weight: 1; }
@@ -31,7 +32,7 @@
 .resource-project-actions { Orientation: Horizontal; Height: 30; Spacing: 6; }
 .resource-project-action-fill { Weight: 1; }
 .resource-project-action { Height: 30; }
-.resource-project-icon { Width: 42; Height: 42; VerticalAlignment: Center; Background: #f1f5fa; Foreground: #5e6e82; CornerRadius: 8; }
+.resource-project-icon, .control-icon { Width: 42; Height: 42; VerticalAlignment: Center; Background: #f1f5fa; Foreground: #5e6e82; CornerRadius: 8; }
 .resource-project-title { Height: 22; FontSize: 15; FontWeight: 600; }
 .resource-project-description { Height: 42; FontSize: 13; Foreground: #5e6e82; WrapText: true; }
 .resource-project-metadata { Height: 18; FontSize: 11; Foreground: #5e6e82; }

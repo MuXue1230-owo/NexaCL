@@ -28,10 +28,11 @@ internal static partial class Program
                 foreach (var layout in Enum.GetValues<GamepadLayout>())
                 {
                     using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
-                    fixture.Shell.Renderer.ColorScheme = new(dark);
+                    var platform = new AvaloniaUiPlatformActions();
+                    await using var previewTheme = await DefaultPreviewTheme.LoadAsync(fixture, platform);
+                    await previewTheme.SetDarkAsync(dark);
                     fixture.Shell.Renderer.ReducedMotion = false;
                     var window = new AvaloniaUiShellWindow(fixture.Shell) { Width = 1100, Height = 750, Position = new(120, 70) };
-                    var platform = new AvaloniaUiPlatformActions();
                     platform.Attach(window); window.Show(); window.Activate();
                     using var entry = new GamepadEntrySession(fixture.Shell, fixture.Intents, fixture.Store, platform, runTimer: false);
                     try

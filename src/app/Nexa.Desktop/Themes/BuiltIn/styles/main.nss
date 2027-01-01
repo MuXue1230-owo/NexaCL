@@ -27,7 +27,7 @@ NavigationItem:selected { Background: #ffffffa8; }
 @when option(appearance.accent) = "orange" { NavigationItem:selected { Foreground: #9b4000; } }
 
 #CardAccount, #CardVersion, #CardAbout,
-.world-card, .resource-card, .resource-project,
+.world-card, .resource-card, .control-card, .resource-project,
 .platform-card, .settings-form-surface, .settings-diagnostics-card, .settings-custom-update, .settings-disk-log-card,
 .layout-TaskCard-TaskCard, .layout-VersionSelectionRow-LibraryRow {
   Background: var(glass); Foreground: var(ink); Border: var(edge); BorderWidth: 1;
@@ -126,7 +126,7 @@ TextInput, .settings-catalog-input, .settings-editor-input, .theme-input, .world
   @when option(appearance.accent) = "green" { NavigationItem:selected { Foreground: #5ed29f; Background: #5ed29f20; } }
   @when option(appearance.accent) = "orange" { NavigationItem:selected { Foreground: #ffb46b; Background: #ffb46b20; } }
   #CardAccount, #CardVersion, #CardAbout,
-  .world-card, .resource-card, .resource-project,
+  .world-card, .resource-card, .control-card, .resource-project,
   .platform-card, .settings-form-surface, .settings-diagnostics-card, .settings-custom-update, .settings-disk-log-card,
   .layout-TaskCard-TaskCard, .layout-VersionSelectionRow-LibraryRow {
     Background: #192d3bce; Foreground: #e3f0f2; Border: #a7d9e022; Shadow: #050e1730 0 6 20;

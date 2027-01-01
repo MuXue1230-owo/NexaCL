@@ -39,6 +39,7 @@ internal static partial class Program
         await startup.InvokeAsync(async () =>
         {
             using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
+            await using var previewTheme = await DefaultPreviewTheme.LoadAsync(fixture);
             var shell = fixture.Shell;
             shell.Renderer.ReducedMotion = true;
             var adapter = new DesktopSidecarNxml(fixture.Store);
@@ -78,6 +79,7 @@ internal static partial class Program
                     {
                         Activate("ui.sidecar.page.open", "#NexaMcAccountPage");
                         await CaptureAccountViews(Set, Capture);
+                        await CaptureSignOut();
                         if (warnings.Count > 0) throw new InvalidOperationException(string.Join("\n", warnings));
                         Console.WriteLine("PASS: account pages, cloud settings, sync in progress and account handoff at both widths and themes.");
                         return;
@@ -113,9 +115,8 @@ internal static partial class Program
                     Set("nsc.account.view.profile", "false"); Set("nsc.account.view.local", "true");
                     Set("nsc.account.section.title", "此启动器"); Set("nsc.account.storage", "登录信息仅保存在此设备上。");
                     await Capture("account-local");
-                    Set("nsc.account.signout.confirm", "true");
-                    await Capture("account-signout");
-                    Set("nsc.account.signout.confirm", "false"); Set("nsc.account.view.local", "false");
+                    await CaptureSignOut();
+                    Set("nsc.account.view.local", "false");
                     Set("nsc.account.view.overview", "true"); Set("nsc.account.section.title", "账户概览");
                     Activate("ui.sidecar.page.open", "#NexaMcOnlinePage");
                     Set("nsc.online.available", "true"); Set("nsc.online.status.visible", "false");
@@ -375,7 +376,8 @@ internal static partial class Program
                     {
                         await TapStoreTitle("社区主题 1", "#NscMarketDetailPage?argument=theme-1");
                         AssertEqual("NscMarketDetailPage", shell.Tree.Name(shell.Stage.Navigation.Current));
-                        Market("detail.ready"); Market("detail.theme"); Market("install.allowed"); Market("install.label", "获取并下载");
+                        Market("url", "https://pcln.top/store/themes/theme-1");
+                        Market("detail.busy", "false"); Market("detail.ready"); Market("detail.theme"); Market("install.allowed"); Market("install.label", "获取并下载");
                         Market("install.hint", "下载并校验主题包后，可以在这里应用主题。");
                         Market("meta", "社区创作者 · 1.1.0\n12 人拥有 · 0 人评分 · 暂无评分");
                         Market("delivery.info", "主题包"); Market("reviews", "暂无评价。");
@@ -393,6 +395,7 @@ internal static partial class Program
                         Activate("ui.page.back");
                         AssertEqual("NexaMcMarketPage", shell.Tree.Name(shell.Stage.Navigation.Current));
                         Activate("ui.sidecar.page.open", "#NscMarketDetailPage?argument=theme-1");
+                        Market("url", "https://pcln.top/store/plugins/theme-1");
                         Market("detail.theme", "false"); Market("title", "示例插件"); Market("subtitle", "本地测试，展示插件安装流程。");
                         Market("description", "安装前请仔细检查插件请求的权限。"); Market("delivery.info", "插件 · example.desktop · 1.0.0");
                         Market("install.label", "获取并安装"); Market("install.hint", "安装前会校验插件签名，并请你确认所需权限。");
@@ -420,7 +423,7 @@ internal static partial class Program
                 async Task TapStoreTitle(string title, string argument)
                 {
                     // Hit the text inside the tile, away from the chevron. A list drag must still scroll.
-                    using var surface = new AvaloniaUiSceneSurface(shell) { Width = 800, Height = 700 };
+                    using var surface = previewTheme.CreateSurface(800, 700);
                     window.Content = surface;
                     surface.Measure(new Size(800, 700)); surface.Arrange(new Rect(0, 0, 800, 700));
                     surface.CommitScene(); window.UpdateLayout(); surface.UpdateLayout();
@@ -477,6 +480,19 @@ internal static partial class Program
                     }
                     Online("temporary.visible", "false"); Online("temporary.active", "false");
                 }
+                async Task CaptureSignOut()
+                {
+                    if (roomsOnly) return;
+                    using var confirmation = new DesktopSidecarConfirmation();
+                    using var binding = confirmation.Attach(fixture.Feedback);
+                    var pending = confirmation.AskAsync(new(session.PluginName, session.SessionId),
+                        SignOutTitle, SignOutDetails, CancellationToken.None);
+                    await Capture("account-signout");
+                    var dialog = fixture.Feedback.Snapshot().Dialog!;
+                    AssertTrue(fixture.Feedback.ResolveDialog(dialog.Id, false));
+                    AssertFalse(await pending);
+                    shell.Render(new(1040, 700));
+                }
                 async Task Capture(string name)
                 {
                     // Keep the same navigation and state transitions, but don't
@@ -490,6 +506,7 @@ internal static partial class Program
                     }
                     string? expected = name switch { "account-device-code" or "onboarding-device-code" => "ABCD-EFGH", "account-overview" => "6200 Exp", "market-list" => "社区主题 1", "market-detail" => "柔和的色彩，轻盈的玻璃质感。", "market-plugin" => "获取并安装", "market-transfer" => "正在下载插件… 60%", _ => null };
                     if (accountsOnly) expected = AccountPreviewMarker(name);
+                    if (storeOnly) expected = StorePreviewMarker(name);
                     long until = Environment.TickCount64 + 10000;
                     while (expected is not null && !shell.Render(new(1040, 700)).Nodes.Any(n => n.Text == expected))
                     {
@@ -500,8 +517,8 @@ internal static partial class Program
                     foreach (int width in SidecarPreviewWidths)
                         foreach (bool dark in WardrobePreviewThemes)
                         {
-                            shell.Renderer.ColorScheme = new(dark);
-                            using var surface = new AvaloniaUiSceneSurface(shell) { Width = width, Height = 700 };
+                            await previewTheme.SetDarkAsync(dark);
+                            using var surface = previewTheme.CreateSurface(width, 700);
                             window.Content = surface;
                             surface.Measure(new Size(width, 700)); surface.Arrange(new Rect(0, 0, width, 700));
                             for (int frame = 0; frame < 4; frame++) surface.CommitScene();
@@ -528,8 +545,8 @@ internal static partial class Program
                                     string? argument = shell.Renderer.ReadIntentArgument(node.Entity);
                                     if (argument is "favorites" or "profiles" && node.IsChecked != (argument == "favorites" || busy))
                                         warnings.Add(stem + " has the wrong toggle state for " + argument);
-                                    if (node.Role == XsrUiSemanticRole.CheckBox && node.Text == "同步" && box.Width < 58)
-                                        warnings.Add(stem + " clips the sync checkbox caption.");
+                                    if (argument is "favorites" or "profiles" && node.Role != XsrUiSemanticRole.Switch)
+                                        warnings.Add(stem + " does not use a native sync switch.");
                                     if (node.IsEnabled == busy || box.X < 0 || box.X + box.Width > width + .5 ||
                                         box.Y < 0 || box.Y + box.Height > 700.5 || box.Width < 32 || box.Height < 18)
                                         warnings.Add(stem + " has an inaccessible cloud action at " + box);
@@ -587,10 +604,8 @@ internal static partial class Program
                             {
                                 var button = surface.Scene!.Nodes.Single(n => shell.Tree.GetComponent<XsrUiCommandBinding>(n.Entity)?.Command.Value == "nsc.account.section"
                                     && shell.Renderer.ReadIntentArgument(n.Entity) == "overview");
-                                var caption = surface.Scene.Nodes.Single(n => n.Text == "账户概览" && shell.Tree.Parent(n.Entity) == button.Entity);
-                                AssertTrue(caption.Rect.X >= button.Rect.X + 12);
-                                AssertTrue(caption.Rect.X + caption.Rect.Width <= button.Rect.X + button.Rect.Width - 12);
-                                AssertTrue(button.IsEnabled);
+                                AssertEqual("账户概览", button.Text);
+                                AssertTrue(button.IsEnabled && button.IsSelected && button.Rect.Width >= 72);
                             }
                             if (name == "market-list")
                             {

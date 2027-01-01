@@ -195,17 +195,21 @@ internal static partial class Program
         using var presentation = adapter.Attach(fixture.Shell, fixture.Intents, fixture.Store, warnings.Add);
         var (session, peer) = ActivateCaptionPatch(new(), "", declarations:
             [new(SidecarRegistrationKind.Command, "test.item", 0, 0),
-             PageDeclaration("test.navigation", "#navigation-toggle", SidecarNxmlOperation.Before,
-                 """<NavigationItem Key="OpenStore" Content="Store" Label="Store" Icon="lucide/store" Height="42" Command="ui.sidecar.page.open" Argument="#Store" />"""),
+             PageDeclaration("test.navigation", "#NavigationPages", SidecarNxmlOperation.Append,
+                 """<NavigationItem Key="OpenStore" Content="Store" Label="Store" Icon="lucide/store" Command="ui.sidecar.page.open" Argument="#Store" />"""),
+             PageDeclaration("test.footer", "#NavigationFooterPages", SidecarNxmlOperation.Append,
+                 """<NavigationItem Key="OpenAccount" Content="Account" Label="Account" Icon="lucide/user" Command="ui.sidecar.page.open" Argument="#Account" />"""),
+             PageDeclaration("test.account", "#Account", SidecarNxmlOperation.Page,
+                 """<Page Key="Account"><Button Key="FromAccount" Content="Store" Height="48" Command="ui.sidecar.page.open" Argument="#Store" /></Page>"""),
              PageDeclaration("test.store", "#Store", SidecarNxmlOperation.Page, """
                 <Page Key="Store">
-                  <Button Key="ExternalActivation" IsVisible="false" Command="ui.sidecar.page.open" Argument="#Detail" />
+                  <ExternalActivation Command="ui.sidecar.page.open" Argument="#Detail" />
                   <Button Key="Browse" Content="Browse" Height="48" Command="ui.sidecar.page.open" Argument="#Catalog?argument=plugin" />
                 </Page>
                 """),
              PageDeclaration("test.catalog", "#Catalog", SidecarNxmlOperation.Page, """
                 <Page Key="Catalog" Label="Catalog" DismissCommand="ui.page.back">
-                  <Button Key="PageActivation" IsVisible="false" Command="test.item" />
+                  <PageActivation Command="test.item" />
                   <StackPanel Key="Listings" Height="210" Scroll="true" ScrollGesture="true">
                     <TextInput Key="SearchDraft" Label="Search" Height="36" />
                     <Button Key="Item" Content="Item" Height="48" Command="ui.sidecar.page.open" Argument="#Detail?argument=pack-7" />
@@ -215,8 +219,8 @@ internal static partial class Program
                 """),
              PageDeclaration("test.detail", "#Detail", SidecarNxmlOperation.Page, """
                 <Page Key="Detail" Label="Detail" DismissCommand="ui.page.back">
-                  <Button Key="PageActivation" IsVisible="false" Command="test.item" />
-                  <Button Key="ExternalActivation" IsVisible="false" Command="test.item" />
+                  <PageActivation Command="test.item" />
+                  <ExternalActivation Command="test.item" />
                   <Text Content="Test detail" />
                   <TextInput Key="ReviewDraft" Label="Review" Height="36" />
                 </Page>
@@ -247,8 +251,20 @@ internal static partial class Program
                 peer.SendAsync(new(SidecarProtocol.Version, SidecarMessageType.CommandResult, SidecarFrameTraits.Final,
                     request.CorrelationId, SidecarDataMessages.EncodeBinaryResult(true, new(0, []), null))).AsTask().GetAwaiter().GetResult();
             }
+            void Selected(string key)
+            {
+                var current = fixture.Shell.Render(new(1000, 650));
+                foreach (string item in new[] { "OpenStore", "OpenAccount" })
+                {
+                    var node = FindByKey(fixture.Shell, current, item);
+                    AssertTrue(node.Rect.Height > 0);
+                    AssertEqual(item == key, fixture.Shell.Tree.GetComponent<XsrUiSelection>(node.Entity)!.IsSelected);
+                }
+            }
+            Click("OpenAccount"); Page("Account", 1); Selected("OpenAccount");
+            Click("FromAccount"); Page("Store", 1); Selected("OpenStore");
             Click("OpenStore"); Page("Store", 1);
-            Click("Browse"); Page("Catalog", 2); Receive("plugin");
+            Click("Browse"); Page("Catalog", 2); Receive("plugin"); Selected("OpenStore");
             var scene = fixture.Shell.Render(new(1000, 650));
             var listings = fixture.Shell.Tree.GetComponent<XsrUiScroll>(FindByKey(fixture.Shell, scene, "Listings").Entity)!;
             var search = FindByKey(fixture.Shell, scene, "SearchDraft").Entity;
@@ -263,7 +279,7 @@ internal static partial class Program
             AssertTrue(Math.Abs(listings.OffsetY - 16) < .1);
             fixture.Shell.Stage.Navigation.Pop(); Page("Store", 1);
             adapter.EnqueueExternal("nexacl://extension/Store?argument=pack-8");
-            Page("Detail", 2); Receive("pack-8");
+            Page("Detail", 2); Receive("pack-8"); Selected("OpenStore");
             AssertEqual("", fixture.Shell.Tree.GetComponent<XsrUiTextInput>(draft)!.ReadDraft());
             fixture.Shell.Stage.Navigation.Pop(); Page("Store", 1);
             AssertEqual(0, warnings.Count);

@@ -1,0 +1,3 @@
+<nxml-component>
+  <Node Recipe="CommandInput" Kind="SettingsSwitch" Role="Switch" Required="Label,Command" AcceptsChildren="false" Clickable="true" Focusable="true" Class="theme-switch settings-catalog-switch" />
+</nxml-component>

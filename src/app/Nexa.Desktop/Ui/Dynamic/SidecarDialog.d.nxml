@@ -4,7 +4,7 @@
       <StackPanel Weight="1" Margin="24,18,24,20" Spacing="12">
         <StackPanel Orientation="Horizontal" Height="34" Spacing="14">
           <Text Content="{data owner}" Localize="false" Class="feedback-dialog-message" Weight="1" VerticalAlignment="Center" MaxLines="1" TrimOverflow="true" />
-          <Button Key="{data close}" Label="关闭" Content="关闭" Class="resource-base resource-button" Width="68" Height="32" Command="ui.sidecar.dialog.close" />
+          <Button Key="{data close}" Label="关闭" Content="关闭" Class="control-action" Width="68" Height="32" Command="ui.sidecar.dialog.close" />
         </StackPanel>
         <Dynamic Key="{data body}" Weight="1" Scroll="true" ScrollGesture="true" ShowsVerticalIndicator="true" />
       </StackPanel>

@@ -12,7 +12,7 @@ internal static partial class Program
 {
     private static readonly bool[] TaskLayoutPreviewThemes = [false, true];
     private static readonly int[] TaskLayoutPreviewWidths = [1280, 810];
-    private static Action<LaunchPageFixture, string>? _captureTaskLayout;
+    private static Func<DefaultPreviewTheme, string, Task>? _captureTaskLayout;
 
     private static int RunNativeTaskLayoutPreview(string output) =>
         AvaloniaUiStartupSession.RunApplicationOnMainThread(() => CaptureTaskLayoutsAsync(Path.GetFullPath(output)));
@@ -26,10 +26,13 @@ internal static partial class Program
         await startup.InvokeAsync(async () =>
         {
             var splash = ((IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!).MainWindow!;
+            using var splashFixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
+            await using var splashTheme = await DefaultPreviewTheme.LoadAsync(splashFixture);
             foreach (bool dark in TaskLayoutPreviewThemes)
             {
                 string theme = dark ? "dark" : "light";
-                startup.SetAppearance(startup.Appearance with { ThemeMode = dark ? XsrUiThemeMode.Dark : XsrUiThemeMode.Light });
+                await splashTheme.SetDarkAsync(dark);
+                startup.SetAppearance(startup.Appearance with { Theme = splashTheme.StartupSnapshot, ThemeMode = dark ? XsrUiThemeMode.Dark : XsrUiThemeMode.Light });
                 startup.ReportStage("正在初始化本地版本、账户与在线信息缓存，请稍候…");
                 await WaitForStage("正在初始化本地版本、账户与在线信息缓存，请稍候…");
                 Save(splash, "splash-" + theme + "-loading");
@@ -43,15 +46,14 @@ internal static partial class Program
             }
             var window = new Window { Width = 1280, Height = 800, ShowInTaskbar = false };
             window.Show();
-            _captureTaskLayout = (fixture, stage) =>
+            _captureTaskLayout = async (previewTheme, stage) =>
             {
                 foreach (bool dark in TaskLayoutPreviewThemes)
                     foreach (int width in TaskLayoutPreviewWidths)
                     {
-                        fixture.Shell.Renderer.ColorScheme = new(dark);
-                        fixture.Shell.Renderer.ReducedMotion = true;
+                        await previewTheme.SetDarkAsync(dark);
                         window.Width = width;
-                        using var surface = new AvaloniaUiSceneSurface(fixture.Shell) { Width = width, Height = 800 };
+                        using var surface = previewTheme.CreateSurface(width, 800);
                         window.Content = surface;
                         surface.Measure(new Size(width, 800)); surface.Arrange(new Rect(0, 0, width, 800));
                         surface.CommitScene();

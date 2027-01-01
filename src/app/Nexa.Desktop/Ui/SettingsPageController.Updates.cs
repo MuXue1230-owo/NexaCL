@@ -312,6 +312,13 @@ internal sealed partial class SettingsPageController
         bool checking = _updateReading is not null || _sidecarChecking;
         bool failed = _updateCheckFailed || SidecarCheckFailed;
         bool retry = _automaticStatus?.Phase is "failed" or "paused";
+        // Keep the complete inventory for the queue. A failed check can retain the
+        // previous successful snapshot, so its rows must take precedence over "current".
+        var rows = SidecarCheckFailed ? components
+            : components.Where(item => item.Phase is not ("current" or "installed")).ToArray();
+        bool showLauncher = _updateOffer is not null || _queuedLauncherUpdate is not null
+            || AutomaticUpdateInProgress || UpdateNeedsRestart || retry || _updateCheckFailed
+            || _updateStatusKey is "update.unsupported" or "update.incomplete";
         bool retryOnly = count == 1 && (retry && CanInstallLauncher || components.Any(item => item.Phase == "failed" && CanInstallSidecar(item)));
         bool more = !UpdateCenterBusy && (_automaticStatus?.CanRollback == true || action != UpdateAction.Check);
         if (!more) _updateOptionsExpanded = false;
@@ -338,14 +345,11 @@ internal sealed partial class SettingsPageController
             UpdateAction.Install or UpdateAction.Download => "update.available",
             _ when failed => _updateCheckFailed && (components.Length == 0 || SidecarCheckFailed)
                 ? "update.checkOnlyFailed" : "update.checkIssue",
-            _ => _updateLastChecked is null ? "update.center" : "update.current",
+            _ when retry || rows.Any(item => item.Phase == "failed") => "update.interrupted",
+            _ when _updateLastChecked is null || showLauncher || rows.Length != 0 => "update.center",
+            _ => "update.current",
         };
-        string notice = (SidecarCheckFailed, _sidecarSnapshot?.Phase) switch
-        {
-            (true, _) when components.Length == 0 => CustomCopy("sidecarUpdate.failed"),
-            (false, "unpublished") => CustomCopy("sidecarUpdate.unpublished"),
-            _ => "",
-        };
+        string notice = SidecarCheckFailed && components.Length == 0 ? CustomCopy("sidecarUpdate.failed") : "";
         var data = new Dictionary<string, string>
         {
             ["version"] = VersionRange(_updateQuery?.CurrentVersion ?? CustomCopy("update.unknown"), target),
@@ -354,9 +358,11 @@ internal sealed partial class SettingsPageController
                 ? CustomFormat("UpdateChecked", new() { ["time"] = last.ToString("g", System.Globalization.CultureInfo.CurrentCulture) })
                 : CustomCopy("update.notChecked"),
             ["heading"] = CustomCopy(heading),
-            ["icon"] = action == UpdateAction.Restart ? "lucide/rotate-cw" : action == UpdateAction.Resume || retryOnly ? "lucide/circle-x"
+            ["icon"] = action == UpdateAction.Restart ? "lucide/rotate-cw" : heading == "update.interrupted" ? "lucide/circle-x"
                 : action != UpdateAction.Check ? "lucide/download" : failed ? "lucide/circle-x"
-                : _updateLastChecked is null ? "lucide/rotate-cw" : "lucide/circle-check",
+                : heading == "update.current" ? "lucide/circle-check" : "lucide/rotate-cw",
+            ["showLauncher"] = Flag(showLauncher),
+            ["showComponents"] = Flag(rows.Length != 0),
             ["sidecarStatus"] = notice,
             ["showSidecarNotice"] = Flag(notice.Length != 0),
             ["busy"] = Flag(UpdateCenterBusy),
@@ -396,6 +402,6 @@ internal sealed partial class SettingsPageController
         foreach (string name in actions)
             if (!_updateActionViews.ContainsKey(name)) _updateActionViews[name] = _dynamic.Append(slot, DesktopMarkup.Dynamic("SettingsCustomUpdate" + name + ".d.nxml"));
         _dynamic.Reorder(slot, actions.Select(name => _updateActionViews[name]).ToArray());
-        RefreshSidecarUpdateRows(nodes["SettingsSidecarUpdates"], components, individualActions);
+        RefreshSidecarUpdateRows(nodes["SettingsSidecarUpdates"], rows, individualActions);
     }
 }

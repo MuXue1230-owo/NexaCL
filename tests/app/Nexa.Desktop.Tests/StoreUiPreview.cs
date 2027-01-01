@@ -4,6 +4,18 @@ namespace Nexa.Desktop.Tests;
 
 internal static partial class Program
 {
+    private static string? StorePreviewMarker(string name) => name switch
+    {
+        "store-signed-out" => "获取设备码",
+        "store-home" => "暮光时钟",
+        "store-no-plugin" => "组件未连接，请修复后重启。",
+        "store-library" => "已加载 1 / 1",
+        "store-unavailable" => "插件已获取。恢复插件组件后刷新详情再安装。",
+        "store-ready" => "下载并安装",
+        "store-claim" => "免费获取",
+        _ => null,
+    };
+
     // Mount the exported Market package as the only Sidecar. State samples replace cloud I/O.
     private static async Task PreviewStoreWithoutPlugin(XsrUiShell shell, Action<string, string> set,
         Action<string, string?> activate, Func<string, Task> capture, Func<string, string, Task> tap)
@@ -32,7 +44,8 @@ internal static partial class Program
         await capture("store-library");
         await tap("暮光时钟", "#NscMarketDetailPage?argument=clock");
         AssertEqual("NscMarketDetailPage", shell.Tree.Name(shell.Stage.Navigation.Current));
-        Market("plugin.issue", "false"); Market("detail.visible"); Market("detail.ready"); Market("detail.theme", "false");
+        Market("plugin.issue", "false"); Market("detail.visible"); Market("detail.busy", "false"); Market("detail.ready"); Market("detail.theme", "false");
+        Market("url", "https://pcln.top/store/plugins/clock");
         Market("title", "暮光时钟"); Market("subtitle", "把本地时间和游戏时长放在一起。");
         Market("meta", "社区创作者 · 1.0.0"); Market("delivery.info", "插件 · example.clock · 1.0.0");
         Market("description", "在桌面显示当前时间和本次游戏时长。"); Market("reviews", "暂无评价。");

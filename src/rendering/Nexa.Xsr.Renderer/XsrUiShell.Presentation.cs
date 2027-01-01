@@ -32,6 +32,7 @@ public sealed partial class XsrUiShell
         Tree.SetComponent(_titleBarSafeArea, new XsrUiElement { Width = 0 });
         Tree.Attach(_titleBarSafeArea, TitleBar);
         foreach (var child in titleChildren) Tree.Attach(child, TitleBar);
+        ComposeNavigationPages();
         _navigationToggle = CreateNavigationToggle();
         ApplyNavigationItemMargins();
         ApplyPalette();
@@ -58,6 +59,30 @@ public sealed partial class XsrUiShell
         }
     }
 
+    // Both shell construction paths expose the same two groups. Built-in page
+    // handles stay intact, and an empty extension list adds no layout gap.
+    private void ComposeNavigationPages()
+    {
+        var pages = NavigationGroup("NavigationPages", Navigation);
+        foreach (var item in NavigationItems)
+        {
+            var entity = _navigationEntities[item.Id];
+            Tree.Attach(entity, item.Id.Value == "navigation.settings" ? Navigation : pages);
+        }
+    }
+
+    private XsrUiEntityId NavigationGroup(string key, XsrUiEntityId parent)
+    {
+        var group = Tree.Create(key);
+        Tree.SetComponent(group, new XsrUiElement());
+        Tree.SetComponent(group, new XsrUiStackPanel(XsrUiOrientation.Vertical)
+        {
+            Spacing = Tree.GetComponent<XsrUiStackPanel>(Navigation)!.Spacing,
+        });
+        Tree.Attach(group, parent);
+        return group;
+    }
+
     private XsrUiEntityId CreateNavigationToggle()
     {
         var footer = Tree.Create("navigation-footer");
@@ -68,6 +93,7 @@ public sealed partial class XsrUiShell
         });
         Tree.SetComponent(footer, new XsrUiStackPanel(XsrUiOrientation.Vertical));
         Tree.Attach(footer, Navigation);
+        NavigationGroup("NavigationFooterPages", footer);
         XsrUiEntityId toggle = Tree.Create("navigation-toggle");
         Tree.SetComponent(toggle, new XsrUiElement
         {

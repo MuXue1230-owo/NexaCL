@@ -20,6 +20,10 @@ internal static partial class Program
     private static async Task TaskCenterRetryButtonRoutesAndKeepsCardIdentity()
     {
         using LaunchPageFixture fixture = new(new ImmediateInstanceSource([]));
+        await using var previewTheme = _captureTaskLayout is null ? null : await DefaultPreviewTheme.LoadAsync(fixture);
+        if (previewTheme is not null) fixture.Shell.Renderer.ReducedMotion = true;
+        Task Capture(string stage) => previewTheme is not null && _captureTaskLayout is { } capture
+            ? capture(previewTheme, stage) : Task.CompletedTask;
         await fixture.Controller.WaitUntilIdle();
         using DesktopTaskBubblePresenter bubble = new(fixture.Shell, fixture.Store);
         using TaskCenterRuntime runtime = TaskCenterRuntimeComposer.Compose(fixture.Foundation.Host);
@@ -27,7 +31,7 @@ internal static partial class Program
         var tasks = fixture.Foundation.Host.Tasks;
         Emit(fixture.Intents, "ui.tasks.open");
         fixture.Shell.Render(new(1280, 800));
-        _captureTaskLayout?.Invoke(fixture, "empty");
+        await Capture("empty");
         var entered = new TaskCompletionSource<ITaskCenterTask>(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using (var original = tasks.Begin(new("retry-ui", "下载资源与依赖文件 · Minecraft Fabric 光影与高清材质整合包的完整安装任务", ["下载", "校验"]), async (task, token) =>
@@ -39,7 +43,7 @@ internal static partial class Program
         var retry = FindByKey(fixture.Shell, scene, "TaskCardRetry");
         AssertEqual("重试", retry.Text);
         VerifyTaskCardHorizontalLayout(fixture, "TaskCardIcon");
-        _captureTaskLayout?.Invoke(fixture, "failed");
+        await Capture("failed");
         AssertTrue(fixture.Shell.Renderer.Activate(retry.Entity));
         scene = fixture.Shell.Render(new(1280, 800));
         var active = await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
@@ -48,12 +52,12 @@ internal static partial class Program
         AssertTrue(HasKey(fixture.Shell, scene, "TaskCardFill"));
         AssertTrue(FindByKey(fixture.Shell, scene, "TaskCardFill").ProgressRing is { Indeterminate: true });
         VerifyTaskCardHorizontalLayout(fixture, "TaskCardFill");
-        _captureTaskLayout?.Invoke(fixture, "running");
+        await Capture("running");
         active.Report("下载", "下载中", 0.4, 2, 5, 4_000_000);
         scene = fixture.Shell.Render(new(1280, 800));
         AssertTrue(FindByKey(fixture.Shell, scene, "TaskCardFill").ProgressRing is { Indeterminate: false });
         AssertTrue(fixture.Shell.Renderer.Activate(FindByKey(fixture.Shell, scene, "TaskCardDetails").Entity));
-        _captureTaskLayout?.Invoke(fixture, "progress");
+        await Capture("progress");
         release.SetResult();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         while (tasks.ReadEntries().Single().State != TaskCenterEntryState.Finished) await Task.Delay(10, timeout.Token);
@@ -62,7 +66,7 @@ internal static partial class Program
         AssertFalse(HasKey(fixture.Shell, scene, "TaskCardRetry"));
         AssertTrue(HasKey(fixture.Shell, scene, "TaskCardAction"));
         VerifyTaskCardHorizontalLayout(fixture, "TaskCardIcon");
-        _captureTaskLayout?.Invoke(fixture, "completed");
+        await Capture("completed");
     }
 
     private static void VerifyTaskCardHorizontalLayout(LaunchPageFixture fixture, string indicatorKey)

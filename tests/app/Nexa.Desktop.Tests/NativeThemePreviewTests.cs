@@ -183,6 +183,7 @@ internal static partial class Program
             await Pump(customAppearance!.InitialReady);
             await Pump(media!.InitialReady);
             await Pump(presentation!.InitialReady);
+            await startup.InvokeAsync(() => DefaultPreviewTheme.VerifyBuiltIn(f, themes, actions), timeout.Token);
             await startup.PrepareShellAsync(f.Shell, actions, timeout.Token);
             await startup.WarmUpShellAsync(f.Shell, timeout.Token);
             lifetime = Task.Run(() => AvaloniaUiShellHost.Run(startup, f.Shell, actions));

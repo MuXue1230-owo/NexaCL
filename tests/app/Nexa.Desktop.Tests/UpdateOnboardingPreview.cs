@@ -24,9 +24,11 @@ internal static partial class Program
         await startup.InvokeAsync(async () =>
         {
             using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
+            await using var previewTheme = await DefaultPreviewTheme.LoadAsync(fixture);
             var shell = fixture.Shell; shell.Renderer.ReducedMotion = true;
             using var settings = new SettingsPageController(shell, fixture.Intents, fixture.Foundation.Queries,
                 fixture.Foundation.Commands, fixture.Store, fixture.Feedback);
+            settings.ThemeSession = previewTheme.Settings;
             fixture.Controller.SettingsPage = settings.Page;
             var queries = new XsrQueryRouterBuilder();
             NexaUpdateOffer? offer = null;
@@ -95,6 +97,10 @@ internal static partial class Program
                     shell.Render(new(1040, 760));
                 }
                 await Capture("update-current");
+                var available = market with { AvailableVersion = "1.3.0", Phase = "available", CanInstall = true };
+                updates.Snapshot = new("checked", [available]);
+                await Capture("update-component");
+                updates.Snapshot = new("checked", [market]);
                 offer = new("2.0.0.alpha.37", "https://example.invalid/setup", "https://example.invalid/zip", "https://example.invalid/notes");
                 ClickUpdate("SettingsCheckUpdate");
                 await Capture("update-launcher");
@@ -108,7 +114,6 @@ internal static partial class Program
                 ClickUpdate("SettingsUpdateMore");
                 updates.Snapshot = new("failed", [market]);
                 await Capture("update-partial");
-                var available = market with { AvailableVersion = "1.3.0", Phase = "available", CanInstall = true };
                 updates.Snapshot = new("checked", [available]);
                 await Capture("update-center");
                 foreach (string phase in UpdatePreviewPhases)
@@ -133,8 +138,8 @@ internal static partial class Program
                 foreach (int width in SidecarPreviewWidths)
                     foreach (bool dark in WardrobePreviewThemes)
                     {
-                        shell.Renderer.ColorScheme = new(dark);
-                        using var surface = new AvaloniaUiSceneSurface(shell) { Width = width, Height = 700 };
+                        await previewTheme.SetDarkAsync(dark);
+                        using var surface = previewTheme.CreateSurface(width, 700);
                         window.Content = surface;
                         surface.Measure(new Size(width, 700)); surface.Arrange(new Rect(0, 0, width, 700));
                         for (int frame = 0; frame < 4; frame++) surface.CommitScene();

@@ -32,7 +32,7 @@ internal static partial class Program
         await using var startup = await AvaloniaUiStartupSession.StartWithAppearanceAsync([], disableHardwareAcceleration: true,
             new AvaloniaUiStartupAppearance(mode, ReducedMotion: false), cancellationToken: timeout.Token);
         NativeResourcePreviewHarness? harness = null;
-        DesktopAppearanceSession? appearance = null;
+        DefaultPreviewTheme? previewTheme = null;
         AvaloniaUiShellWindow? window = null;
         AvaloniaUiSceneSurface? surface = null;
         Task<int>? nativeLifetime = null;
@@ -42,13 +42,13 @@ internal static partial class Program
         int outcome = 1;
         try
         {
-            await startup.InvokeAsync(() =>
+            await startup.InvokeAsync(async () =>
             {
                 harness = new();
                 var policy = harness.Fixture.Foundation.Host.SettingsPolicy;
                 AssertTrue(policy.Set(new("general.language", SettingsLayer.Global, new(SettingsOverrideMode.Custom, "zh-Hans"))).IsSuccess);
                 AssertTrue(policy.Set(new("appearance.theme-mode", SettingsLayer.Global, new(SettingsOverrideMode.Custom, theme == "dark" ? "1" : "0"))).IsSuccess);
-                appearance = new(harness.Fixture.Shell, harness.Fixture.Store, actions);
+                previewTheme = await DefaultPreviewTheme.LoadAsync(harness.Fixture, actions);
                 pointer = new(Pointer.GetNextFreeId(), PointerType.Mouse, isPrimary: true);
             }, timeout.Token);
             var h = harness!;
@@ -231,9 +231,10 @@ internal static partial class Program
         }
         finally
         {
+            if (previewTheme is not null) await previewTheme.DisposeAsync();
             if (!startup.Completion.IsCompleted)
-                await Dispatcher.UIThread.InvokeAsync(() => { window?.Close(); appearance?.Dispose(); harness?.Dispose(); pointer?.Dispose(); });
-            else { appearance?.Dispose(); harness?.Dispose(); pointer?.Dispose(); }
+                await Dispatcher.UIThread.InvokeAsync(() => { window?.Close(); harness?.Dispose(); pointer?.Dispose(); });
+            else { harness?.Dispose(); pointer?.Dispose(); }
             if (nativeLifetime is not null) AssertEqual(0, await nativeLifetime.WaitAsync(TimeSpan.FromSeconds(5)));
         }
         Console.WriteLine(outcome == 0 ? "PASS: native resource preview with controlled fixture data and native render captures." : "FAIL: resource preview did not complete.");
