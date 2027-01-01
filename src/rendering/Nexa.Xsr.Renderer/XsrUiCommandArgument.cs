@@ -4,7 +4,7 @@ namespace Nexa.Xsr.Renderer;
 
 /// <summary>Literal command data authored by the shared NXML pipeline.</summary>
 public sealed record XsrUiCommandArgument(string Value);
-public sealed record XsrUiArgumentSource(XsrUiEntityId Entity);
+public sealed record XsrUiArgumentSource(XsrUiEntityId Entity, bool ClearOnSubmit = false);
 
 public sealed partial class XsrUiRenderer
 {

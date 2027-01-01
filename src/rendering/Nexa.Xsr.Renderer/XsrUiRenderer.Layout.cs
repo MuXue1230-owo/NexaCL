@@ -314,6 +314,7 @@ public sealed partial class XsrUiRenderer
         }
 
         XsrUiScroll? scroll = _tree.GetComponent<XsrUiScroll>(entity);
+        double requestedY = scroll?.OffsetY ?? 0;
         contentWidth = Math.Max(0, contentWidth - VerticalIndicatorGutter(entity));
         contentHeight = Math.Max(0, contentHeight - HorizontalIndicatorGutter(entity));
         if (scroll is not null)
@@ -326,7 +327,10 @@ public sealed partial class XsrUiRenderer
             double maxOffsetX = Math.Max(0, content.Width - contentWidth);
             double maxOffsetY = Math.Max(0, content.Height - contentHeight);
             bool wasAtEnd = scroll.StickToEnd
-                && (scroll.OffsetY >= scroll.MaximumOffsetY - .5
+                && (scroll.PresentedEndKey != scroll.EndKey
+                    // A window rolling forward still has to keep its anchor on the
+                    // transition into the final slice. Follow only once it is at rest.
+                    || (!scroll.Detached && !scroll.PresentedDetached && scroll.OffsetY >= scroll.MaximumOffsetY - .5)
                     || double.IsPositiveInfinity(scroll.OffsetY));
             scroll.OffsetX = Math.Clamp(scroll.OffsetX, 0, maxOffsetX);
             if (_tree.GetComponent<XsrUiSegmentedTrack>(entity) is { } segmentTrack)
@@ -339,6 +343,9 @@ public sealed partial class XsrUiRenderer
                     && _tree.GetComponent<XsrUiScrollGesture>(entity) is not { Dragging: true })
                     segmentTrack.ReflowSelection = true;
             }
+            scroll.PresentedEndKey = scroll.EndKey;
+            scroll.PresentedDetached = scroll.Detached;
+            if (wasAtEnd) scroll.FirstKey = null;
             scroll.OffsetY = wasAtEnd
                 ? maxOffsetY
                 : Math.Clamp(scroll.OffsetY, 0, maxOffsetY);
@@ -411,6 +418,9 @@ public sealed partial class XsrUiRenderer
             cursor += childMain + stack.Spacing;
             consumedMain += childMain + stack.Spacing;
         }
+
+        if (scroll is { EndKey: not null } && stack.Direction == XsrUiOrientation.Vertical)
+            PreserveReadingPosition(scroll, visibleChildren, contentY, contentHeight, requestedY);
 
         // Overlay children never participate in stack flow. They receive the parent's complete
         // content rectangle so their own alignment and margins anchor them inside the window.

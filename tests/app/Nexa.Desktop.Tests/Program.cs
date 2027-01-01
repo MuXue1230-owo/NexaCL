@@ -35,6 +35,8 @@ internal static partial class Program
         { UpdateOnboardingPreview(privacyPreview, privacy: true).GetAwaiter().GetResult(); return; }
         if (args is ["--store-ui-preview", var storeSource, var storeOutput])
         { SidecarUiPreview(storeSource, storeOutput, storeOnly: true).GetAwaiter().GetResult(); return; }
+        if (args is ["--chat-ui-preview", var chatSource, var chatOutput])
+        { SidecarUiPreview(chatSource, chatOutput, chatOnly: true).GetAwaiter().GetResult(); return; }
         if (args is ["--sidecar-ui-preview", var uiSource, var uiOutput])
         { SidecarUiPreview(uiSource, uiOutput).GetAwaiter().GetResult(); return; }
         if (args is ["--room-ui-preview", var roomSource, var roomOutput])
@@ -213,6 +215,7 @@ internal static partial class Program
         ("memory optimization card persists settings and routes elevated cleanup", MemoryOptimizationCardRoutesSettingsAndManualCleanup),
         ("memory optimization card unsupported platform is explicit", MemoryOptimizationCardUnsupportedPlatformIsExplicit),
         ("Sidecar network grants reject untrusted requests", SidecarNetworkGrantRejectsUntrustedRequests),
+        ("Sidecar activity counts only confirmed Minecraft sessions and survives missed exchanges", SidecarActivityTracksConfirmedSessions),
         ("gamepad entry requires neutral same-device gesture and restores", GamepadEntryRequiresNeutralSameDeviceGestureAndRestores),
         ("gamepad entry cinematic timeline and stable lockup", GamepadEntryCinematicTimelineAndStableLockup),
         ("gamepad entry camera starts gently anchors the rim and respects frame rate", GamepadEntryCameraStartsGentlyAnchorsTheRimAndRespectsFrameRate),
@@ -511,6 +514,7 @@ internal static partial class Program
         ("resource interactive module presents live state and cancels retired source", ResourceInteractiveModulePresentsLiveStateAndCancelsRetiredSource),
         ("Sidecar NXML replaces a future page without product adapters", SidecarNxmlPresentsFuturePagesAndRoutesActions),
         ("Sidecar scroll dispatches active-page observations and user links", SidecarScrollDispatchesOnlyActivePage),
+        ("Sidecar timeline retains rows while paging and scopes drafts", SidecarTimelineRetainsRowsWhilePagingAndScopesDrafts),
         ("Sidecar Market hides the previous product until the matching detail arrives", SidecarMarketHidesThePreviousProductUntilTheMatchingDetailArrives),
         ("Sidecar links accept only bounded HTTPS destinations", SidecarLinksAllowOnlyUserFacingHttps),
         ("Sidecar standalone pages navigate, return and retire", SidecarStandalonePagesNavigateAndRetire),

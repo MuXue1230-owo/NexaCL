@@ -94,6 +94,9 @@ public sealed record NxmlIrNode
     public bool ShowsHorizontalIndicator { get; init; }
     public bool UseVerticalWheelForHorizontalScroll { get; init; }
     public bool StickToEnd { get; init; }
+    public string? ScrollEndKey { get; init; }
+    public bool ScrollDetached { get; init; }
+    public string? ScrollAnchorKey { get; init; }
     public bool ScrollGesture { get; init; }
     public bool StableContent { get; init; }
     public bool? ModalLayer { get; init; }
@@ -125,6 +128,9 @@ public sealed record NxmlIrNode
     public XsrSemanticId? Command { get; init; }
     public string? Argument { get; init; }
     public string? ArgumentFrom { get; init; }
+    public string? DraftScope { get; init; }
+    public bool SubmitOnEnter { get; init; }
+    public bool ClearOnSubmit { get; init; }
 
     public double Minimum { get; init; }
     public double Maximum { get; init; } = 100;

@@ -44,7 +44,7 @@ public sealed class NxmlDynamicTemplate
                 foreach (var attribute in node.Attributes)
                 {
                     if (attribute.Value.Kind == NxmlValueKind.DataBinding)
-                        Add(attribute.Name == "IsVisible" ? attribute.Value.Text.TrimStart('!') : attribute.Value.Text);
+                        Add(attribute.Name is "IsVisible" or "Selected" ? attribute.Value.Text.TrimStart('!') : attribute.Value.Text);
                     else if (attribute.Value.Kind == NxmlValueKind.DataText)
                         foreach (var part in NxmlTextFormat.Parse(attribute.Value.Text))
                             if (part.Parameter) Add(part.Value);
@@ -79,7 +79,7 @@ public sealed class NxmlDynamicTemplate
             if (attribute.Value.Kind != NxmlValueKind.DataBinding) { attributes.Add(attribute); continue; }
             if (attribute.Name is "Recipe" or "Role" or "Kind" or "AcceptsChildren" or "Required" or "Layout")
                 throw new NxmlCompileException("Dynamic data cannot change primitive metadata.");
-            bool inverted = attribute.Name == "IsVisible" && attribute.Value.Text.StartsWith('!');
+            bool inverted = attribute.Name is "IsVisible" or "Selected" && attribute.Value.Text.StartsWith('!');
             string parameter = inverted ? attribute.Value.Text[1..] : attribute.Value.Text;
             if (!data.TryGetValue(parameter, out string? value))
                 throw new NxmlCompileException($"Missing dynamic parameter '{attribute.Value.Text}'.");

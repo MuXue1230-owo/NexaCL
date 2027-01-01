@@ -120,7 +120,8 @@ internal static partial class Program
         var adapter = new DesktopSidecarNxml(fixture.Store);
         List<string> warnings = [];
         var fallback = fixture.Shell.Stage.Navigation.Current;
-        var view = adapter.Attach(fixture.Shell, fixture.Intents, fixture.Store, warnings.Add);
+        bool active = true;
+        var view = adapter.Attach(fixture.Shell, fixture.Intents, fixture.Store, warnings.Add, windowActive: () => active);
         var (session, peer) = await ActivateCaptionPatch(new(), "", declarations:
             [PageDeclaration("test.page", "#ControlledPage", SidecarNxmlOperation.Page, """<Page Key="ControlledPage"><Text Content="Controlled" /></Page>"""),
                 PageDeclaration("test.child", "#ChildPage", SidecarNxmlOperation.Page, """
@@ -188,6 +189,10 @@ internal static partial class Program
             var page = fixture.Shell.Stage.Navigation.Current; AssertFalse(page == fallback);
             state = client.Queries.QueryAsync<Pages.HostPageQuery, Pages.HostPageState>(read, new(0)).AsTask();
             await Present(); AssertTrue((await state).Value.Pages[0].Visible);
+            active = false;
+            state = client.Queries.QueryAsync<Pages.HostPageQuery, Pages.HostPageState>(read, new(0)).AsTask();
+            await Present(); AssertFalse((await state).Value.Pages[0].Visible);
+            active = true;
             // Subpages use the Host title and return stack, including nested navigation.
             var child = client.Commands.Dispatch(open, new Pages.HostPageChange(0, 1)).Completion;
             await Present(); AssertTrue((await child).IsSuccess);

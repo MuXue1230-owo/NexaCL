@@ -360,7 +360,13 @@ internal sealed class DesktopFeedbackPresenter : IDisposable
             ["title"] = title,
             ["message"] = message,
             ["enabled"] = Flag(enabled),
-            ["narration"] = DesktopOverlayText.Format("DialogNarration", new() { ["title"] = title, ["message"] = message }),
+            ["attribution"] = dialog.Attribution ?? "",
+            ["has-attribution"] = Flag(!string.IsNullOrEmpty(dialog.Attribution)),
+            ["narration"] = DesktopOverlayText.Format("DialogNarration", new()
+            {
+                ["title"] = dialog.Attribution is { Length: > 0 } origin ? origin + "\n" + title : title,
+                ["message"] = message
+            }),
             ["accept"] = _shell.Renderer.LocalizeText(dialog.AcceptLabel),
             ["cancel"] = _shell.Renderer.LocalizeText(dialog.CancelLabel ?? ""),
             ["alternate"] = _shell.Renderer.LocalizeText(dialog.AlternateLabel ?? ""),

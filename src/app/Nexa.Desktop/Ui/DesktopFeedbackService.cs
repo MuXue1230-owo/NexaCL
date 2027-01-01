@@ -36,6 +36,7 @@ internal sealed record DesktopDialog(
     bool LocalizeTitle = true)
 {
     public bool IsLoading { get; init; }
+    public string? Attribution { get; init; }
     public bool RequiresExplicitChoice { get; init; }
     public DesktopDialogIcon Icon { get; init; }
     public IReadOnlyList<DesktopDialogLink> Links { get; init; } = [];
@@ -232,7 +233,8 @@ internal sealed class DesktopFeedbackService : IDisposable
     public bool TryShowDecisionDialog(string key, string title, string message, string acceptLabel,
         string cancelLabel, Action<bool> resolve, out Guid dialogId, bool localizeMessage = true, bool localizeTitle = true,
         string? alternateLabel = null, Action? alternate = null, IReadOnlyList<DesktopDialogLink>? links = null,
-        bool requiresExplicitChoice = false, bool isLoading = false, DesktopDialogIcon icon = DesktopDialogIcon.Info)
+        bool requiresExplicitChoice = false, bool isLoading = false, DesktopDialogIcon icon = DesktopDialogIcon.Info,
+        string? attribution = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
@@ -247,7 +249,7 @@ internal sealed class DesktopFeedbackService : IDisposable
             dialogId = Guid.NewGuid();
             _dialog = new DesktopDialog(dialogId, key, title, message, acceptLabel, cancelLabel, resolve,
                 alternateLabel, alternate, localizeMessage, localizeTitle)
-            { Links = links ?? [], RequiresExplicitChoice = requiresExplicitChoice, IsLoading = isLoading, Icon = icon };
+            { Links = links ?? [], RequiresExplicitChoice = requiresExplicitChoice, IsLoading = isLoading, Icon = icon, Attribution = attribution };
         }
         RaiseChanged();
         return true;

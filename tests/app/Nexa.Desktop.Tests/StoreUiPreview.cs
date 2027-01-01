@@ -17,14 +17,23 @@ internal static partial class Program
     };
 
     // Mount the exported Market package as the only Sidecar. State samples replace cloud I/O.
-    private static async Task PreviewStoreWithoutPlugin(XsrUiShell shell, Action<string, string> set,
+    private static async Task PreviewStoreWithoutPlugin(XsrUiShell shell, DesktopSidecarNxml adapter, Action<string, string> set,
         Action<string, string?> activate, Func<string, Task> capture, Func<string, string, Task> tap)
     {
         void Market(string key, string value = "true") => set("nsc.market." + key, value);
+        async Task WaitForStore(bool visible)
+        {
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            while (shell.Render(new(1040, 700)).Nodes.Any(n => shell.Tree.Name(n.Entity) == "NexaMcMarketNavigation") != visible)
+                await Task.Delay(16, stop.Token);
+        }
         await capture("onboarding");
         activate("ui.sidecar.onboarding.continue", null);
-        activate("ui.sidecar.page.open", "#NexaMcMarketPage");
-        AssertEqual("NexaMcMarketPage", shell.Tree.Name(shell.Stage.Navigation.Current));
+        await WaitForStore(false);
+        var launcher = shell.Stage.Navigation.Current;
+        adapter.EnqueueExternal("nexacl://extension/NexaMcMarketPage?argument=clock");
+        shell.Render(new(1040, 700));
+        AssertEqual("NexaMcAccountPage", shell.Tree.Name(shell.Stage.Navigation.Current));
         await capture("store-signed-out");
         set("nsc.account.signed_in", "true"); set("nsc.account.name", "Nexa 玩家"); set("nsc.auth.can.submit", "true");
         Market("home"); Market("ready"); Market("plugin.count", "浏览插件 · 2 款"); Market("theme.count", "浏览主题 · 1 款");
@@ -32,6 +41,10 @@ internal static partial class Program
         Market("feature.0.visible"); Market("feature.0.name", "暮光时钟");
         Market("feature.0.summary", "把本地时间和游戏时长放在一起。");
         Market("feature.0.meta", "插件 · 社区创作者 · 免费"); Market("feature.0.target", "#NscMarketDetailPage?argument=clock");
+        await WaitForStore(true);
+        AssertEqual("NexaMcAccountPage", shell.Tree.Name(shell.Stage.Navigation.Current));
+        activate("ui.sidecar.page.open", "#NexaMcMarketPage");
+        AssertEqual("NexaMcMarketPage", shell.Tree.Name(shell.Stage.Navigation.Current));
         await capture("store-home");
         Market("plugin.issue"); Market("plugin.status", "组件未连接，请修复后重启。");
         await capture("store-no-plugin");
@@ -62,20 +75,37 @@ internal static partial class Program
         AssertEqual("NscMarketCatalogPage", shell.Tree.Name(shell.Stage.Navigation.Current));
         activate("ui.page.back", null);
         AssertEqual("NexaMcMarketPage", shell.Tree.Name(shell.Stage.Navigation.Current));
+        await tap("暮光时钟", "#NscMarketDetailPage?argument=clock");
+        AssertEqual("NscMarketDetailPage", shell.Tree.Name(shell.Stage.Navigation.Current));
+        set("nsc.account.signed_in", "false");
+        await WaitForStore(false);
+        AssertEqual(1, shell.Stage.Navigation.Depth);
+        AssertEqual(launcher, shell.Stage.Navigation.Current);
+        set("nsc.account.signed_in", "true");
+        await WaitForStore(true);
+        activate("ui.sidecar.page.open", "#NexaMcMarketPage");
+        AssertEqual(1, shell.Stage.Navigation.Depth);
+        AssertEqual("NexaMcMarketPage", shell.Tree.Name(shell.Stage.Navigation.Current));
     }
 
     private static void AssertStorePreview(XsrUiShell shell, XsrUiScene scene, string name)
     {
         bool HasAction(string command) => scene.Nodes.Any(n => n.IsEnabled && n.IsClickable
             && shell.Tree.GetComponent<XsrUiCommandBinding>(n.Entity)?.Command.Value == command);
-        if (name is "store-home" or "store-signed-out" or "store-no-plugin")
+        if (name == "store-signed-out")
+        {
+            AssertFalse(scene.Nodes.Any(n => n.Text == "商店" || shell.Tree.Name(n.Entity) == "NexaMcMarketNavigation"));
+            AssertTrue(HasAction("nsc.market.plugin.manage") && HasAction("nsc.device.start"));
+            AssertFalse(HasAction("nsc.market.navigate"));
+            return;
+        }
+        if (name is "store-home" or "store-no-plugin")
         {
             var manager = FindByKey(shell, scene, "NscMarketPluginManage");
             AssertTrue(manager.IsClickable && manager.IsEnabled && HasAction("nsc.market.plugin.manage"));
-            var destination = name == "store-signed-out" ? FindByKey(shell, scene, "NexaMcLoginCard")
-                : scene.Nodes.Single(n => n.IsClickable && shell.Renderer.ReadIntentArgument(n.Entity) == "#NscMarketCatalogPage?argument=plugin");
+            var destination = scene.Nodes.Single(n => n.IsClickable && shell.Renderer.ReadIntentArgument(n.Entity) == "#NscMarketCatalogPage?argument=plugin");
             AssertTrue(manager.Rect.Y + manager.Rect.Height <= destination.Rect.Y);
-            AssertEqual(name != "store-signed-out", scene.Nodes.Any(n => n.IsClickable
+            AssertTrue(scene.Nodes.Any(n => n.IsClickable
                 && shell.Renderer.ReadIntentArgument(n.Entity) == "#NscMarketCatalogPage?argument=owned"));
             if (name == "store-no-plugin") AssertTrue(scene.Nodes.Any(n => n.Text?.Contains("未连接", StringComparison.Ordinal) == true));
         }

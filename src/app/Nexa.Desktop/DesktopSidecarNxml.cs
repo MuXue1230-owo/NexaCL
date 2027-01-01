@@ -50,8 +50,8 @@ internal sealed partial class DesktopSidecarNxml
     }
 
     internal IDisposable Attach(XsrUiShell shell, DesktopUiIntentSink intents, XsrStateStore store,
-        Action<string> warn, XsrUiEntityId onboardingFallback = default, Action<Uri>? openLink = null, Func<string, CancellationToken, Task<XsrResult>>? importTheme = null, Action? imported = null, Func<string, Task>? copyText = null, DesktopOnboardingHistory? onboarding = null, FirstRunController? firstRun = null)
-        => new Session(this, shell, intents, store, warn, onboardingFallback, openLink, importTheme, imported, copyText, onboarding, firstRun);
+        Action<string> warn, XsrUiEntityId onboardingFallback = default, Action<Uri>? openLink = null, Func<string, CancellationToken, Task<XsrResult>>? importTheme = null, Action? imported = null, Func<string, Task>? copyText = null, DesktopOnboardingHistory? onboarding = null, FirstRunController? firstRun = null, Func<bool>? windowActive = null)
+        => new Session(this, shell, intents, store, warn, onboardingFallback, openLink, importTheme, imported, copyText, onboarding, firstRun, windowActive);
 
     private sealed partial class Session : IDisposable
     {
@@ -68,6 +68,7 @@ internal sealed partial class DesktopSidecarNxml
         private readonly Func<string, CancellationToken, Task<XsrResult>>? _importTheme;
         private readonly Action? _imported;
         private bool _importing;
+        private readonly Func<bool>? _windowActive;
         private readonly NxmlPresentationCoordinator _coordinator;
         private XsrNxmlModuleSnapshot? _snapshot;
         private IReadOnlyList<NxmlPresentationLayer> _layers = [];
@@ -75,8 +76,9 @@ internal sealed partial class DesktopSidecarNxml
         private long _styledStructure = -1;
 
         internal Session(DesktopSidecarNxml owner, XsrUiShell shell, DesktopUiIntentSink intents,
-            XsrStateStore store, Action<string> warn, XsrUiEntityId onboardingFallback, Action<Uri>? openLink, Func<string, CancellationToken, Task<XsrResult>>? importTheme, Action? imported, Func<string, Task>? copyText, DesktopOnboardingHistory? onboarding, FirstRunController? firstRun)
+            XsrStateStore store, Action<string> warn, XsrUiEntityId onboardingFallback, Action<Uri>? openLink, Func<string, CancellationToken, Task<XsrResult>>? importTheme, Action? imported, Func<string, Task>? copyText, DesktopOnboardingHistory? onboarding, FirstRunController? firstRun, Func<bool>? windowActive)
         {
+            _windowActive = windowActive;
             _firstRun = firstRun; _onboardingHistory = onboarding; _copyText = copyText; _importTheme = importTheme; _imported = imported; _owner = owner; _shell = shell; _store = store; _warn = warn; _openLink = openLink;
             ControlLifetime = _stop.Token;
             lock (owner._controlGate)
@@ -89,6 +91,7 @@ internal sealed partial class DesktopSidecarNxml
             _rasterContent = new(shell.Tree, store);
             shell.Renderer.InputObserved += RasterObserved;
             shell.Renderer.PresentationPreparing += Frame;
+            shell.Renderer.PresentationPrepared += ObserveScroll;
             shell.StyleChanged += StyleChanged;
             _route = intents.Route(Intent);
         }
@@ -128,7 +131,6 @@ internal sealed partial class DesktopSidecarNxml
             catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
             { _warn("NXML presentation could not be mounted: " + error.Message); }
             AdvanceOnboarding();
-            ObserveScroll();
             OpenExternal();
             ExpirePluginOpen();
             ProcessPageControls();
@@ -158,6 +160,21 @@ internal sealed partial class DesktopSidecarNxml
                 if (!CanSubmit(intent)) return true;
                 try { fields = ReadForm(exposure); }
                 catch (InvalidDataException) { _warn("NXML form could not be submitted."); return true; }
+            }
+            // Consume this draft at the synchronous submission boundary. A late response
+            // must never clear the next message, including after a change of conversation.
+            if (_shell.Tree.GetComponent<XsrUiArgumentSource>(intent.Source) is { ClearOnSubmit: true } composer)
+            {
+                if (string.IsNullOrWhiteSpace(value) || !CanSubmit(intent) || pageStop.IsCancellationRequested) return true;
+                if (_shell.Tree.GetComponent<XsrUiTextInput>(composer.Entity)?.DraftScope is { } scope)
+                {
+                    // The single-line field cannot supply a newline. Bind this submission to
+                    // the exact context shown when Enter was pressed, even during navigation.
+                    if (scope.Length == 0) return true;
+                    value = scope + "\n" + value;
+                }
+                _shell.Renderer.SetTextInputValue(composer.Entity, "");
+                _shell.Renderer.Focus(composer.Entity, false);
             }
             var command = Dispatch(exposure, intent.Command, value, pageStop, fields);
             ObservePluginOpen(exposure, intent, command);
@@ -207,7 +224,9 @@ internal sealed partial class DesktopSidecarNxml
         {
             lock (_owner._controlGate)
                 if (ReferenceEquals(_owner._attached, this)) _owner._attached = null;
-            _shell.Renderer.PresentationPreparing -= Frame; _route.Dispose();
+            _shell.Renderer.PresentationPreparing -= Frame;
+            _shell.Renderer.PresentationPrepared -= ObserveScroll;
+            _route.Dispose();
             _shell.StyleChanged -= StyleChanged;
             _stop.Cancel(); _coordinator.Dispose(); _stop.Dispose();
             DisposeShortcuts();

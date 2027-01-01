@@ -405,6 +405,12 @@ public sealed partial class XsrUiRenderer
     public bool HandleKey(XsrUiKey key)
     {
         ObserveInput(_focused, "Key", "pressed", text: key.ToString());
+        if (key == XsrUiKey.Enter && _tree.IsAlive(_focused)
+            && _tree.GetComponent<XsrUiTextInput>(_focused) is { SubmitTarget.IsAssigned: true } field)
+        {
+            if (field.Preedit.Length != 0 || !CanEdit(_focused, out _)) return false;
+            return Activate(field.SubmitTarget);
+        }
         if (MoveRangeForKey(key)) return true;
         if (MoveSegmentForKey(key)) return true;
         if (MoveCapsuleCaptionForKey(key)) return true;
@@ -472,6 +478,12 @@ public sealed partial class XsrUiRenderer
         {
             return false;
         }
+
+        if (_tree.GetComponent<XsrUiArgumentSource>(entity) is { ClearOnSubmit: true } source
+            && (!_tree.IsAlive(source.Entity) || !IsInVisibleTree(source.Entity)
+                || _tree.GetComponent<XsrUiTextInput>(source.Entity) is not { IsPassword: false, Preedit.Length: 0 } draft
+                || !IsEnabled(_tree.GetComponent<XsrUiInput>(source.Entity))
+                || string.IsNullOrWhiteSpace(draft.ReadDraft()))) return false;
 
         // Mouse, keyboard and accessibility activation share viewport revelation. A captured
         // thumb drag owns proportional scrolling and must not be re-scrolled for each intent.

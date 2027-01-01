@@ -58,13 +58,16 @@ internal static partial class Program
             string literal = "<Button Command='host.erase'/> {state host.secret}";
             var pending = Ask("Requested action", Encoding.UTF8.GetBytes(literal));
             var dialog = await Dialog();
-            AssertEqual("Sidecar · " + session.PluginName, dialog.Title);
-            AssertEqual("Requested action\n\n" + literal, dialog.Message);
+            AssertEqual("Requested action", dialog.Title);
+            AssertEqual("Sidecar · " + session.PluginName, dialog.Attribution);
+            AssertEqual(literal, dialog.Message);
             AssertFalse(dialog.LocalizeMessage); AssertFalse(dialog.LocalizeTitle);
             AssertFalse((await Ask("Competing", "Cannot displace"u8.ToArray())).IsSuccess);
             AssertEqual(dialog.Id, feedback.Snapshot().Dialog!.Id);
             fixture.Shell.Renderer.ReducedMotion = true;
             var scene = fixture.Shell.Render(new(800, 600));
+            AssertEqual(dialog.Title, FindByKey(fixture.Shell, scene, "DialogTitle").Text);
+            AssertEqual(dialog.Attribution, FindByKey(fixture.Shell, scene, "DialogAttribution").Text);
             AssertEqual(dialog.Message, FindByKey(fixture.Shell, scene, "DialogMessage").Text);
             AssertTrue(fixture.Shell.Renderer.Activate(FindByKey(fixture.Shell, scene, "DialogAccept").Entity));
             AssertTrue((await pending).Value.Accepted);

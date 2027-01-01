@@ -156,8 +156,8 @@ internal static partial class Program
         {
             string path = Path.Combine(directory, "profiles.json");
             AccountService first = CreateAccountService(new LaunchProfileFilePort(path));
-            AssertTrue(first.AddProfile(SampleProfile("Steve", "tok-1")).TryGetValue(out int steve) && steve == 0);
-            first.RecordVerifiedOwnership("uuid-Steve");
+            var owner = SampleProfile("Steve", "tok-1") with { Uuid = Guid.NewGuid().ToString("N") };
+            AssertTrue(first.UpsertLoginProfile(owner, verifiedMicrosoft: true).TryGetValue(out int steve) && steve == 0);
             AssertTrue(first.AddProfile(new LaunchProfile
             {
                 Username = "Herobrine",

@@ -131,10 +131,13 @@ internal sealed partial class DesktopSidecarNxml
                             _opened = default;
                         }
                     }
+                    // A background window may still have a selected page. A read query must not
+                    // treat it as viewed. Open/close acknowledgements describe the navigation itself.
+                    bool presenting = item.Document is not null || _windowActive?.Invoke() != false;
                     item.Completion.TrySetResult(new(current.Revision, current.Documents
                         .Where(document => document.Source.Operation == SidecarNxmlOperation.Page)
                         .Select(document => new HostPageEntry(document.Index, document.Source.Target,
-                            _pages.TryGetValue(document.Exposure, out var page) && _shell.Stage.Navigation.Current == page.Root)).ToArray()));
+                            presenting && _pages.TryGetValue(document.Exposure, out var page) && _shell.Stage.Navigation.Current == page.Root)).ToArray()));
                 }
                 catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
                 { item.Completion.TrySetException(error); }

@@ -86,7 +86,7 @@ internal static partial class Program
             var open = adapter.ChangePageAsync(session, 0, 0, true, default).AsTask(); Frame(); await open;
             var scene = Frame();
             var node = scene.Nodes.Single(node => fixture.Shell.Tree.Name(node.Entity).StartsWith("SidecarRaster_", StringComparison.Ordinal));
-            AssertTrue(fixture.Shell.Tree.GetComponent<XsrUiRasterImage>(node.Entity) is not null);
+            AssertTrue(node.RasterImage is { FitToBounds: true, Image.Width: 64, Image.Height: 64 });
             var point = new XsrUiPoint(node.Rect.X + 8, node.Rect.Y + 8);
             fixture.Shell.Renderer.PointerMoved(point);
             var input = await Read(SidecarMessageType.CommandRequest);
@@ -104,6 +104,7 @@ internal static partial class Program
                 [ordinary with { Width = double.NaN }], [ordinary with { ImageId = 99 }], [ordinary, ordinary]
             }) AssertFalse((await Set(0, invalid)).IsSuccess);
             AssertTrue(fixture.Shell.Tree.IsAlive(node.Entity));
+            AssertEqual(node.RasterImage!.Image.Key, Frame().Nodes.Single(item => item.Entity == node.Entity).RasterImage!.Image.Key);
             // Model updates retain the installed raster and its node identity.
             await session.UpdatePresentationModelsAsync(0, new Dictionary<int, IReadOnlyDictionary<string, string>> { [0] = new Dictionary<string, string>() });
             Frame(); AssertTrue(fixture.Shell.Tree.IsAlive(node.Entity));
@@ -111,16 +112,22 @@ internal static partial class Program
             fixture.Shell.Renderer.PointerMoved(point); input = await Read(SidecarMessageType.CommandRequest);
             AssertTrue((await Set(1, ordinary)).IsSuccess); AssertTrue(fixture.Shell.Tree.IsAlive(node.Entity));
             await Reply(input); await Until(() => adapter.ActiveRasterCallbacks == 0);
-            await Upload(2, png);
+            await Upload(2, RasterPng(64, 64, noise: true));
             var modal = new Rasters.HostRasterBinding(1, "RasterModalSlot", 2, 64, 64, command, "modal");
             AssertTrue((await Set(1, ordinary, modal)).IsSuccess);
             var opening = adapter.ChangeDialogAsync(session, 1, 1, true, default).AsTask(); Frame(); await opening; scene = Frame();
             var modalNode = scene.Nodes.Single(item => fixture.Shell.Tree.Name(item.Entity).StartsWith("SidecarRaster_", StringComparison.Ordinal) && item.Entity != node.Entity);
+            AssertTrue(modalNode.RasterImage is { FitToBounds: true } && modalNode.RasterImage.Image.Key != node.RasterImage.Image.Key);
             fixture.Shell.Renderer.PointerMoved(new(modalNode.Rect.X + 8, modalNode.Rect.Y + 8)); input = await Read(SidecarMessageType.CommandRequest);
             AssertEqual("modal", SidecarUiForms.Decode(SidecarDataMessages.DecodeBinaryRequest(input.Payload.Span).Value.ToArray()).Argument);
             var closing = adapter.ChangeDialogAsync(session, 1, 1, false, default).AsTask(); Frame(); await closing;
             var cancel = await Read(SidecarMessageType.Cancel); AssertEqual(input.CorrelationId, cancel.CorrelationId); await Until(() => adapter.ActiveRasterCallbacks == 0);
-            Frame(); fixture.Shell.Renderer.PointerMoved(point); input = await Read(SidecarMessageType.CommandRequest);
+            AssertFalse(Frame().Nodes.Any(item => item.Entity == modalNode.Entity));
+            AssertTrue((await Set(1, ordinary with { ImageId = 2 })).IsSuccess);
+            var replaced = Frame().Nodes.Single(item => fixture.Shell.Tree.Name(item.Entity).StartsWith("SidecarRaster_", StringComparison.Ordinal));
+            AssertEqual(node.Entity, replaced.Entity);
+            AssertEqual(modalNode.RasterImage!.Image.Key, replaced.RasterImage!.Image.Key);
+            fixture.Shell.Renderer.PointerMoved(point); input = await Read(SidecarMessageType.CommandRequest);
             await session.ReplacePresentationAsync(1, []); cancel = await Read(SidecarMessageType.Cancel); AssertEqual(input.CorrelationId, cancel.CorrelationId);
             Frame(); await Until(() => adapter.ActiveRasterCallbacks == 0); AssertFalse(fixture.Shell.Tree.IsAlive(node.Entity));
             AssertTrue((await Call(Rasters.SidecarRasterControlRoutes.Release, new Rasters.HostRasterRef(1))).IsSuccess);

@@ -3,13 +3,14 @@
     <Dialog Key="DialogCard" Label="{data narration}" Localize="false" OverlayMotion="Dialog" LiveSetting="Assertive" Class="layout-Dialog-DialogCard feedback-dialog-card">
       <StackPanel Key="DialogHeader" Class="layout-Dialog-DialogHeader">
         <Node Kind="Image" Recipe="Image" Key="DialogIcon" Source="{data icon}" Class="layout-Dialog-DialogIcon feedback-dialog-icon" />
-        <Node Kind="Text" Recipe="Text" Key="DialogTitle" Content="{data title}" Localize="false" Class="layout-Dialog-DialogTitle feedback-dialog-title" />
+        <Node Kind="Text" Recipe="Text" Key="DialogTitle" Content="{data title}" TrimOverflow="true" MaxLines="1" Localize="false" Class="layout-Dialog-DialogTitle feedback-dialog-title" />
       </StackPanel>
       <StackPanel Key="DialogMessageViewport" Scroll="true" ScrollGesture="true" ShowsVerticalIndicator="true" Class="layout-Dialog-DialogMessageViewport">
         <ProgressRing IsVisible="{data loading}" Margin="0,12,0,16" />
         <Node Kind="Text" Recipe="Text" Key="DialogMessage" Content="{data message}" Localize="false" Class="layout-Dialog-DialogMessage feedback-dialog-message" />
         <Dynamic Key="DialogLinks" Orientation="Vertical" />
       </StackPanel>
+      <Text Key="DialogAttribution" IsVisible="{data has-attribution}" Content="{data attribution}" Localize="false" Class="feedback-dialog-message" FontSize="12" Margin="24,4,24,0" MaxLines="2" />
       <StackPanel Key="DialogActions" HorizontalAlignment="{data action-alignment}" Class="layout-Dialog-DialogActions">
         <Button Key="DialogCancel" Label="{data cancel}" Content="{data cancel}" Localize="false" IsVisible="{data has-cancel}" Enabled="{data enabled}" Command="ui.feedback.dialog.cancel" Class="layout-Dialog-DialogCancel feedback-dialog-secondary" />
         <StackPanel Key="DialogActionSpacer" IsVisible="{data has-alternate}" Class="layout-Dialog-DialogActionSpacer" />

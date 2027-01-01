@@ -97,7 +97,12 @@ public sealed class ProtectedLaunchProfilePort : IAsyncLaunchProfilePort, IDispo
                             ?? throw new IOException("档案内容无效。");
                         Validate(result);
                         result = LaunchProfileJsonContext.NormalizeLoadedProfiles(result);
-                        if (!encrypted) WriteProtected(_path, plain);
+                        if (!encrypted)
+                        {
+                            // A plaintext migration cannot attest to a previous Microsoft sign-in.
+                            result = result with { VerifiedMicrosoftProfiles = [] };
+                            WriteRoster(result);
+                        }
                     }
                     finally
                     {
@@ -124,12 +129,17 @@ public sealed class ProtectedLaunchProfilePort : IAsyncLaunchProfilePort, IDispo
             EnsureWritable();
             if (!_loaded) Load();
             Validate(profiles);
-            byte[] plaintext = JsonSerializer.SerializeToUtf8Bytes(profiles, LaunchProfileJsonContext.Default.LaunchProfileSet);
-            try { WriteProtected(_path, plaintext); }
+            try { WriteRoster(profiles); }
             catch (Exception e) when (e is CryptographicException or NotSupportedException)
             { throw new IOException("无法保护账户凭据。请解锁系统密钥库后重试。"); }
-            finally { CryptographicOperations.ZeroMemory(plaintext); }
         }
+    }
+
+    private void WriteRoster(LaunchProfileSet profiles)
+    {
+        byte[] plaintext = JsonSerializer.SerializeToUtf8Bytes(profiles, LaunchProfileJsonContext.Default.LaunchProfileSet);
+        try { WriteProtected(_path, plaintext); }
+        finally { CryptographicOperations.ZeroMemory(plaintext); }
     }
 
     private void EnsureWritable()

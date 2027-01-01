@@ -257,6 +257,15 @@ public sealed class XsrUiScroll
     /// </summary>
     public bool StickToEnd { get; set; }
 
+    /// <summary>A new value requests a jump to the last row, even when reading earlier rows.</summary>
+    public string? EndKey { get; set; }
+    /// <summary>Rows after this historical slice exist. Its lower edge is a paging boundary.</summary>
+    public bool Detached { get; set; }
+    internal bool PresentedDetached { get; set; }
+    internal string? PresentedEndKey { get; set; }
+    internal string? FirstKey { get; set; }
+    internal double FirstContentY { get; set; }
+
     /// <summary>Requests a backend-neutral vertical scrollbar when content overflows.</summary>
     public bool ShowsVerticalIndicator { get; set; }
 
@@ -265,6 +274,12 @@ public sealed class XsrUiScroll
 
     internal double MaximumOffsetY { get; set; }
     internal double MaximumOffsetX { get; set; }
+}
+
+/// <summary>Stable identity for a row whose position should survive prepending older rows.</summary>
+public sealed class XsrUiScrollAnchor(string key)
+{
+    public string Key { get; set; } = key;
 }
 
 /// <summary>Immutable continuous-scroll facts projected into a render scene.</summary>

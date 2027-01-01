@@ -27,8 +27,20 @@ public static class NxmlCompiler
         List<NxmlIrNode> nodes = [];
         Collect(root);
         var named = nodes.Where(node => node.Key is not null).ToDictionary(node => node.Key!, StringComparer.Ordinal);
+        HashSet<string> submitters = new(StringComparer.Ordinal);
         foreach (var node in nodes)
         {
+            if (node.DraftScope is { } scope && (node.Recipe != NxmlRuntimeRecipe.TextInput || node.IsPassword
+                || scope.Length > 128 || scope.Any(char.IsControl)))
+                throw new NxmlCompileException("DraftScope requires a bounded context on a non-secret text field.");
+            if (node.SubmitOnEnter || node.ClearOnSubmit)
+            {
+                if (node.Recipe != NxmlRuntimeRecipe.CommandInput || node.Command is null
+                    || node.ArgumentFrom is not { } field || !named.TryGetValue(field, out var input)
+                    || input.Recipe != NxmlRuntimeRecipe.TextInput || input.IsPassword || input.ArgumentFrom is not null
+                    || input.Argument is not null || (node.SubmitOnEnter && !submitters.Add(field)))
+                    throw new NxmlCompileException("A submit button requires one non-secret text field and an unambiguous Enter action.");
+            }
             if (node.Argument is not null && node.ArgumentFrom is not null)
                 throw new NxmlCompileException("Argument and ArgumentFrom are mutually exclusive.");
             if (node.ArgumentFrom is null) continue;
@@ -133,6 +145,15 @@ public static class NxmlCompiler
         bool horizontalIndicator = ParseBoolean(element.Name, "ShowsHorizontalIndicator", Literal("ShowsHorizontalIndicator", "false"));
         bool verticalWheelRouting = ParseBoolean(element.Name, "UseVerticalWheelForHorizontalScroll", Literal("UseVerticalWheelForHorizontalScroll", "false"));
         bool stickToEnd = ParseBoolean(element.Name, "StickToEnd", Literal("StickToEnd", "false"));
+        string? endKey = element.FindProperty("ScrollEndKey") is null ? null : Literal("ScrollEndKey", "");
+        bool detached = ParseBoolean(element.Name, "ScrollDetached", Literal("ScrollDetached", "false"));
+        if (element.FindProperty("ScrollDetached") is not null && endKey is null)
+            throw Fail(element.Name, "ScrollDetached", "requires a keyed timeline");
+        string? rowKey = element.FindProperty("ScrollAnchorKey") is null ? null : Literal("ScrollAnchorKey", "");
+        if (endKey is not null && (!stickToEnd || endKey.Length > 128))
+            throw Fail(element.Name, "ScrollEndKey", "requires StickToEnd and a bounded key");
+        if (rowKey is not null && (recipe != NxmlRuntimeRecipe.StackLayout || rowKey.Length > 128))
+            throw Fail(element.Name, "ScrollAnchorKey", "requires a stack row and a bounded key");
         bool scrollGesture = ParseBoolean(element.Name, "ScrollGesture", Literal("ScrollGesture", "false"));
         bool capsuleScroll = recipe == NxmlRuntimeRecipe.CommandInput
             && ParseBoolean(element.Name, "HoverExpand", Literal("HoverExpand", "false"))
@@ -210,7 +231,7 @@ public static class NxmlCompiler
                 NssStyleSheet.SetVisual(visual ??= new(), attribute.Name, attribute.Value.Text);
                 continue;
             }
-            if (attribute.Name is "Recipe" or "Role" or "Kind" or "AcceptsChildren" or "Required" or "Class" or "Layout" or "MaximumLength" or "PreserveTabs" or "MaxLines" or "TrimOverflow" or "OverlayMotion" or "LiveSetting" or "DismissCommand" or "ScrollCommand" or "ShowsVerticalIndicator" or "ShowsHorizontalIndicator" or "UseVerticalWheelForHorizontalScroll" or "StickToEnd" or "ScrollGesture" or "StableContent" or "ModalLayer" or "Anchor" or "AnchorGap" or "SegmentThumb" or "SegmentWidth" or "Checked" or "SelectionRequired" or "TransitionMovesSelf" or "TransitionIndependentChildren" or "Minimum" or "Maximum" or "Step" or "RangeValue" or "Ring" or "Indeterminate") continue;
+            if (attribute.Name is "Recipe" or "Role" or "Kind" or "AcceptsChildren" or "Required" or "Class" or "Layout" or "MaximumLength" or "PreserveTabs" or "MaxLines" or "TrimOverflow" or "OverlayMotion" or "LiveSetting" or "DismissCommand" or "ScrollCommand" or "ShowsVerticalIndicator" or "ShowsHorizontalIndicator" or "UseVerticalWheelForHorizontalScroll" or "StickToEnd" or "ScrollGesture" or "ScrollEndKey" or "ScrollDetached" or "ScrollAnchorKey" or "DraftScope" or "SubmitOnEnter" or "ClearOnSubmit" or "StableContent" or "ModalLayer" or "Anchor" or "AnchorGap" or "SegmentThumb" or "SegmentWidth" or "Checked" or "SelectionRequired" or "TransitionMovesSelf" or "TransitionIndependentChildren" or "Minimum" or "Maximum" or "Step" or "RangeValue" or "Ring" or "Indeterminate") continue;
             if (!model.TryGetProperty(attribute.Name, out NxmlControlPropertyModel property))
             {
                 throw Fail(element.Name, attribute.Name, "is not declared by this control model");
@@ -218,6 +239,8 @@ public static class NxmlCompiler
 
             bool supported = property.Target switch
             {
+                NxmlIrPropertyTarget.Clickable or NxmlIrPropertyTarget.Focusable
+                    when recipe == NxmlRuntimeRecipe.Image && role == XsrUiSemanticRole.Button => true,
                 NxmlIrPropertyTarget.Command or NxmlIrPropertyTarget.Clickable or NxmlIrPropertyTarget.Focusable => recipe is NxmlRuntimeRecipe.CommandInput or NxmlRuntimeRecipe.RangeInput or NxmlRuntimeRecipe.Element or NxmlRuntimeRecipe.StackLayout or NxmlRuntimeRecipe.DynamicSlot,
                 NxmlIrPropertyTarget.Content => recipe is NxmlRuntimeRecipe.Text or NxmlRuntimeRecipe.CommandInput,
                 NxmlIrPropertyTarget.ImageSource => recipe is NxmlRuntimeRecipe.Image or NxmlRuntimeRecipe.CommandInput,
@@ -283,10 +306,16 @@ public static class NxmlCompiler
             LiveSetting = liveSetting,
             DismissCommand = dismissCommand,
             ScrollCommand = scrollCommand,
+            DraftScope = element.FindProperty("DraftScope") is null ? null : Literal("DraftScope", ""),
+            SubmitOnEnter = ParseBoolean(element.Name, "SubmitOnEnter", Literal("SubmitOnEnter", "false")),
+            ClearOnSubmit = ParseBoolean(element.Name, "ClearOnSubmit", Literal("ClearOnSubmit", "false")),
             ShowsVerticalIndicator = showsIndicator,
             ShowsHorizontalIndicator = horizontalIndicator,
             UseVerticalWheelForHorizontalScroll = verticalWheelRouting,
             StickToEnd = stickToEnd,
+            ScrollEndKey = endKey,
+            ScrollDetached = detached,
+            ScrollAnchorKey = rowKey,
             ScrollGesture = scrollGesture,
             StableContent = stableContent,
             ModalLayer = modalLayer,

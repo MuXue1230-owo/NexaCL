@@ -22,7 +22,17 @@ internal static partial class Program
         AssertTrue(!observation.TryBegin(0, 0, 600, out _));
         AssertTrue(observation.TryBegin(0, 100, 600, out var argument)); AssertEqual("0|100|600", argument);
         AssertTrue(!observation.TryBegin(400, 100, 600, out _));
-        observation.Complete();
+        AssertTrue(observation.Complete());
+        var timeline = new NxmlScrollObservation(XsrSemanticId.Parse("test.append"), edgesOnly: true);
+        AssertTrue(timeline.TryBegin(500, 100, 600, out _));
+        AssertTrue(!timeline.TryBegin(350, 100, 600, out _));
+        AssertTrue(!timeline.TryBegin(0, 100, 600, out _));
+        AssertTrue(timeline.Complete());
+        AssertTrue(timeline.TryBegin(0, 100, 600, out _));
+        AssertTrue(!timeline.Complete());
+        AssertTrue(timeline.TryBegin(15, 100, 600, out _));
+        AssertTrue(!timeline.TryBegin(340, 100, 600, out _));
+        AssertTrue(!timeline.Complete());
         AssertTrue(!observation.TryBegin(0, 100, 600, out _));
         var scroll = tree.GetComponent<XsrUiScroll>(page.Root)!; scroll.OffsetY = 400;
         data["height"] = "900"; page.Reload(source.Compile(data));

@@ -8,9 +8,14 @@ internal static class LicensedAccountFixture
     internal static int AddVerifiedFixtureOwner(AccountService accounts, string username = "Fixture owner")
     {
         string uuid = Guid.NewGuid().ToString("N");
-        var created = accounts.AddProfile(new() { Username = username, Kind = LaunchProfileKind.Microsoft, Uuid = uuid, AccessToken = "fixture-owner-access" });
+        var created = accounts.UpsertLoginProfile(new()
+        {
+            Username = username,
+            Kind = LaunchProfileKind.Microsoft,
+            Uuid = uuid,
+            AccessToken = "fixture-owner-access"
+        }, verifiedMicrosoft: true);
         if (!created.IsSuccess) throw new InvalidOperationException("Could not create the fixture's licensed owner.");
-        accounts.RecordVerifiedOwnership(uuid);
         return created.Value;
     }
     // Set up an already-admitted account through the real roster boundary. Entitlement

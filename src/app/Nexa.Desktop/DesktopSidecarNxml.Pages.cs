@@ -54,10 +54,13 @@ internal sealed partial class DesktopSidecarNxml
             {
                 string historyKey = DesktopOnboardingHistory.Identity(module.PackageName, module.Source.Target, module.Source.OnboardingRevision);
                 if (_completed.Contains(module.Exposure)) continue;
+                var document = (NxmlPreparedDocument)module.Presentation.Artifact;
+                // A hidden destination must have no active controls, back stack or pending requests.
+                // Retire it like a removed page. Restoring visibility creates a fresh instance.
+                if (module.Source.Operation == SidecarNxmlOperation.Page && !document.Root.Root.IsVisible) continue;
                 keep.Add(module.Exposure);
                 try
                 {
-                    var document = (NxmlPreparedDocument)module.Presentation.Artifact;
                     if (_pages.TryGetValue(module.Exposure, out var existing)) ReloadProduct(module.Exposure, existing, document);
                     else _pages.Add(module.Exposure, new(_shell.Tree, _store, module.Source.Operation, document, historyKey));
                 }
@@ -268,11 +271,23 @@ internal sealed partial class DesktopSidecarNxml
                 _owner._external.TryDequeue(out _); _warn("Extension page is not available. Install or enable its Sidecar first."); return;
             }
             var matches = _snapshot?.Modules.Where(module => module.Source.Operation == SidecarNxmlOperation.Page
-                && module.Source.Target == "#" + request.Page && _pages.ContainsKey(module.Exposure)).ToArray() ?? [];
+                && module.Source.Target == "#" + request.Page).ToArray() ?? [];
             if (matches.Length == 0) return;
             _owner._external.TryDequeue(out _);
             if (matches.Length != 1) { _warn("Ambiguous extension page."); return; }
-            var module = matches[0]; var page = _pages[module.Exposure];
+            var module = matches[0];
+            if (!_pages.TryGetValue(module.Exposure, out var page))
+            {
+                // Consume, never replay, a link to a destination gated by the current session.
+                // Only the signed-in account's own action can open the product after login.
+                if (module.PackageName == MarketPackage && module.Source.Target == "#NexaMcMarketPage"
+                    && _onboarding == default && _firstRun is not { Completed: false }
+                    && _owner.Runtime.TryResolvePage(module.Exposure, "#NexaMcAccountPage", out var account)
+                    && _pages.TryGetValue(account!.Exposure, out var signIn) && !IsSubpage(signIn))
+                    OpenStandalonePage(account.Exposure, signIn, account.Source.Target);
+                else _warn("Extension page is unavailable in this session.");
+                return;
+            }
             if (IsSubpage(page) || !TryActivation(page, "ExternalActivation", out var trigger, out var binding) || binding is null)
             { _warn("Extension page does not accept external activation."); return; }
 

@@ -43,7 +43,7 @@ internal static partial class Program
         var accounts = CreateAccountService(new ThrowingProfilePort());
         accounts.ConfigureRegionalPolicy(new("US"));
         var offline = SampleProfile("Offline") with { Kind = LaunchProfileKind.Offline };
-        var owner = SampleProfile("Owner") with { Kind = LaunchProfileKind.Microsoft, Uuid = "owner-uuid" };
+        var owner = SampleProfile("Owner", "fixture-access") with { Uuid = Guid.NewGuid().ToString("N") };
         AssertFalse(accounts.AddProfile(offline).IsSuccess);
         AssertFalse(accounts.ImportProfiles([owner, offline]).IsSuccess);
         AssertEqual(0, accounts.GetViews().Count);
@@ -51,7 +51,7 @@ internal static partial class Program
         AssertFalse(accounts.HasVerifiedMinecraftOwnership); // Imported kind/token are not proof.
         AssertFalse(accounts.AddProfile(offline).IsSuccess);
         AssertFalse(accounts.ReplaceProfile(0, offline).IsSuccess);
-        accounts.RecordVerifiedOwnership(owner.Uuid);
+        AssertTrue(accounts.UpsertLoginProfile(owner, verifiedMicrosoft: true).IsSuccess);
         AssertTrue(accounts.AddProfile(offline).IsSuccess);
         AssertTrue(accounts.RemoveProfile(0).IsSuccess);
         AssertFalse(accounts.AddProfile(SampleProfile("Another") with { Kind = LaunchProfileKind.Offline }).IsSuccess);
@@ -60,7 +60,7 @@ internal static partial class Program
         accounts.ConfigureRegionalPolicy(new("CN"));
         AssertFalse(accounts.AddProfile(offline with { Username = "Mainland" }).IsSuccess);
         AssertFalse(accounts.ImportProfiles([offline with { Username = "Imported" }]).IsSuccess);
-        accounts.RecordVerifiedOwnership(owner.Uuid);
+        AssertTrue(accounts.UpsertLoginProfile(owner, verifiedMicrosoft: true).IsSuccess);
         AssertTrue(accounts.AddProfile(offline with { Username = "Mainland" }).IsSuccess);
     }
 

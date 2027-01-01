@@ -38,7 +38,8 @@ public sealed class AccountService : IAsyncDisposable, IAccountLaunchAccess
     private readonly CancellationTokenSource _initializationLifetime = new();
     private int _disposed;
     private RegionalPolicy? _regionalPolicy;
-    private readonly HashSet<string> _verifiedOwners = new(StringComparer.OrdinalIgnoreCase);
+    // A replacement, import, or sign-out must never inherit permission from a matching UUID.
+    private readonly HashSet<LaunchProfile> _verifiedOwners = new(ReferenceEqualityComparer.Instance);
 
     public void ConfigureRegionalPolicy(RegionalPolicy policy)
     {
@@ -46,22 +47,21 @@ public sealed class AccountService : IAsyncDisposable, IAccountLaunchAccess
         lock (_gate) _regionalPolicy = policy;
     }
 
-    internal void RecordVerifiedOwnership(string uuid)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(uuid);
-        lock (_gate) _verifiedOwners.Add(uuid);
-    }
-
     public bool HasVerifiedMinecraftOwnership
     {
-        get { lock (_gate) return _profiles.Any(profile => profile.Kind == LaunchProfileKind.Microsoft && _verifiedOwners.Contains(profile.Uuid)); }
+        get { lock (_gate) return _verifiedOwners.Count != 0; }
+    }
+
+    internal XsrError? CheckLocalMinecraftProfile()
+    {
+        lock (_gate)
+            return _regionalPolicy?.RequireMinecraftOwnership == true && _verifiedOwners.Count == 0
+                ? new XsrError(XsrErrorKind.Rejected, XsrSemanticId.Parse("accounts.minecraft_ownership_required"),
+                    "请先在本机登录拥有 Minecraft Java 版的 Microsoft 账户，再添加其他类型的档案。") : null;
     }
 
     private XsrError? CheckCreationPolicy(IEnumerable<LaunchProfile> profiles) =>
-        _regionalPolicy?.RequireMinecraftOwnership == true && !HasVerifiedMinecraftOwnership
-            && profiles.Any(profile => profile.Kind != LaunchProfileKind.Microsoft)
-            ? new XsrError(XsrErrorKind.Rejected, XsrSemanticId.Parse("accounts.minecraft_ownership_required"),
-                "请先登录并验证拥有 Minecraft Java 版的 Microsoft 账户，再添加其他类型的档案。") : null;
+        profiles.Any(profile => profile.Kind != LaunchProfileKind.Microsoft) ? CheckLocalMinecraftProfile() : null;
 
     internal bool TryCaptureRefresh(int index, LaunchProfile expected, out long generation)
     {
@@ -144,7 +144,17 @@ public sealed class AccountService : IAsyncDisposable, IAccountLaunchAccess
             _log?.Debug("Account", "Loading persisted launch profiles.");
         try
         {
-            loaded = (initialized ?? _port.Load()).Profiles.Select(FreezeProfile).ToList();
+            var saved = initialized ?? _port.Load();
+            loaded = saved.Profiles.Select(FreezeProfile).ToList();
+            if (_port is ProtectedLaunchProfilePort)
+            {
+                // Pre-upgrade encrypted rosters have no index. Keep valid signed-in game
+                // identities usable offline even after their short-lived access token expires.
+                var owners = saved.VerifiedMicrosoftProfiles ?? Enumerable.Range(0, loaded.Count);
+                foreach (int index in owners)
+                    if ((uint)index < (uint)loaded.Count && IsSavedMinecraftProfile(loaded[index]))
+                        _verifiedOwners.Add(loaded[index]);
+            }
         }
         catch (Exception failure) when (failure is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException)
         {
@@ -220,7 +230,9 @@ public sealed class AccountService : IAsyncDisposable, IAccountLaunchAccess
     /// <summary>
     /// Appends one profile and persists the whole list atomically.
     /// </summary>
-    public XsrResult<int> AddProfile(LaunchProfile profile)
+    public XsrResult<int> AddProfile(LaunchProfile profile) => AddProfile(profile, verifiedMicrosoft: false);
+
+    private XsrResult<int> AddProfile(LaunchProfile profile, bool verifiedMicrosoft)
     {
         XsrResult validated = Validate(profile);
         if (!validated.IsSuccess)
@@ -232,7 +244,7 @@ public sealed class AccountService : IAsyncDisposable, IAccountLaunchAccess
         {
             List<LaunchProfile> updated = [.. _profiles, FreezeProfile(profile)];
             if (CheckCreationPolicy([profile]) is { } rejection) return XsrResult.Failure<int>(rejection);
-            XsrResult saved = Persist(updated);
+            XsrResult saved = Persist(updated, verifiedMicrosoft ? updated[^1] : null);
             if (!saved.IsSuccess)
             {
                 return XsrResult.Failure<int>(saved.Error!);
@@ -348,7 +360,7 @@ public sealed class AccountService : IAsyncDisposable, IAccountLaunchAccess
         return result.IsSuccess ? XsrResult.Success(generation) : XsrResult.Failure<long>(result.Error!);
     }
 
-    internal XsrResult<int> UpsertLoginProfile(LaunchProfile profile)
+    internal XsrResult<int> UpsertLoginProfile(LaunchProfile profile, bool verifiedMicrosoft = false)
     {
         ArgumentNullException.ThrowIfNull(profile);
         lock (_gate)
@@ -356,13 +368,16 @@ public sealed class AccountService : IAsyncDisposable, IAccountLaunchAccess
             int index = _profiles.FindIndex(existing => existing.Kind == profile.Kind
                 && !string.IsNullOrEmpty(existing.Uuid)
                 && string.Equals(existing.Uuid, profile.Uuid, StringComparison.OrdinalIgnoreCase));
-            if (index < 0) return AddProfile(profile);
-            XsrResult replaced = ReplaceProfile(index, profile);
+            if (profile.Kind != LaunchProfileKind.Microsoft && CheckLocalMinecraftProfile() is { } rejection)
+                return XsrResult.Failure<int>(rejection);
+            if (index < 0) return AddProfile(profile, verifiedMicrosoft);
+            XsrResult replaced = ReplaceProfileCore(index, profile, null, null, out _, verifiedMicrosoft);
             return replaced.IsSuccess ? XsrResult.Success(index) : XsrResult.Failure<int>(replaced.Error!);
         }
     }
 
-    private XsrResult ReplaceProfileCore(int index, LaunchProfile profile, LaunchProfile? expected, long? expectedGeneration, out long generation)
+    private XsrResult ReplaceProfileCore(int index, LaunchProfile profile, LaunchProfile? expected, long? expectedGeneration,
+        out long generation, bool verifiedMicrosoft = false)
     {
         generation = 0;
         XsrResult validated = Validate(profile);
@@ -385,7 +400,7 @@ public sealed class AccountService : IAsyncDisposable, IAccountLaunchAccess
             updated[index] = FreezeProfile(profile);
             if (_profiles[index].Kind != profile.Kind && CheckCreationPolicy([profile]) is { } rejection)
                 return XsrResult.Failure(rejection);
-            XsrResult saved = Persist(updated);
+            XsrResult saved = Persist(updated, verifiedMicrosoft ? updated[index] : null);
             if (!saved.IsSuccess)
             {
                 return saved;
@@ -432,7 +447,7 @@ public sealed class AccountService : IAsyncDisposable, IAccountLaunchAccess
                 AccessToken = accessToken,
                 RefreshToken = refreshToken,
             };
-            XsrResult saved = Persist(updated);
+            XsrResult saved = Persist(updated, updated[index]);
             if (!saved.IsSuccess)
             {
                 return saved;
@@ -457,7 +472,7 @@ public sealed class AccountService : IAsyncDisposable, IAccountLaunchAccess
             List<LaunchProfile> updated = [.. _profiles];
             updated[index] = profile with { AccessToken = "", RefreshToken = "", ProviderAccessToken = "", ProviderTokenExpiresAtUnix = 0, ClientToken = "" };
             var saved = Persist(updated); if (!saved.IsSuccess) return saved;
-            _verifiedOwners.Remove(profile.Uuid); _profiles = updated;
+            _profiles = updated;
             if (_selectedIndex == index) { _selectedIndex = -1; _selectionGeneration++; }
             PublishAll(); PublishSelection(); return XsrResult.Success();
         }
@@ -483,7 +498,6 @@ public sealed class AccountService : IAsyncDisposable, IAccountLaunchAccess
                 return saved;
             }
 
-            _verifiedOwners.Remove(_profiles[index].Uuid);
             _profiles = updated;
             // Preserve the same selected profile when an earlier row shifts down. If the
             // selected profile was removed, choose its successor (or the final survivor).
@@ -644,13 +658,25 @@ public sealed class AccountService : IAsyncDisposable, IAccountLaunchAccess
         return saved.IsSuccess ? repaired : profiles;
     }
 
-    private XsrResult Persist(List<LaunchProfile> profiles)
+    private static bool IsSavedMinecraftProfile(LaunchProfile profile) =>
+        profile.Kind == LaunchProfileKind.Microsoft && string.IsNullOrEmpty(profile.AuthServer)
+        && !string.IsNullOrWhiteSpace(profile.Username) && Guid.TryParse(profile.Uuid, out var id) && id != Guid.Empty
+        && (!string.IsNullOrWhiteSpace(profile.AccessToken) || !string.IsNullOrWhiteSpace(profile.RefreshToken));
+
+    private XsrResult Persist(List<LaunchProfile> profiles, LaunchProfile? verifiedMicrosoft = null)
     {
         if (LoadError is { } error && _port is IAsyncLaunchProfilePort { RequiresAsyncInitialization: true }) return XsrResult.Failure(error);
         using LogOperation? operation = _log?.BeginOperation("Account", "PersistProfiles", $"count={profiles.Count}");
         try
         {
-            _port.Save(new LaunchProfileSet { Profiles = profiles });
+            if (verifiedMicrosoft?.Kind != LaunchProfileKind.Microsoft) verifiedMicrosoft = null;
+            int[]? verified = _port is ProtectedLaunchProfilePort
+                ? Enumerable.Range(0, profiles.Count)
+                    .Where(i => _verifiedOwners.Contains(profiles[i]) || ReferenceEquals(profiles[i], verifiedMicrosoft)).ToArray()
+                : null;
+            _port.Save(new LaunchProfileSet { Profiles = profiles, VerifiedMicrosoftProfiles = verified });
+            _verifiedOwners.IntersectWith(profiles);
+            if (verifiedMicrosoft is not null) _verifiedOwners.Add(verifiedMicrosoft);
             LoadError = null;
             _credentialGeneration++;
             operation?.Complete();

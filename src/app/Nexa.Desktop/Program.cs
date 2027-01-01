@@ -489,7 +489,7 @@ internal static partial class Program
         sidecarBusiness.BindState(host.StateStore);
         await using var sidecars = SidecarStartup.Create(host.Logging, functionPatches.Admission, sidecarSignals.Admission, sidecarUi.Admission, sidecarUi.ModuleAdmission, sidecarNxml.Runtime, sidecarOverrides, new Nexa.Xsr.Runtime.SidecarHostRequestRouter(sidecarBusiness.Routes.Concat(sidecarEffects.Routes).Concat(sidecarPresentation.Routes).Concat(sidecarViewState.Routes).Concat(sidecarViewReconcile.Routes).Concat(sidecarPages.Routes).Concat(sidecarShortcuts.Routes).Concat(sidecarRasters.Routes).Concat(sidecarHttp.Routes).Concat(sidecarPeers.Routes).Concat(sidecarDialogs.Routes).Concat(sidecarDecisions.Routes).Concat(sidecarShell.Routes).Concat(sidecarThemeOptions.Routes).Concat(sidecarThemeActivation.Routes).Concat(sidecarNotifications.Routes).Concat(sidecarFilePicker.Routes).Concat(sidecarClipboard.Routes).Concat(sidecarContext.Routes).Append(packInbox.Route).Append(roomServers.Route).Append(cloudSync.Route)));
         admittedSidecars = sidecars;
-        await using var sidecarNetwork = new DesktopSidecarNetwork(sidecars, host.StateStore);
+        await using var sidecarNetwork = new DesktopSidecarNetwork(sidecars, host);
         SidecarHostApi sidecarApi = new(sidecars, dispatchObservation);
         await using var sidecarLifetime = SidecarStartup.StartLifetime(sidecars, host.Logging, !safeMode);
         // The session lifecycle narrates startup/shutdown milestones at Info: every subsystem
@@ -707,6 +707,7 @@ internal static partial class Program
         watchedThemes = themes;
         using var sidecarNxmlSession = sidecarNxml.Attach(shell, uiIntents, host.StateStore,
             message => { host.Logging.Warn("Sidecar", message); feedback.Warn(message); },
+            windowActive: () => platformActions.IsWindowActive,
             onboardingFallback: folders.IsPortable ? default : shell.Stage.Navigation.Current,
             onboarding: folders.IsPortable ? null : new DesktopOnboardingHistory(Path.Combine(folders.Root, "onboarding")), openLink: platformActions.OpenHttpsUri,
             importTheme: (path, token) => themes.ImportAsync(path, Nexa.Services.Themes.ThemeSourceKind.Package, false, token),

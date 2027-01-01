@@ -262,9 +262,8 @@ internal static partial class Program
 
             MicrosoftMinecraftLoginResult microsoft = new(
                 "Steve", "uuid-ms", "ms-access", "ms-refresh", "https://skin/steve", true);
-            XsrResult<int> microsoftIndex = AccountLoginProfiles.Upsert(accounts, AccountLoginProfiles.FromMicrosoft(microsoft));
+            XsrResult<int> microsoftIndex = accounts.UpsertLoginProfile(AccountLoginProfiles.FromMicrosoft(microsoft), verifiedMicrosoft: true);
             AssertTrue(microsoftIndex.TryGetValue(out int steve) && steve == 0);
-            accounts.RecordVerifiedOwnership(microsoft.Uuid);
 
             YggdrasilAuthLoginResult littleSkin = new(
                 "Lemon", "uuid-ls", "ls-access", "https://littleskin.cn/api/yggdrasil", "littleskin.cn", "CT", "RT");

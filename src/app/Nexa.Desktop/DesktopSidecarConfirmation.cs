@@ -30,9 +30,10 @@ internal sealed class DesktopSidecarConfirmation(TimeProvider? timeProvider = nu
         stop.Token.ThrowIfCancellationRequested();
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (!binding.Feedback.TryShowDecisionDialog("sidecar.confirm." + Guid.NewGuid().ToString("N"),
-            DesktopOverlayText.Format("SidecarConfirmationTitle", new() { ["package"] = caller.PackageName }), title + "\n\n" + details,
+            title, details,
             DesktopOverlayText.Raw("common.confirm"), DesktopOverlayText.Raw("common.cancel"),
-            accepted => completion.TrySetResult(accepted), out var dialog, localizeMessage: false, localizeTitle: false))
+            accepted => completion.TrySetResult(accepted), out var dialog, localizeMessage: false, localizeTitle: false,
+            attribution: DesktopOverlayText.Format("SidecarConfirmationTitle", new() { ["package"] = caller.PackageName })))
             throw new InvalidOperationException("A Host decision is already active.");
         using var cancelled = stop.Token.Register(() =>
         {

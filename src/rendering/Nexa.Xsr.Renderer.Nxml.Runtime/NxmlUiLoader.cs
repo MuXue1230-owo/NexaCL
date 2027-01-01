@@ -85,14 +85,18 @@ public sealed partial class NxmlUiLoader
     private static void ResolveArguments(NxmlIrNode root, XsrUiEntityId entity, XsrUiTree tree)
     {
         Dictionary<string, XsrUiEntityId> named = new(StringComparer.Ordinal);
-        List<(XsrUiEntityId Source, string Target)> references = [];
+        List<(XsrUiEntityId Source, string Target, bool Submit, bool Clear)> references = [];
         Visit(root, entity);
         foreach (var reference in references)
-            tree.SetComponent(reference.Source, new XsrUiArgumentSource(named[reference.Target]));
+        {
+            var field = named[reference.Target];
+            tree.SetComponent(reference.Source, new XsrUiArgumentSource(field, reference.Clear));
+            if (reference.Submit) tree.GetComponent<XsrUiTextInput>(field)!.SubmitTarget = reference.Source;
+        }
         void Visit(NxmlIrNode node, XsrUiEntityId current)
         {
             if (node.Key is { } key) named.Add(key, current);
-            if (node.ArgumentFrom is { } target) references.Add((current, target));
+            if (node.ArgumentFrom is { } target) references.Add((current, target, node.SubmitOnEnter, node.ClearOnSubmit));
             var children = tree.Children(current);
             for (int index = 0; index < node.Children.Count; index++) Visit(node.Children[index], children[index]);
         }
@@ -175,7 +179,7 @@ public sealed partial class NxmlUiLoader
         switch (node.Recipe)
         {
             case NxmlRuntimeRecipe.TextInput:
-                tree.SetComponent(entity, new XsrUiTextInput { Placeholder = node.Placeholder ?? string.Empty, IsPassword = node.IsPassword, MaximumLength = node.MaximumLength, PreserveTabs = node.PreserveTabs });
+                tree.SetComponent(entity, new XsrUiTextInput { DraftScope = node.DraftScope, Placeholder = node.Placeholder ?? string.Empty, IsPassword = node.IsPassword, MaximumLength = node.MaximumLength, PreserveTabs = node.PreserveTabs });
                 NxmlIrBinding? inputEnabled = node.Bindings.FirstOrDefault(binding => binding.Property == XsrUiStateProperty.Enabled);
                 tree.SetComponent(entity, new XsrUiInput
                 {
@@ -225,7 +229,7 @@ public sealed partial class NxmlUiLoader
                 if (node.Scrollable)
                 {
                     tree.SetComponent(entity, new XsrUiScroll
-                    { ShowsVerticalIndicator = node.ShowsVerticalIndicator, ShowsHorizontalIndicator = node.ShowsHorizontalIndicator, UseVerticalWheelForHorizontalScroll = node.UseVerticalWheelForHorizontalScroll, StickToEnd = node.StickToEnd });
+                    { ShowsVerticalIndicator = node.ShowsVerticalIndicator, ShowsHorizontalIndicator = node.ShowsHorizontalIndicator, UseVerticalWheelForHorizontalScroll = node.UseVerticalWheelForHorizontalScroll, StickToEnd = node.StickToEnd, EndKey = node.ScrollEndKey, Detached = node.ScrollDetached });
                     if (node.ScrollGesture) tree.SetComponent(entity, new XsrUiScrollGesture());
                 }
 
@@ -297,7 +301,8 @@ public sealed partial class NxmlUiLoader
                 throw new NxmlLoadException($"The runtime recipe '{node.Recipe}' is unsupported.");
         }
 
-        if (node.Recipe is NxmlRuntimeRecipe.Element or NxmlRuntimeRecipe.StackLayout or NxmlRuntimeRecipe.DynamicSlot
+        if ((node.Recipe is NxmlRuntimeRecipe.Element or NxmlRuntimeRecipe.StackLayout or NxmlRuntimeRecipe.DynamicSlot
+            || (node.Recipe == NxmlRuntimeRecipe.Image && node.Role == XsrUiSemanticRole.Button))
             && (node.Clickable || node.Focusable || node.Command is not null))
         {
             var enabled = node.Bindings.FirstOrDefault(binding => binding.Property == XsrUiStateProperty.Enabled);
@@ -312,7 +317,9 @@ public sealed partial class NxmlUiLoader
         }
         if (node.OverlayMotion is { } motion) tree.SetComponent(entity, new XsrUiOverlayMotion(motion));
         if (node.LiveSetting is { } live) tree.SetComponent(entity, new XsrUiLiveRegion(live));
-        if (node.ScrollCommand is { } scrollCommand) tree.SetComponent(entity, new NxmlScrollObservation(scrollCommand));
+        if (node.ScrollAnchorKey is { } anchorKey) tree.SetComponent(entity, new XsrUiScrollAnchor(anchorKey));
+        if (node.ScrollCommand is { } scrollCommand)
+            tree.SetComponent(entity, new NxmlScrollObservation(scrollCommand, node.ScrollEndKey is not null));
         if (node.DismissCommand is { } dismiss) tree.SetComponent(entity, new XsrUiDismissBinding(dismiss));
 
         NxmlIrBinding? transitionBinding = node.Bindings.FirstOrDefault(binding => binding.Property == XsrUiStateProperty.TransitionKey);

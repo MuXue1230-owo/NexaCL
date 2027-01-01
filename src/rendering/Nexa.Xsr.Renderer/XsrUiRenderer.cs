@@ -87,6 +87,9 @@ public sealed partial class XsrUiRenderer : IXsrUiBackendRenderer
     /// <summary>Runs after logical page projections so generic presentation layers see newly created nodes in the same frame.</summary>
     public event EventHandler? PresentationPreparing;
 
+    /// <summary>Read-only frame observations after layout, including cached frames requested by async consumers.</summary>
+    public event EventHandler? PresentationPrepared;
+
     /// <summary>Finite composition hook for committing already prepared theme candidates before host data projection.</summary>
     public event EventHandler? ThemePreparing;
     private bool _renderInProgress;
@@ -184,7 +187,8 @@ public sealed partial class XsrUiRenderer : IXsrUiBackendRenderer
         _renderInProgress = true;
         try
         {
-            try { return RenderCore(); }
+            XsrUiScene scene;
+            try { scene = RenderCore(); }
             catch (XsrUiThemeStyleException exception)
             {
                 IXsrUiThemeStyleProgram? failedProgram = _themeProgram;
@@ -192,8 +196,10 @@ public sealed partial class XsrUiRenderer : IXsrUiBackendRenderer
                 ThemeStyleFailed?.Invoke(this, new(exception, failedGeneration, failedProgram?.Revision ?? 0));
                 if (ReferenceEquals(failedProgram, _themeProgram) && failedGeneration == ThemeActivationGeneration) throw;
                 // A synchronous coordinator restored a prepared appearance. One bounded retry only.
-                return RenderCore();
+                scene = RenderCore();
             }
+            PresentationPrepared?.Invoke(this, EventArgs.Empty);
+            return scene;
         }
         finally { _renderInProgress = false; }
     }

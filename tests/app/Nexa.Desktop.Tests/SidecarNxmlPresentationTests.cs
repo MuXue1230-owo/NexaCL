@@ -11,6 +11,74 @@ namespace Nexa.Desktop.Tests;
 
 internal static partial class Program
 {
+    private static void SidecarTimelineRetainsRowsWhilePagingAndScopesDrafts()
+    {
+        using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
+        var shell = fixture.Shell;
+        var tree = shell.Tree;
+        shell.Renderer.ReducedMotion = true;
+        static NxmlPreparedDocument Slice(int first, bool more, string end = "1", string scope = "alice")
+        {
+            var rows = string.Concat(Enumerable.Range(first, 12).Select((number, slot) =>
+                $"""<StackPanel Key="Line{slot}" ScrollAnchorKey="row{number}" Height="40"><Text Content="body{number}" /></StackPanel>"""));
+            string page = $"""
+                <Page Key="Conversation">
+                  <StackPanel Key="Timeline" Height="180" Scroll="true" StickToEnd="true" ScrollEndKey="{end}" ScrollDetached="{(more ? "true" : "false")}">
+                    {rows}
+                  </StackPanel>
+                  <TextInput Key="Composer" Label="Message" DraftScope="{scope}" Height="40" />
+                </Page>
+                """;
+            return new(NxmlCompiler.Compile(NxmlParser.Parse(page)), []);
+        }
+
+        using var document = new NxmlDocumentInstance(tree, fixture.Store, Slice(13, false));
+        shell.Stage.Navigation.Replace(document.Root);
+        XsrUiScene Draw() => shell.Render(new(1000, 650));
+        var initial = Draw();
+        var timeline = FindByKey(shell, initial, "Timeline").Entity;
+        var draft = FindByKey(shell, initial, "Composer").Entity;
+        var scroll = tree.GetComponent<XsrUiScroll>(timeline)!;
+        var input = tree.GetComponent<XsrUiTextInput>(draft)!;
+        void Scroll(double y)
+        {
+            scroll.OffsetY = y;
+            tree.MarkDirty(timeline, XsrUiDirtyKinds.Layout);
+            Draw();
+        }
+        double Row(int n) => Draw().Nodes.Single(node => node.Text == "body" + n).Rect.Y;
+        var bottom = scroll.OffsetY;
+        AssertTrue(bottom > 240);
+        shell.Renderer.SetTextInputValue(draft, "unfinished draft");
+        Scroll(0);
+        double y = Row(13);
+        document.Reload(Slice(7, true));
+        AssertEqual(y, Row(13));
+        AssertTrue(scroll.OffsetY > 0);
+        Scroll(0);
+        y = Row(7);
+        document.Reload(Slice(1, true));
+        AssertEqual(y, Row(7));
+        foreach (int next in new[] { 7, 13 })
+        {
+            Scroll(bottom);
+            y = Row(next + 4);
+            document.Reload(Slice(next, next < 13));
+            AssertEqual(y, Row(next + 4));
+            AssertTrue(scroll.OffsetY > 0 && scroll.OffsetY < bottom);
+        }
+        AssertEqual("unfinished draft", input.ReadDraft());
+        Scroll(bottom);
+        document.Reload(Slice(14, false));
+        Draw();
+        AssertEqual(bottom, scroll.OffsetY);
+        Scroll(0);
+        document.Reload(Slice(27, false, "2", "bob"));
+        Draw();
+        AssertEqual(bottom, scroll.OffsetY);
+        AssertEqual("", input.ReadDraft());
+    }
+
     private static void SidecarMarketHidesThePreviousProductUntilTheMatchingDetailArrives()
     {
         const string file = "detail.nxml";
@@ -222,7 +290,8 @@ internal static partial class Program
                   <PageActivation Command="test.item" />
                   <ExternalActivation Command="test.item" />
                   <Text Content="Test detail" />
-                  <TextInput Key="ReviewDraft" Label="Review" Height="36" />
+                  <TextInput Key="ReviewDraft" DraftScope="review-7" Label="Review" Height="36" />
+                  <Button Key="SendReview" Content="Send" Command="test.item" ArgumentFrom="ReviewDraft" SubmitOnEnter="true" ClearOnSubmit="true" Height="40" />
                 </Page>
                 """),
              PageDeclaration("test.blocked", "#Blocked", SidecarNxmlOperation.Page,
@@ -272,6 +341,23 @@ internal static partial class Program
             listings.OffsetY = 16;
             Click("Item"); Page("Detail", 3); Receive("pack-7");
             var draft = FindByKey(fixture.Shell, fixture.Shell.Render(new(1000, 650)), "ReviewDraft").Entity;
+            var renderer = fixture.Shell.Renderer;
+            AssertTrue(renderer.Focus(draft));
+            AssertFalse(renderer.HandleKey(XsrUiKey.Enter));
+            renderer.SetTextInputValue(draft, "第一条");
+            AssertTrue(renderer.SetTextPreedit(draft, "pin"));
+            AssertFalse(renderer.HandleKey(XsrUiKey.Enter));
+            renderer.SetTextPreedit(draft, null);
+            AssertTrue(renderer.HandleKey(XsrUiKey.Enter));
+            AssertEqual("", fixture.Shell.Tree.GetComponent<XsrUiTextInput>(draft)!.ReadDraft());
+            AssertEqual(draft, renderer.Focused);
+            renderer.SetTextInputValue(draft, "下一条");
+            Receive("review-7\n第一条");
+            AssertEqual("下一条", fixture.Shell.Tree.GetComponent<XsrUiTextInput>(draft)!.ReadDraft());
+            Click("SendReview");
+            AssertEqual(draft, renderer.Focused);
+            AssertEqual("", fixture.Shell.Tree.GetComponent<XsrUiTextInput>(draft)!.ReadDraft());
+            Receive("review-7\n下一条");
             fixture.Shell.Renderer.SetTextInputValue(draft, "private comment");
             AssertEqual("private comment", fixture.Shell.Tree.GetComponent<XsrUiTextInput>(draft)!.ReadDraft());
             fixture.Shell.Stage.Navigation.Pop(); Page("Catalog", 2);

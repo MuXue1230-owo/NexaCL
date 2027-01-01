@@ -272,6 +272,14 @@ types remain rejected. Checks retain ancestor handles and never repair permissio
 
 ## Account file upgrades
 
+Creating or importing a non-Microsoft profile checks the local Minecraft Java
+roster. The service repeats this check under the roster lock at commit time.
+The protected profile file records which rows passed the Microsoft entitlement
+check, atomically with the credentials. Older protected rosters can use an
+existing signed-in Microsoft game profile. Cloud identities, file imports and
+signed-out rows do not establish eligibility. This evidence stays in the
+account store and never grants an online session or replaces game authentication.
+
 Accounts owns normalization of persisted profiles. Schema-1 documents written before
 offline textures were introduced may omit optional fields or contain null values; JSON
 ingress restores declared text defaults and empty textures before service validation. Reading
@@ -657,6 +665,25 @@ text, with 4,096 entries per document and 512 KiB per value. Session mirror valu
 remain the base; a document's explicit model overrides matching keys only for
 that document. Deactivation/reactivation retains the last committed models.
 
+### Timeline scrolling and single-line submission
+
+A keyed scrolling stack can set `ScrollEndKey` with `StickToEnd` and give
+its visible rows stable `ScrollAnchorKey` values. While the user reads older
+rows, overlap preserves the first visible row's position across insertions.
+`ScrollDetached` identifies a slice with newer rows outside the current
+window. A new end key explicitly goes to the latest row. The Host observes
+edge changes after layout, coalesces in-flight notifications, and leaves
+history retrieval and read receipts to the Sidecar.
+
+A button may opt into `SubmitOnEnter` and `ClearOnSubmit` for a named,
+non-secret `ArgumentFrom` text field. Plain Enter acts on the enabled button
+after composition ends. Empty submissions are ignored. The Host snapshots
+the text, clears the field and keeps focus before asynchronous dispatch.
+Changing the field's optional `DraftScope` drops an old draft. Scoped
+submissions prepend that context and a line feed to the single-line
+argument. The Sidecar checks the context again before enqueueing. The
+existing UTF-8 codec and unscoped commands stay unchanged.
+
 ### Session-owned form submissions
 
 The optional `UiForms` feature (bit 512) lets an NXML command registered with
@@ -704,8 +731,9 @@ extension, not a guest ABI change or an SDK Beta release.
 
 The independent confirmation catalog (discovery 1535, query 1536) accepts a plain
 text title and UTF-8 details and returns an explicit user decision. The Host binds
-each request to the authenticated Sidecar session, displays that package identity
-in a Host-owned title, and supplies its own accept/cancel controls. Guest action
+each request to the authenticated Sidecar session. The question is the title.
+The Host keeps the verified package identity visible outside the scrollable body
+and announces it before the title. It owns both decision buttons. Guest action
 identities, schemas, permissions and confirmation policy remain in Sidecar.
 
 A request cannot replace an existing modal. An unavailable UI or busy modal is a
@@ -1078,6 +1106,18 @@ latest observation; a gap marker reports discarded intermediate observations.
 Document, dialog and attachment lifetimes cancel pending calls. The existing
 empty-field shortcut callback remains compatible. This adds no guest ABI or SDK
 experiment ID.
+
+## Confirmed game activity
+
+Market's fixed `host.network.exchange.v1` grant uses the launcher's network
+preferences and a dedicated mTLS client with redirects disabled. Host correlates
+successful launch reports with live Minecraft process sessions, including
+concurrent attempts. It keeps the count of active sessions and a cumulative
+start count even when the Sidecar is temporarily suspended. Runtime TLV fields
+1 and 2 carry these counts. Optional U32 field 3 with value 1 identifies
+confirmed launches, which take precedence over a separately polled process
+roster. Older readers skip this field. Session IDs stay in the Host.
+The account service determines time and rewards from authenticated events.
 
 ## Session-owned Sidecar HTTP exchanges
 

@@ -17,7 +17,7 @@ internal static partial class Program
 {
     private static readonly int[] SidecarPreviewWidths = [1040, 800];
     private static readonly string[] ClonePreviewOptions = ["Mods", "Config", "Resources", "Shaders", "Worlds"];
-    private static async Task SidecarUiPreview(string source, string output, bool roomsOnly = false, bool accountsOnly = false, bool storeOnly = false)
+    private static async Task SidecarUiPreview(string source, string output, bool roomsOnly = false, bool accountsOnly = false, bool storeOnly = false, bool chatOnly = false)
     {
         static byte[][] Read(string path)
         {
@@ -64,9 +64,9 @@ internal static partial class Program
                 {
                     if (storeOnly)
                     {
-                        await PreviewStoreWithoutPlugin(shell, Set, Activate, Capture, TapStoreTitle);
+                        await PreviewStoreWithoutPlugin(shell, adapter, Set, Activate, Capture, TapStoreTitle);
                         if (warnings.Count > 0) throw new InvalidOperationException(string.Join("\n", warnings));
-                        Console.WriteLine("PASS: Market opens without Plugin, local controls remain visible, touch opens the library and returns from details at both widths and themes.");
+                        Console.WriteLine("PASS: Store follows sign-in, offline plugin controls remain available, touch, deep links, back and sign-out retire product pages at both widths and themes.");
                         return;
                     }
                     await Capture("onboarding");
@@ -121,6 +121,12 @@ internal static partial class Program
                     Activate("ui.sidecar.page.open", "#NexaMcOnlinePage");
                     Set("nsc.online.available", "true"); Set("nsc.online.status.visible", "false");
                     await Capture("online-signed-in");
+                    bool hasTimeline = session.Mirror!.Store.TryResolve(XsrSemanticId.Parse("nsc.online.chat.tail"), out _);
+                    if (session.Mirror!.Store.TryResolve(XsrSemanticId.Parse("nsc.online.chat.scope"), out _))
+                    {
+                        Set("nsc.online.chat.scope", Guid.NewGuid().ToString("N"));
+                        Set("nsc.online.temporary.scope", Guid.NewGuid().ToString("N"));
+                    }
                     bool hasGroups = session.Mirror!.Store.TryResolve(XsrSemanticId.Parse("nsc.online.group.active"), out _);
                     bool hasVoice = session.Mirror!.Store.TryResolve(XsrSemanticId.Parse("nsc.online.voice.available"), out _);
                     if (hasGroups)
@@ -189,13 +195,12 @@ internal static partial class Program
                         Friend("clone.worlds.enabled"); Friend("clone.worlds.hint", "勾选后将向对方申请世界存档");
                         shell.Render(new(1040, 700));
                         var read = adapter.ReadDialogsAsync(session, 0, default).AsTask();
-                        shell.Render(new(1040, 700));
+                        await Present(read);
                         var dialog = (await read).Dialogs.Single(d => d.Target == "#NscCloneInstance");
                         async Task CloneDialog(bool open)
                         {
                             var change = adapter.ChangeDialogAsync(session, 0, dialog.Document, open, default).AsTask();
-                            shell.Render(new(1040, 700));
-                            await change;
+                            await Present(change);
                         }
                         await CloneDialog(true);
                         await Capture("online-clone");
@@ -252,13 +257,13 @@ internal static partial class Program
                                 Activate("ui.page.back");
                                 AssertEqual("NexaMcOnlinePage", shell.Tree.Name(shell.Stage.Navigation.Current));
                                 var pages = adapter.ReadPagesAsync(session, 0, default).AsTask();
-                                shell.Render(new(1040, 700));
+                                await Present(pages);
                                 var editor = (await pages).Pages.Single(p => p.Target == "#NscFriendsPermissionPage");
                                 var open = adapter.ChangePageAsync(session, 0, editor.Document, true, default).AsTask();
-                                shell.Render(new(1040, 700));
-                                await open;
+                                await Present(open);
                             }
                             Friend("requests.selected", "false"); Friend("permission.visible"); Friend("permission.editing");
+                            if (hasTimeline) Friend("friend.remark.value", "小星");
                             Friend("permission.title", "好友权限 · 星野");
                             Friend("permission.hint", "修改立即生效。拒绝上一级后，下级权限也会关闭。");
                             await Capture("online-permissions");
@@ -279,6 +284,13 @@ internal static partial class Program
                         Set($"nsc.online.friend.{i}.status", contacts[i].Item2);
                         Set($"nsc.online.chat.friend.{i}.name", contacts[i].Item1);
                         Set($"nsc.online.chat.friend.{i}.initial", contacts[i].Item1[..1]);
+                    }
+                    if (hasTimeline)
+                    {
+                        Set("nsc.online.chat.unread", "3");
+                        Set("nsc.online.chat.unread.visible", "true");
+                        Set("nsc.online.chat.friend.1.unread", "3");
+                        Set("nsc.online.chat.friend.1.unread.visible", "true");
                     }
                     await Capture("online-chat-empty");
                     Set("nsc.online.chat.ready", "true"); Set("nsc.online.chat.peer", "Nexa 玩家");
@@ -301,6 +313,7 @@ internal static partial class Program
                         Set(prefix + "self", author == "星尘" ? "true" : "false");
                         Set(prefix + "author", author); Set(prefix + "time", time.Length == 0 ? "" : "12-19 " + time);
                         Set(prefix + "body", body);
+                        if (hasTimeline) Set(prefix + "key", "message-" + i);
                     }
                     if (hasGroups)
                     {
@@ -308,12 +321,36 @@ internal static partial class Program
 
                     }
                     await Capture("online-chat");
-                    Set("nsc.online.chat.older", "true"); Set("nsc.online.chat.newer", "true");
+                    if (hasTimeline)
+                    {
+                        Set("nsc.online.chat.message.1.shot.visible", "true");
+                        Set("nsc.online.chat.message.1.body", "游戏截图");
+                        Set("nsc.online.chat.message.2.failed", "true");
+                        Set("nsc.online.chat.message.4.pending", "true");
+                        await Capture("online-chat-delivery");
+                        Set("nsc.online.chat.message.1.shot.visible", "false");
+                        Set("nsc.online.chat.message.2.failed", "false");
+                        Set("nsc.online.chat.message.4.pending", "false");
+                    }
                     Set("nsc.online.chat.peer", "山谷铁路施工队 · 计划与调度");
                     Set("nsc.online.chat.friend.0.name", "山谷铁路施工队 · 计划与调度");
                     Set("nsc.online.chat.message.0.author", "山谷铁路施工队 · 计划与调度");
                     Set("nsc.online.chat.message.1.body", "沿着河向南走，经过两座桥，到村庄的图书馆前右转。带上深色橡木、石砖和灯笼。\n第二条线从山脚一直通到港口。");
+                    if (hasTimeline)
+                    {
+                        SetChatHistory(Set, true);
+                        Set("nsc.online.chat.tail", "1");
+                    }
                     await Capture("online-chat-long");
+                    if (hasTimeline)
+                    {
+                        Set("nsc.online.chat.unseen", "3 条新消息");
+                        Set("nsc.online.chat.unseen.visible", "true");
+                        await Capture("online-chat-unseen");
+                        Set("nsc.online.chat.unseen.visible", "false");
+                        SetChatHistory(Set, false);
+                        Set("nsc.online.chat.tail", "2");
+                    }
                     if (hasGroups)
                     {
                         void Online(string key, string value = "true") => Set("nsc.online." + key, value);
@@ -324,7 +361,15 @@ internal static partial class Program
                         Online("group.can.join"); Online("group.invitation"); Online("group.invitation.text", "星野 发起了联机");
                         Online("group.member.title", "群成员"); Online("chat.message.0.author", "星野");
                         Online("chat.friend.0.name", "Nexa 玩家"); Online("chat.older", "false"); Online("chat.newer", "false");
+                        if (hasTimeline)
+                        {
+                            Online("group.muted"); Online("group.0.muted");
+                        }
                         await Capture("online-group");
+                        if (hasTimeline)
+                        {
+                            Online("group.muted", "false"); Online("group.0.muted", "false");
+                        }
                         Online("group.members.visible"); Online("group.member.title", "返回聊天"); Online("group.can.leave");
                         for (int i = 0; i < contacts.Length - 1; i++)
                         {
@@ -493,11 +538,25 @@ internal static partial class Program
                     AssertFalse(await pending);
                     shell.Render(new(1040, 700));
                 }
+                async Task Present(Task control)
+                {
+                    // Control work may be admitted on the next UI pulse after a fragment reload.
+                    while (!control.IsCompleted)
+                    {
+                        shell.Render(new(1040, 700));
+                        if (warnings.Count > 0) throw new InvalidOperationException(string.Join("\n", warnings));
+                        if (!control.IsCompleted) await Task.Delay(12);
+                    }
+                    await control;
+                    shell.Render(new(1040, 700));
+                }
                 async Task Capture(string name)
                 {
                     // Keep the same navigation and state transitions, but don't
                     // allocate bitmaps or synthesize touches for unrelated pages.
-                    if (accountsOnly && !name.StartsWith("account-", StringComparison.Ordinal) ||
+                    if (chatOnly && !name.StartsWith("online-chat", StringComparison.Ordinal) &&
+                        name is not ("online-group" or "online-permissions" or "online-clone-ask" or "online-temporary") ||
+                        accountsOnly && !name.StartsWith("account-", StringComparison.Ordinal) ||
                         roomsOnly && name is not ("online-guest" or "online-fast" or "online-fast-port" or
                         "online-temporary" or "online-direct" or "online-voice-listen" or "online-voice-speaking" or "online-voice-compact"))
                     {
@@ -524,6 +583,48 @@ internal static partial class Program
                             for (int frame = 0; frame < 4; frame++) surface.CommitScene();
                             window.UpdateLayout(); surface.UpdateLayout();
                             await Task.Delay(100); // Allow the native compositor hit-test tree to observe the attached surface.
+                            if (name is "online-chat-long" or "online-chat-unseen" &&
+                                session.Mirror!.Store.TryResolve(XsrSemanticId.Parse("nsc.online.chat.tail"), out _))
+                            {
+                                var viewport = surface.Scene!.Nodes.Single(n => shell.Tree.Name(n.Entity) == "NscChatMessages");
+                                var composer = surface.Scene.Nodes.Single(n => shell.Tree.Name(n.Entity) == "NscOnlineChatInput");
+                                var scroll = shell.Tree.GetComponent<XsrUiScroll>(viewport.Entity)!;
+                                AssertTrue(shell.Tree.GetComponent<XsrUiScrollGesture>(viewport.Entity) is not null);
+                                AssertTrue(shell.Renderer.TryGetScrollSnapshot(viewport.Entity, out var snapshot));
+                                double maximum = snapshot.ContentHeight - snapshot.ViewportHeight;
+                                AssertTrue(maximum > 360);
+                                void Position(double offset)
+                                {
+                                    scroll.OffsetY = offset;
+                                    shell.Tree.MarkDirty(viewport.Entity, XsrUiDirtyKinds.Layout);
+                                    surface.CommitScene();
+                                    // Scrolling creates fresh controls for rows entering the viewport. Arrange
+                                    // them before synchronous capture, as the next native frame would.
+                                    surface.UpdateLayout();
+                                    AssertEqual(composer.Rect, surface.Scene!.Nodes.Single(n => n.Entity == composer.Entity).Rect);
+                                }
+                                if (name == "online-chat-long")
+                                {
+                                    Position(0);
+                                    using var touch = new SidecarPreviewTouch(window, surface);
+                                    var point = new XsrUiPoint(viewport.Rect.X + viewport.Rect.Width / 2, viewport.Rect.Y + viewport.Rect.Height * .8);
+                                    touch.Drag(point);
+                                    AssertTrue(scroll.OffsetY > 30);
+                                    Position(maximum);
+                                    AssertTrue(shell.Renderer.PointerScroll(point, -90));
+                                    surface.CommitScene();
+                                    AssertTrue(scroll.OffsetY < maximum - 10);
+                                    using var frame = new RenderTargetBitmap(new PixelSize(width, 700), new Vector(96, 96));
+                                    for (int i = 0; i < 12; i++)
+                                    {
+                                        Position(i * maximum / 12);
+                                        frame.Render(surface);
+                                        frame.Save(Path.Combine(output, $"chat-scroll-{i}-{width}-{(dark ? "dark" : "light")}.png"), PngBitmapEncoderOptions.Default);
+                                    }
+                                    Position(maximum);
+                                }
+                                else Position(maximum * .36);
+                            }
                             using var bitmap = new RenderTargetBitmap(new PixelSize(width, 700), new Vector(96, 96));
                             bitmap.Render(surface);
                             string stem = $"{name}-{width}-{(dark ? "dark" : "light")}";
@@ -666,12 +767,72 @@ internal static partial class Program
                                 scroll.OffsetY = 0;
                                 shell.Tree.MarkDirty(viewport.Entity, XsrUiDirtyKinds.Layout);
                             }
+                            if (name is "online-chat" or "online-group" or "online-temporary" &&
+                                session.Mirror!.Store.TryResolve(XsrSemanticId.Parse("nsc.online.chat.scope"), out _))
+                            {
+                                string key = name == "online-temporary" ? "NscTemporaryDraft" : "NscOnlineChatInput";
+                                var field = FindByKey(shell, surface.Scene!, key).Entity;
+                                var draft = shell.Tree.GetComponent<XsrUiTextInput>(field)!;
+                                AssertTrue(shell.Renderer.Focus(field, false));
+                                surface.CommitScene();
+                                void Enter(KeyModifiers modifiers = KeyModifiers.None) =>
+                                    surface.RaiseEvent(new KeyEventArgs
+                                    {
+                                        RoutedEvent = InputElement.KeyDownEvent,
+                                        Key = Key.Enter,
+                                        KeyModifiers = modifiers
+                                    });
+                                void Type(string text) => surface.RaiseEvent(new TextInputEventArgs
+                                {
+                                    RoutedEvent = InputElement.TextInputEvent,
+                                    Text = text
+                                });
+                                Type("出发");
+                                shell.Renderer.SetTextPreedit(field, "ma");
+                                Enter();
+                                AssertEqual("出发", draft.ReadDraft());
+                                shell.Renderer.SetTextPreedit(field, null);
+                                Type("吗");
+                                Enter(KeyModifiers.Shift);
+                                AssertEqual("出发吗", draft.ReadDraft());
+                                Enter();
+                                AssertEqual("", draft.ReadDraft());
+                                AssertEqual(field, shell.Renderer.Focused);
+                                Type("我在车站");
+                                AssertEqual("我在车站", draft.ReadDraft());
+                                shell.Renderer.SetTextInputValue(field, "");
+                            }
                             window.Content = null;
                         }
                 }
             }
         });
     }
+    private static void SetChatHistory(Action<string, string> set, bool visible)
+    {
+        string[] lines =
+        [
+            "北站这边已经铺到桥头了。", "我在南岸，能看到桥墩。", "留两格给信号灯吧。", "好，顺便把站台挑高一格。",
+            "我去仓库找铜锭和石砖。", "有个箱子在楼梯背面，里面还有铁轨。", "找到了，刚好够用！", "港口那边要不要留换乘口？",
+            "留一个吧，等第二条线通了就能直接换车。", "我把地图挂在检票口旁边了。", "西侧隧道还有多长？", "差不多三十格。挖开的时候小心，右边紧挨着水。",
+            "我先放灯笼。", "最后一个桥墩也好了。", "收到，我从村庄这边发一辆空车过来。", "看到矿车了！",
+            "跑完全程一分二十秒。", "明天试试带箱子的矿车？", "可以，先把分岔口的红石接好。", "我在北站等你。"
+        ];
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string prefix = $"nsc.online.chat.message.{i + 5}.";
+            bool mine = i % 2 == 1;
+            set(prefix + "key", visible ? "message-" + (i + 5) : "");
+            set(prefix + "header", visible ? "true" : "false");
+            set(prefix + "self", mine ? "true" : "false");
+            set(prefix + "initial", mine ? "星" : "山");
+            set(prefix + "author", mine ? "星尘" : "山谷铁路施工队 · 计划与调度");
+            set(prefix + "time", $"12-19 20:{i:00}");
+            set(prefix + "body", visible ? lines[i] : "");
+            set(prefix + "visible", visible ? "true" : "false");
+        }
+    }
+
     private sealed class SidecarPreviewTouch : IDisposable
     {
         private readonly Window _window;

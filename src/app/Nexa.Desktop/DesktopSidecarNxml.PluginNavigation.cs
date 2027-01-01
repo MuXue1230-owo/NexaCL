@@ -36,7 +36,7 @@ internal sealed partial class DesktopSidecarNxml
                 return;
             }
             if (module.PackageName != MarketPackage ||
-                module.Source.Target is not ("#NexaMcMarketPage" or DetailTarget)) return;
+                module.Source.Target is not ("#NexaMcMarketPage" or "#NexaMcAccountPage" or DetailTarget)) return;
             var managers = _snapshot.Modules.Where(IsPluginManager).Take(2).ToArray();
             if (managers.Length == 1 && _pages.ContainsKey(managers[0].Exposure))
                 _pluginOpen = new(exposure, managers[0].Exposure, intent.Source, command);

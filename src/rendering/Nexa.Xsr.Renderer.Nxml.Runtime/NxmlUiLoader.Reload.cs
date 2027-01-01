@@ -41,6 +41,10 @@ public sealed partial class NxmlUiLoader
             Enabled = after.Enabled,
             Localize = after.Localize,
             Selected = after.Selected,
+            ScrollAnchorKey = before.ScrollAnchorKey is not null && after.ScrollAnchorKey is not null ? after.ScrollAnchorKey : before.ScrollAnchorKey,
+            DraftScope = before.DraftScope is not null && after.DraftScope is not null ? after.DraftScope : before.DraftScope,
+            ScrollDetached = after.ScrollDetached,
+            ScrollEndKey = before.ScrollEndKey is not null && after.ScrollEndKey is not null ? after.ScrollEndKey : before.ScrollEndKey,
             TransitionKey = before.TransitionKey is not null && after.TransitionKey is not null ? after.TransitionKey : before.TransitionKey,
             Checked = before.Checked.HasValue && after.Checked.HasValue ? after.Checked : before.Checked,
             MaxLines = after.MaxLines,
@@ -164,6 +168,23 @@ public sealed partial class NxmlUiLoader
             }
             else tree.SetComponent<XsrUiSelection>(entity, null);
             dirty |= XsrUiDirtyKinds.Paint;
+        }
+        if (before.DraftScope != after.DraftScope && tree.GetComponent<XsrUiTextInput>(entity) is { } draft)
+        {
+            draft.DraftScope = after.DraftScope;
+            dirty |= XsrUiDirtyKinds.Layout | XsrUiDirtyKinds.Paint;
+        }
+        if (before.ScrollAnchorKey != after.ScrollAnchorKey && tree.GetComponent<XsrUiScrollAnchor>(entity) is { } anchor)
+        {
+            anchor.Key = after.ScrollAnchorKey!;
+            dirty |= XsrUiDirtyKinds.Layout | XsrUiDirtyKinds.Paint;
+        }
+        if ((before.ScrollEndKey != after.ScrollEndKey || before.ScrollDetached != after.ScrollDetached)
+            && tree.GetComponent<XsrUiScroll>(entity) is { } timeline)
+        {
+            timeline.EndKey = after.ScrollEndKey;
+            timeline.Detached = after.ScrollDetached;
+            dirty |= XsrUiDirtyKinds.Layout | XsrUiDirtyKinds.Paint;
         }
         if (before.TransitionKey != after.TransitionKey && tree.GetComponent<XsrUiTransition>(entity) is { } transition)
         {

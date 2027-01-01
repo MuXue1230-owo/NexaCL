@@ -19,7 +19,7 @@ internal static partial class Program
         "account-sync-busy" => "正在同步…",
         "account-switch" => AccountSwitchMessage,
         "account-local" => "退出此启动器",
-        "account-signout" => SignOutTitle + "\n\n" + SignOutDetails,
+        "account-signout" => SignOutTitle,
         _ => throw new InvalidOperationException("No account marker for " + name)
     };
 

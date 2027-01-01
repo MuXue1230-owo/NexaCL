@@ -155,7 +155,8 @@ internal static partial class Program
         ("Microsoft login names each authentication step", Sync(MicrosoftLoginNamesEachAuthenticationStep)),
         ("account preparation bounds stalled response bodies", AccountPreparationBoundsStalledResponseBodies),
         ("account preparation cancellation and replacement do not await transport", AccountPreparationCancellationAndReplacementDoNotWaitForTransport),
-        ("account preparation bounds offline ownership refresh", AccountPreparationBoundsOfflineOwnershipRefresh),
+        ("account creation checks a saved Microsoft profile locally after restart", AccountPreparationUsesLocalOwnershipAfterRestart),
+        ("account creation rejects imported, signed-out and invalid evidence", AccountPreparationRejectsUntrustedOwnership),
         ("account preparation budget ends before user authorization", AccountPreparationBudgetEndsBeforeUserAuthorization),
         // XSR-501: settings capability contract.
         ("schema defaults are visible and available", Sync(SchemaDefaultsAreVisibleAndAvailable)),

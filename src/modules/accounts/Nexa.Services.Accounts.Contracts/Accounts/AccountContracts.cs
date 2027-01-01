@@ -69,6 +69,11 @@ public sealed record LaunchProfileSet
     public int SchemaVersion { get; init; } = CurrentSchemaVersion;
 
     public IReadOnlyList<LaunchProfile> Profiles { get; init; } = [];
+
+    // Local protected file only. Row numbers refer to this exact atomic snapshot.
+    // The public service wire and public profile views never carry this evidence.
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal int[]? VerifiedMicrosoftProfiles { get; init; }
 }
 
 /// <summary>

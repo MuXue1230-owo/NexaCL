@@ -27,7 +27,12 @@ internal sealed partial class DesktopSidecarNxml
                     if (_dialogs.TryGetValue(module.Exposure, out var current))
                     {
                         if (!ReferenceEquals(current.Compiled, compiled))
-                        { current.Document.Reload(compiled.AsFragment()); current.Compiled = compiled; }
+                        {
+                            current.Document.Reload(compiled.AsFragment());
+                            if (current.Compiled.Root.Root.Label != compiled.Root.Root.Label)
+                                current.Frame.Reload(DialogChrome(module, compiled));
+                            current.Compiled = compiled;
+                        }
                     }
                     else _dialogs.Add(module.Exposure, CreateDialog(module, compiled));
                 }
@@ -36,37 +41,46 @@ internal sealed partial class DesktopSidecarNxml
             }
         }
 
+        private static NxmlPreparedDocument DialogChrome(XsrNxmlModuleView module, NxmlPreparedDocument compiled)
+        {
+            string suffix = module.Exposure.ToString("N");
+            string title = compiled.Root.Root.Label ?? "";
+            var chrome = new NxmlExtensionProgram("dialog.nxml",
+                new Dictionary<string, string> { ["dialog.nxml"] = DesktopMarkup.Read("SidecarDialog.d.nxml") }, styles: DesktopMarkup.SharedStyles);
+            return chrome.Compile(new Dictionary<string, string>
+            {
+                ["chrome"] = "SidecarDialog_" + suffix,
+                ["close"] = "SidecarDialogClose_" + suffix,
+                ["body"] = "SidecarDialogBody_" + suffix,
+                ["titleKey"] = "SidecarDialogTitle_" + suffix,
+                ["hasTitle"] = string.IsNullOrWhiteSpace(title) ? "false" : "true",
+                ["title"] = title,
+                ["owner"] = module.PackageName
+            });
+        }
+
         private DialogInstance CreateDialog(XsrNxmlModuleView module, NxmlPreparedDocument compiled)
         {
             string suffix = module.Exposure.ToString("N");
-            XsrUiEntityId chrome = default;
+            var chrome = new NxmlDocumentInstance(_shell.Tree, _store, DialogChrome(module, compiled));
             NxmlDocumentInstance? document = null;
             try
             {
-                var chromeProgram = new NxmlExtensionProgram("dialog.nxml",
-                    new Dictionary<string, string> { ["dialog.nxml"] = DesktopMarkup.Read("SidecarDialog.d.nxml") }, styles: DesktopMarkup.SharedStyles);
-                var chromeTemplate = chromeProgram.Compile(new Dictionary<string, string>
-                {
-                    ["chrome"] = "SidecarDialog_" + suffix,
-                    ["close"] = "SidecarDialogClose_" + suffix,
-                    ["body"] = "SidecarDialogBody_" + suffix,
-                    ["owner"] = module.PackageName
-                });
-                chrome = NxmlUiLoader.LoadDetached(chromeTemplate.Root, _shell.Tree, _store);
-                XsrUiEntityId body = default, close = default;
-                _shell.Tree.Walk(chrome, node =>
+                XsrUiEntityId body = default, close = default, title = default;
+                _shell.Tree.Walk(chrome.Root, node =>
                 {
                     if (_shell.Tree.Name(node) == "SidecarDialogBody_" + suffix) body = node;
+                    if (_shell.Tree.Name(node) == "SidecarDialogTitle_" + suffix) title = node;
                     if (_shell.Tree.Name(node) == "SidecarDialogClose_" + suffix) close = node;
                     return true;
                 });
-                if (!body.IsAssigned || !close.IsAssigned) throw new InvalidOperationException("Modal chrome is incomplete.");
+                if (!body.IsAssigned || !close.IsAssigned || !title.IsAssigned) throw new InvalidOperationException("Modal chrome is incomplete.");
                 document = new(_shell.Tree, _store, compiled.AsFragment()); document.Mount(body);
                 return new(document, compiled, chrome, close);
             }
             catch
             {
-                document?.Dispose(); if (_shell.Tree.IsAlive(chrome)) _shell.Tree.Destroy(chrome);
+                document?.Dispose(); chrome.Dispose();
                 throw;
             }
         }
@@ -128,15 +142,16 @@ internal sealed partial class DesktopSidecarNxml
         {
             if (!_dialogs.Remove(exposure, out var dialog)) return;
             CloseDialog(dialog); dialog.Stop.Cancel(); dialog.Stop.Dispose(); dialog.Document.Dispose();
-            if (_shell.Tree.IsAlive(dialog.Chrome)) _shell.Tree.Destroy(dialog.Chrome);
+            dialog.Frame.Dispose();
         }
     }
 
-    private sealed class DialogInstance(NxmlDocumentInstance document, NxmlPreparedDocument compiled, XsrUiEntityId chrome, XsrUiEntityId close)
+    private sealed class DialogInstance(NxmlDocumentInstance document, NxmlPreparedDocument compiled, NxmlDocumentInstance chrome, XsrUiEntityId close)
     {
         internal NxmlDocumentInstance Document { get; } = document;
         internal NxmlPreparedDocument Compiled { get; set; } = compiled;
-        internal XsrUiEntityId Chrome { get; } = chrome;
+        internal NxmlDocumentInstance Frame { get; } = chrome;
+        internal XsrUiEntityId Chrome => Frame.Root;
         internal XsrUiEntityId Close { get; } = close;
         internal Guid OwnerSession { get; set; }
         internal bool Open { get; set; }

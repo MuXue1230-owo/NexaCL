@@ -103,7 +103,11 @@ internal sealed partial class DesktopSidecarNxml
                 foreach (var binding in live)
                     if (!_shell.Tree.IsAlive(binding.Node))
                     {
-                        try { binding.Node = CreateRasterNode(binding.Value, binding.Resource, ResolveRasterSlot(binding.Value)); }
+                        try
+                        {
+                            binding.Node = CreateRasterNode(binding.Value, ResolveRasterSlot(binding.Value));
+                            PresentRaster(binding);
+                        }
                         catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
                         { _warn("Raster slot is unavailable: " + error.GetType().Name); }
                     }
@@ -148,14 +152,14 @@ internal sealed partial class DesktopSidecarNxml
                     var value = item.Bindings[i];
                     var reused = prior.FirstOrDefault(binding => _shell.Tree.IsAlive(binding.Node) && binding.Value with { ImageId = value.ImageId } == value);
                     if (reused is not null) next[i] = reused;
-                    else { next[i] = new(value, resources[i], CreateRasterNode(value, resources[i], slots[i]), ControlLifetime); created.Add(next[i]); }
+                    else { next[i] = new(value, resources[i], CreateRasterNode(value, slots[i]), ControlLifetime); created.Add(next[i]); }
                 }
                 item.Stop.Token.ThrowIfCancellationRequested(); item.Snapshot.Retirement.ThrowIfCancellationRequested();
                 var oldResources = prior.Select(binding => binding.Resource).ToArray();
                 for (int i = 0; i < next.Length; i++)
                 {
                     next[i].Value = item.Bindings[i]; next[i].Resource = resources[i];
-                    _shell.Tree.SetComponent(next[i].Node, new XsrUiRasterImage(resources[i].Image!, []) { FitToBounds = true });
+                    PresentRaster(next[i]);
                 }
                 if (next.Length == 0) _rasters.Remove(item.Owner); else _rasters[item.Owner] = next;
                 committed = true;
@@ -183,17 +187,23 @@ internal sealed partial class DesktopSidecarNxml
             foreach (var dialog in _dialogs) if (dialog.Value.Document.Owns(node)) return dialog.Key;
             return default;
         }
-        private XsrUiEntityId CreateRasterNode(RasterDraft value, DesktopSidecarRasterPool.Resource resource, XsrUiEntityId slot)
+        // Only committed, validated resources enter the renderer's media slot.
+        private void PresentRaster(RasterBinding binding)
         {
-            var node = _rasterContent.Append(slot, DesktopMarkup.Dynamic("SidecarRaster.d.nxml", new Dictionary<string, string>
+            var image = _shell.Tree.GetComponent<XsrUiImage>(binding.Node)!;
+            image.Raster = new(binding.Resource.Image!, []) { FitToBounds = true };
+            _shell.Tree.MarkDirty(binding.Node, XsrUiDirtyKinds.Paint);
+        }
+
+        private XsrUiEntityId CreateRasterNode(RasterDraft value, XsrUiEntityId slot)
+        {
+            return _rasterContent.Append(slot, DesktopMarkup.Dynamic("SidecarRaster.d.nxml", new Dictionary<string, string>
             {
                 ["key"] = "SidecarRaster_" + Guid.NewGuid().ToString("N"),
                 ["label"] = "Canvas",
                 ["width"] = value.Width.ToString("R", CultureInfo.InvariantCulture),
                 ["height"] = value.Height.ToString("R", CultureInfo.InvariantCulture)
             }));
-            _shell.Tree.SetComponent(node, new XsrUiRasterImage(resource.Image!, []) { FitToBounds = true });
-            return node;
         }
         private void RemoveRaster(RasterBinding binding) { RemoveRasterNode(binding); _rasterPool.Unpin(binding.Resource); }
         private void RemoveRasterNode(RasterBinding binding)

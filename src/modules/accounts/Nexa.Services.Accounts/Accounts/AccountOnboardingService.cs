@@ -144,9 +144,8 @@ public sealed class AccountOnboardingService : IDisposable
         try
         {
             operation.Trace?.Stage("authenticate", $"provider={command.Provider}");
-            if (command.Provider != AccountLoginProvider.Microsoft)
-                await PrepareAsync(operation, "正在验证 Minecraft 正版资格…",
-                    token => EnsureOwnershipAsync(operation, token)).ConfigureAwait(false);
+            if (command.Provider != AccountLoginProvider.Microsoft && _accounts.CheckLocalMinecraftProfile() is { } rejection)
+                throw new OnboardingFailure(rejection.Message, rejection.Code.Value);
             LaunchProfile profile = command.Provider switch
             {
                 AccountLoginProvider.Offline => await CreateOfflineAsync(command, operation.Cancellation.Token).ConfigureAwait(false),
@@ -161,10 +160,9 @@ public sealed class AccountOnboardingService : IDisposable
                 if (!IsCurrent(operation)) return;
                 operation.Trace?.Stage("persist_profile");
                 Publish(new(operation.Generation, AccountLoginPhase.Saving, "正在保存档案…", Progress: .95));
-                XsrResult<int> saved = AccountLoginProfiles.Upsert(_accounts, profile);
+                XsrResult<int> saved = _accounts.UpsertLoginProfile(profile, verifiedMicrosoft: command.Provider == AccountLoginProvider.Microsoft);
                 if (!saved.IsSuccess) throw new OnboardingFailure("档案保存失败，请解锁系统密钥库并检查数据目录权限后重试。", saved.Error!.Code.Value);
                 _accounts.SelectProfile(saved.Value);
-                if (profile.Kind == LaunchProfileKind.Microsoft) _accounts.RecordVerifiedOwnership(profile.Uuid);
                 Publish(new(operation.Generation, AccountLoginPhase.Completed,
                     command.Provider != AccountLoginProvider.Microsoft && _accounts.RegionPolicy.IsMainlandChina
                         ? "档案已添加。" + RegionalPolicy.PurchaseReminder : "档案已添加", Progress: 1));
@@ -181,9 +179,8 @@ public sealed class AccountOnboardingService : IDisposable
         {
             operation.Trace?.Stage("read_legacy_profiles");
             IReadOnlyList<LaunchProfile> profiles = await LegacyProfileImport.ReadAsync(path, operation.Cancellation.Token).ConfigureAwait(false);
-            if (profiles.Any(profile => profile.Kind != LaunchProfileKind.Microsoft))
-                await PrepareAsync(operation, "正在验证 Minecraft 正版资格…",
-                    token => EnsureOwnershipAsync(operation, token)).ConfigureAwait(false);
+            if (profiles.Any(profile => profile.Kind != LaunchProfileKind.Microsoft) && _accounts.CheckLocalMinecraftProfile() is { } rejection)
+                throw new OnboardingFailure(rejection.Message, rejection.Code.Value);
             lock (_gate)
             {
                 if (!IsCurrent(operation)) return;
@@ -245,37 +242,6 @@ public sealed class AccountOnboardingService : IDisposable
         if (!result.OwnsMinecraft || string.IsNullOrWhiteSpace(result.Uuid) || string.IsNullOrWhiteSpace(result.AccessToken))
             throw new OnboardingFailure("该 Microsoft 账户未拥有 Minecraft Java 版或未返回可用的游戏身份。", "accounts.minecraft_not_owned");
         return AccountLoginProfiles.FromMicrosoft(result);
-    }
-
-    private async Task EnsureOwnershipAsync(Operation operation, CancellationToken cancellationToken)
-    {
-        if (!_accounts.RegionPolicy.RequireMinecraftOwnership || _accounts.HasVerifiedMinecraftOwnership) return;
-        foreach (LaunchProfileView view in _accounts.GetViews().Where(view => view.Kind == LaunchProfileKind.Microsoft))
-        {
-            LaunchProfile? profile = _accounts.GetProfile(view.Index).Value;
-            if (profile is null || string.IsNullOrWhiteSpace(profile.RefreshToken) || string.IsNullOrWhiteSpace(_options.MicrosoftClientId)) continue;
-            if (!_accounts.TryCaptureRefresh(view.Index, profile, out long generation)) continue;
-            try
-            {
-                MicrosoftMinecraftLoginResult refreshed = await _microsoft.RefreshAsync(_options.MicrosoftClientId,
-                    profile.RefreshToken, cancellationToken).ConfigureAwait(false);
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!refreshed.OwnsMinecraft || string.IsNullOrWhiteSpace(refreshed.AccessToken)
-                    || !string.Equals(refreshed.Uuid, profile.Uuid, StringComparison.OrdinalIgnoreCase)) continue;
-                lock (_gate)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (!IsCurrent(operation)) throw new OperationCanceledException(operation.Cancellation.Token);
-                    XsrResult<long> saved = _accounts.ReplaceRefreshedProfile(view.Index, AccountLoginProfiles.FromMicrosoft(refreshed), profile, generation);
-                    if (!saved.IsSuccess) continue;
-                    _accounts.RecordVerifiedOwnership(refreshed.Uuid);
-                    return;
-                }
-            }
-            catch (Exception failure) when (failure is HttpRequestException or InvalidOperationException) { }
-        }
-        throw new OnboardingFailure("请先登录并验证拥有 Minecraft Java 版的 Microsoft 账户，再添加其他类型的档案。",
-            "accounts.minecraft_ownership_required");
     }
 
     private async Task<LaunchProfile> LoginLittleSkin(Operation operation)
@@ -367,9 +333,6 @@ public sealed class AccountOnboardingService : IDisposable
         >= .58 => "正在获取 Xbox 安全令牌（2/4）…",
         _ => "正在登录 Xbox Live（1/4）…",
     };
-
-    private Task<object?> PrepareAsync(Operation operation, string message, Func<CancellationToken, Task> action) =>
-        PrepareAsync<object?>(operation, message, async token => { await action(token).ConfigureAwait(false); return null; });
 
     private async Task<T> PrepareAsync<T>(Operation operation, string message, Func<CancellationToken, Task<T>> action)
     {

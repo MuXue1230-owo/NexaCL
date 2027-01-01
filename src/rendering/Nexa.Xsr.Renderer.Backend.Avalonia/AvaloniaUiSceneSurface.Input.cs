@@ -187,7 +187,8 @@ public sealed partial class AvaloniaUiSceneSurface
         XsrUiKey? key = e.Key switch
         {
             Key.Tab => XsrUiKey.Tab,
-            Key.Enter => XsrUiKey.Enter,
+            Key.Enter when e.KeyModifiers == KeyModifiers.None ||
+                !_controls.TryGetValue(_shell.Renderer.Focused, out var editing) || editing.Node.TextInput is null => XsrUiKey.Enter,
             Key.Space => XsrUiKey.Space,
             Key.Up => XsrUiKey.Up,
             Key.Down => XsrUiKey.Down,

@@ -3,7 +3,9 @@
     <Dialog Label="{data owner}" Localize="false" OverlayMotion="Dialog" HorizontalAlignment="Center" VerticalAlignment="Center" Class="feedback-dialog-card" Width="680" Height="510">
       <StackPanel Weight="1" Margin="24,18,24,20" Spacing="12">
         <StackPanel Orientation="Horizontal" Height="34" Spacing="14">
-          <Text Content="{data owner}" Localize="false" Class="feedback-dialog-message" Weight="1" VerticalAlignment="Center" MaxLines="1" TrimOverflow="true" />
+          <Text IsVisible="{data !hasTitle}" Content="操作" Class="feedback-dialog-title" Weight="1" VerticalAlignment="Center" />
+          <Text IsVisible="{data hasTitle}" Key="{data titleKey}" Content="{data title}" Localize="false" Class="feedback-dialog-title" Weight="1" VerticalAlignment="Center" MaxLines="1" TrimOverflow="true" />
+          <Text Content="{data owner}" Localize="false" Class="feedback-dialog-message" FontSize="12" MaxWidth="220" VerticalAlignment="Center" MaxLines="1" TrimOverflow="true" />
           <Button Key="{data close}" Label="关闭" Content="关闭" Class="control-action" Width="68" Height="32" Command="ui.sidecar.dialog.close" />
         </StackPanel>
         <Dynamic Key="{data body}" Weight="1" Scroll="true" ScrollGesture="true" ShowsVerticalIndicator="true" />

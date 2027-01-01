@@ -8,7 +8,7 @@ internal sealed partial class DesktopSidecarNxml
 {
     private sealed partial class Session
     {
-        private void ObserveScroll()
+        private void ObserveScroll(object? sender, EventArgs args)
         {
             foreach (var (exposure, page) in _pages)
             {
@@ -30,7 +30,11 @@ internal sealed partial class DesktopSidecarNxml
         private async Task DispatchScroll(Guid exposure, NxmlScrollObservation observer, string argument, CancellationToken stop)
         {
             try { await Dispatch(exposure, observer.Command, argument, stop).ConfigureAwait(false); }
-            finally { observer.Complete(); }
+            finally
+            {
+                if (observer.Complete() && !stop.IsCancellationRequested && !ControlLifetime.IsCancellationRequested)
+                    Pulse(Interlocked.Increment(ref _owner._controlPulse));
+            }
         }
     }
 }

@@ -9,6 +9,19 @@ public sealed class XsrUiTextInput
     internal string Preedit { get; set; } = string.Empty;
     public string Placeholder { get; set; } = string.Empty;
     public bool IsPassword { get; init; }
+    public XsrUiEntityId SubmitTarget { get; set; }
+
+    /// <summary>An optional opaque context for a single-line draft, separate from its content.</summary>
+    public string? DraftScope
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            SetValue(string.Empty);
+        }
+    }
     public int MaximumLength { get; init; } = 2048;
     /// <summary>Retains script indentation for trusted command-line editors only.</summary>
     public bool PreserveTabs { get; init; }
