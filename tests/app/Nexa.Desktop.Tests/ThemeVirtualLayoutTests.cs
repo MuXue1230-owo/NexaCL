@@ -17,7 +17,12 @@ internal static partial class Program
         using (var f = new ContinuousResourceHarness())
         {
             f.Complete(0, ContinuousProjects("Metric", 40), hasMore: false); f.Pump(() => f.Rows.Length > 0);
-            var renderer = f.Fixture.Shell.Renderer; var list = f.Page.Find("ResourceList"); var row = f.Row("Metric0");
+            var renderer = f.Fixture.Shell.Renderer; var list = f.Page.Find("ResourceList");
+            AssertTrue(renderer.TryGetVirtualLayoutMetrics(list, out var initial));
+            AssertEqual(XsrUiVirtualLayoutKind.List, initial.Kind);
+            AssertClose(f.Snapshot.ViewportWidth, FindByKey(f.Fixture.Shell, f.Scene, "ResourceProject.Metric0").Rect.Width);
+            f.Click("ResourceLayout"); f.RenderFrames(2);
+            var row = f.Row("Metric0");
             var search = f.Page.Find("ResourceSearch"); renderer.SetTextInputValue(search, "unsubmitted"); renderer.Focus(search);
             renderer.EditText(XsrUiTextEdit.Left); var editor = f.Fixture.Shell.Tree.GetComponent<XsrUiTextInput>(search)!;
             int caret = editor.SelectionEnd;
@@ -28,6 +33,7 @@ internal static partial class Program
             AssertClose(40 * 100 + 40 * 10 + 54, f.Snapshot.ContentHeight); AssertEqual(1, f.Reads.Count);
             AssertEqual(search, renderer.Focused); AssertEqual("unsubmitted", editor.ReadDraft()); AssertEqual(caret, editor.SelectionEnd);
             AssertTrue(renderer.TryGetVirtualLayoutMetrics(list, out var metrics)); AssertEqual(1L, metrics.ActivationGeneration);
+            AssertEqual(XsrUiVirtualLayoutKind.Waterfall, metrics.Kind);
             var scrolling = f.Fixture.Shell.Tree.GetComponent<XsrUiScroll>(list)!; scrolling.OffsetY = 260;
             f.Fixture.Shell.Tree.MarkDirty(list, XsrUiDirtyKinds.Layout); f.RenderFrames(1);
             renderer.ClearTheme(2); f.RenderFrames(1);
