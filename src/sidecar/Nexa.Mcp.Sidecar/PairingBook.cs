@@ -143,13 +143,14 @@ internal sealed class PairingBook
         }
     }
 
-    internal void CancelPending()
+    internal bool CancelPending()
     {
         lock (_gate)
         {
-            if (_pending == null) return;
+            if (_pending == null) return false;
             Save(_channel, _clients);
             _pending = null;
+            return true;
         }
     }
 

@@ -8,14 +8,14 @@ internal static class AssistantUi
 {
     internal const string Package = "Nexa.Mcp.Sidecar";
     internal const string Version = "1.0.0";
-    internal const uint Enable = 1, Copy = 2, Revoke = 3, Manual = 4, Prompt = 5;
+    internal const uint Enable = 1, Copy = 2, Revoke = 3, Manual = 4, Prompt = 5, CancelInvitation = 6;
     internal static readonly string[] Names = ["enabled", "ready", "message", "error", "next", "clients", "has.clients",
-        "manual.visible", "manual.label", "command", "arguments", "manual.note", "prompt.note", "has.message"];
+        "manual.visible", "manual.label", "command", "arguments", "manual.note", "prompt.note", "has.message", "pending"];
 
     internal static SidecarRegistrationItem[] Declarations()
     {
         var items = new List<SidecarRegistrationItem>();
-        foreach (var command in new[] { "mcp.enable", "mcp.copy", "mcp.revoke", "mcp.manual", "mcp.prompt" })
+        foreach (var command in new[] { "mcp.enable", "mcp.copy", "mcp.revoke", "mcp.manual", "mcp.prompt", "mcp.cancel" })
             items.Add(new(SidecarRegistrationKind.Command, command, 0, SidecarWireCodecs.Utf8String));
         foreach (var name in Names) items.Add(new(SidecarRegistrationKind.State, "mcp." + name, 0, SidecarWireCodecs.Utf8String));
         items.Add(View("mcp.setup", "#NexaMcpSetupPage", SidecarNxmlOperation.OnboardingPage, "Onboarding.nxml", "FirstRun.step.nxml"));
@@ -45,11 +45,11 @@ internal static class AssistantUi
         bool inPrompt = enabled && action == Prompt && message.Length != 0;
         var general = inManual || inPrompt ? "" : message;
         return [Flag(enabled), Flag(!busy), general, Flag(error), enabled ? "下一步" : "暂不开启",
-         paired.Count == 0 ? pending ? "等待首次配对" : "暂无已配对助手" : string.Join("、", paired), Flag(pending || paired.Count != 0),
+         string.Join("、", paired), Flag(paired.Count != 0),
          Flag(manual is not null), manual is null ? "查看配置" : "收起配置", manual?.Executable ?? "",
          manual == null ? "" : string.Join(" ", manual.Arguments),
          inManual ? message : "查看启动命令，或复制 JSON 到 MCP 客户端。",
-         inPrompt ? message : "把提示词发给本机助手，交给它添加并检查连接。", Flag(general.Length > 0)];
+         inPrompt ? message : "把提示词发给本机助手，交给它添加并检查连接。", Flag(general.Length > 0), Flag(pending)];
     }
 
     internal static byte[] State(int index, string value) =>

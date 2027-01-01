@@ -200,7 +200,7 @@ internal sealed class AssistantPeer(SidecarFrameTransport wire, PairingBook book
                     break;
                 case AssistantUi.Manual when book.Enabled:
                     _manual = _manual == null ? book.Issue(executable) : null;
-                    notice = _manual == null ? "" : "使用本机配置连接，首次配对邀请 10 分钟内有效。";
+                    notice = _manual == null ? "" : "把程序路径和参数填入本机 MCP 客户端。";
                     break;
                 case AssistantUi.Copy or AssistantUi.Prompt when book.Enabled && _requests != null:
                     var settings = book.Issue(executable);
@@ -215,6 +215,10 @@ internal sealed class AssistantPeer(SidecarFrameTransport wire, PairingBook book
                     finally { CryptographicOperations.ZeroMemory(config); }
                     notice = prompt ? "已复制提示词。请交给本机助手，连接后在此确认配对。"
                         : "已复制 JSON。请合并到客户端现有配置，连接后在此确认配对。";
+                    break;
+                case AssistantUi.CancelInvitation when book.Enabled:
+                    notice = book.CancelPending() ? "已取消配对邀请。" : "配对状态已更新。";
+                    _manual = null;
                     break;
                 case AssistantUi.Revoke when book.Enabled:
                     await StopBrokerAsync().ConfigureAwait(false);

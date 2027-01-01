@@ -46,12 +46,19 @@
             <Button Key="NexaMcpPrompt" Content="复制提示词" Label="复制给 AI 的配置提示词" Icon="nexa/copy" Command="mcp.prompt" Enabled="{data mcp.ready}" Width="148" Height="42" Class="setup-base setup-button setup-primary" />
           </StackPanel>
         </StackPanel>
-        <StackPanel Orientation="Horizontal" Margin="4,0,4,0" Spacing="14">
+        <StackPanel IsVisible="{data mcp.pending}" Orientation="Horizontal" Margin="4,0,4,0" Spacing="14">
+          <StackPanel Weight="1" Spacing="6">
+            <Text Key="NexaMcpWaiting" Content="等待助手连接" Class="setup-base" FontWeight="600" LiveSetting="Polite" />
+            <Text Content="邀请自生成起 10 分钟内有效。" Class="setup-base setup-description" MaxLines="0" />
+          </StackPanel>
+          <Button Key="NexaMcpCancel" Content="取消邀请" Label="取消配对邀请" Command="mcp.cancel" Enabled="{data mcp.ready}" Height="42" Width="148" Class="setup-base setup-button" />
+        </StackPanel>
+        <StackPanel IsVisible="{data mcp.has.clients}" Orientation="Horizontal" Margin="4,0,4,0" Spacing="14">
           <StackPanel Weight="1" Spacing="6">
             <Text Content="已配对" Class="setup-base" FontWeight="600" />
             <Text Key="NexaMcpClients" Content="{data mcp.clients}" Class="setup-base setup-description" MaxLines="0" />
           </StackPanel>
-          <Button Key="NexaMcpRevoke" Content="撤销全部配对" Label="撤销全部配对" Command="mcp.revoke" Enabled="{data mcp.has.clients}" Height="42" Width="148" Class="setup-base setup-button" />
+          <Button Key="NexaMcpRevoke" Content="撤销全部配对" Label="撤销全部配对" Command="mcp.revoke" Enabled="{data mcp.ready}" Height="42" Width="148" Class="setup-base setup-button" />
         </StackPanel>
       </StackPanel>
     </StackPanel>
