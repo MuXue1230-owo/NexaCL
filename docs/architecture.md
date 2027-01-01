@@ -1283,3 +1283,47 @@ Explicit deactivation, disable, replacement, failure and shutdown still retire t
 Only publisher-signed policy on the selected channel can require an upgrade. Discovery,
 asset verification and rollback retain their existing trust roots. Retiring full downloads
 does not authorize rewriting tags, removing update deltas or replacing signed checksums.
+
+### Native first-run contributions
+
+A signed OnboardingPage may include an optional FirstRun.step.nxml document.
+The file contains data-bound content, action identifiers and flow decisions.
+Desktop turns that small declaration into the same native layout, text,
+scrollable form, controls and footer as first run. Only the Host generates
+Back and Continue navigation. Commands still go through the owning XSR
+registration. No extension markup, CSS or layout from the legacy entry is
+mounted inside this frame. A malformed declaration rejects the contribution.
+Earlier Hosts keep loading the original entry point. Receipts stay keyed by
+package, target and onboarding revision. Returning to a step does not submit
+its actions, change login state or grant consent.
+
+### Local launcher assistant
+
+The optional MCP Sidecar terminates the external stdio protocol. A user starts
+the client adapter explicitly and pairs it in the launcher before access.
+Both manual configuration and the assistant setup prompt reference the same
+single pending invitation. Neither exports a key. The installed adapter loads
+its local grant under the same OS user and installation path. Approval binds
+a client-supplied label to that grant. A label does not identify a process.
+Programs running as that OS user can reuse a paired configuration. Revocation
+rotates the channel and ends active connections. Server instructions require the assistant to obtain
+the user's permission. Existing launcher permission checks, sign-in and
+sensitive confirmation dialogs remain user-controlled. No general OS command,
+token export or arbitrary path reader is part of this interface.
+
+Use the existing Host business API and credential-free public state for
+launcher operations. Controls, presentation trees, simulated input, screen
+coordinates, navigation and UI command injection are outside the MCP surface.
+The only UI contributions are native setup and device pairing preferences.
+Discovery, inputs and replies on the Host link use its negotiated numeric
+contracts and generated binary codecs. Only the stdio edge speaks JSON-RPC.
+The local broker checks the paired identity and route catalog before any
+business operation. A disabled, absent or failed adapter must not block
+launch, safe mode, or portable first start.
+
+The MCP adapter is built from the launcher's exact revision and delivered as a
+publisher-signed native package beside the Host. Its generated business bindings
+and registration must match that Host. Verify its per-RID provenance and the
+archive contents in the launcher pipeline. Keep its lifetime tied to the full
+launcher installation. There is no independent MCP update feed. Market and
+Plugin continue to use their own source locks, signatures and update feeds.

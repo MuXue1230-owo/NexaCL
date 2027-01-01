@@ -41,6 +41,10 @@ internal static partial class Program
         { SidecarUiPreview(uiSource, uiOutput).GetAwaiter().GetResult(); return; }
         if (args is ["--room-ui-preview", var roomSource, var roomOutput])
         { SidecarUiPreview(roomSource, roomOutput, roomsOnly: true).GetAwaiter().GetResult(); return; }
+        if (args is ["--assistant-ui-preview", var assistantSource, var assistantOutput])
+        { SidecarUiPreview(assistantSource, assistantOutput, assistantOnly: true).GetAwaiter().GetResult(); return; }
+        if (args is ["--setup-ui-preview", var setupSource, var setupOutput])
+        { SidecarUiPreview(setupSource, setupOutput, setupOnly: true).GetAwaiter().GetResult(); return; }
         if (args is ["--account-ui-preview", var accountSource, var accountOutput])
         { SidecarUiPreview(accountSource, accountOutput, accountsOnly: true).GetAwaiter().GetResult(); return; }
         if (args is ["--native-sidecar-preview", var previewSidecar])
@@ -532,6 +536,8 @@ internal static partial class Program
         ("update center manual download and options honor visible actions", UpdateCenterManualDownloadAndOptions),
         ("Unified updates serialize failures and restart", UnifiedUpdatesSerializeFailuresAndRestart),
         ("Sidecar updates publish only verified complete packages", SidecarUpdatesPublishOnlyVerifiedCompletePackages),
+        ("Native onboarding revisits steps with current state and no legacy controls", SetupStepNavigation),
+        ("Native onboarding restricts step content and navigation commands", SetupStepDeclarationBoundaries),
         ("Host and Sidecar share one onboarding sequence and persist selected root", FirstRunAndSidecarShareOneOnboardingSequence),
             ("First-run onboarding without Sidecar reaches Host summary", FirstRunWithoutSidecarReachesSummary),
         ("versioned onboarding frames pending pages and resumes interruptions", VersionedOnboardingFramesPendingPages),

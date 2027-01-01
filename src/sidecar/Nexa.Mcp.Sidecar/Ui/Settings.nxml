@@ -1,0 +1,59 @@
+<nxml-page>
+  <Page Key="NexaMcpSettings" Label="助手" DismissCommand="ui.page.back">
+    <StackPanel Margin="12" Spacing="16" Scroll="true" ScrollGesture="true" ShowsVerticalIndicator="true">
+      <StackPanel Orientation="Horizontal" Spacing="16">
+        <Image Source="lucide/blocks" Width="40" Height="40" Foreground="#0B5BCB" />
+        <StackPanel Weight="1" Spacing="4">
+          <Text Content="助手" Class="setup-base setup-title" />
+          <Text Content="模型上下文协议 · MCP" Class="setup-base setup-description" />
+        </StackPanel>
+      </StackPanel>
+      <StackPanel Class="setup-base setup-surface">
+        <StackPanel Orientation="Horizontal" Margin="18,14,16,14" Spacing="14">
+          <StackPanel Weight="1" Spacing="6">
+            <Text Content="允许本机助手连接" Class="setup-base" FontWeight="600" />
+            <Text Content="首次连接时配对。关闭后所有授权都会失效。" Class="setup-base setup-description" MaxLines="0" />
+          </StackPanel>
+          <Switch Key="NexaMcpEnable" Label="允许本机助手连接" Checked="{data mcp.enabled}" Command="mcp.enable" VerticalAlignment="Center" Enabled="{data mcp.ready}" />
+        </StackPanel>
+      </StackPanel>
+      <Text Key="NexaMcpMessage" IsVisible="{data mcp.has.message}" Content="{data mcp.message}" Class="setup-base setup-description" MaxLines="0" LiveSetting="Polite" />
+      <StackPanel IsVisible="{data mcp.enabled}" Spacing="12">
+        <Text Content="助手可以管理账号、游戏、模组和设置。只配对你信任的本机助手。" Class="setup-base setup-description" MaxLines="0" />
+        <StackPanel Class="setup-base setup-surface">
+          <StackPanel Margin="18,14,16,14" Spacing="14">
+            <StackPanel Orientation="Horizontal" Spacing="14">
+              <StackPanel Weight="1" Spacing="6">
+                <Text Content="手动配置" Class="setup-base" FontWeight="600" />
+                <Text Content="{data mcp.manual.note}" Class="setup-base setup-description" MaxLines="0" LiveSetting="Polite" />
+              </StackPanel>
+              <Button Key="NexaMcpManual" Content="{data mcp.manual.label}" Label="手动配置" Command="mcp.manual" Enabled="{data mcp.ready}" Width="148" Height="42" Class="setup-base setup-button" />
+            </StackPanel>
+            <StackPanel IsVisible="{data mcp.manual.visible}" Spacing="10">
+              <Text Content="nexacl · stdio" Class="setup-base" FontWeight="600" />
+              <Text Key="NexaMcpCommand" Content="{data mcp.command}" Class="setup-base setup-description" MaxLines="0" />
+              <Text Key="NexaMcpArguments" Content="{data mcp.arguments}" Class="setup-base setup-description" MaxLines="0" />
+              <Button Key="NexaMcpCopy" Content="复制 JSON" Label="复制 MCP 连接配置" Icon="nexa/copy" Command="mcp.copy" Enabled="{data mcp.ready}" HorizontalAlignment="Start" Width="148" Height="42" Class="setup-base setup-button" />
+            </StackPanel>
+          </StackPanel>
+        </StackPanel>
+        <StackPanel Class="setup-base setup-surface">
+          <StackPanel Orientation="Horizontal" Margin="18,14,16,14" Spacing="14">
+            <StackPanel Weight="1" Spacing="6">
+              <Text Content="让 AI 配置" Class="setup-base" FontWeight="600" />
+              <Text Content="{data mcp.prompt.note}" Class="setup-base setup-description" MaxLines="0" LiveSetting="Polite" />
+            </StackPanel>
+            <Button Key="NexaMcpPrompt" Content="复制提示词" Label="复制给 AI 的配置提示词" Icon="nexa/copy" Command="mcp.prompt" Enabled="{data mcp.ready}" Width="148" Height="42" Class="setup-base setup-button setup-primary" />
+          </StackPanel>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Margin="4,0,4,0" Spacing="14">
+          <StackPanel Weight="1" Spacing="6">
+            <Text Content="已配对" Class="setup-base" FontWeight="600" />
+            <Text Key="NexaMcpClients" Content="{data mcp.clients}" Class="setup-base setup-description" MaxLines="0" />
+          </StackPanel>
+          <Button Key="NexaMcpRevoke" Content="撤销全部配对" Label="撤销全部配对" Command="mcp.revoke" Enabled="{data mcp.has.clients}" Height="42" Width="148" Class="setup-base setup-button" />
+        </StackPanel>
+      </StackPanel>
+    </StackPanel>
+  </Page>
+</nxml-page>

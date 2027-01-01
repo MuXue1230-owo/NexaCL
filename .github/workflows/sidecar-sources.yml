@@ -6,7 +6,7 @@ permissions:
 jobs:
   sources:
     if: github.repository == 'MuXue1230-owo/NexaCL' && github.ref == 'refs/heads/main'
-    name: NexaCL + Plugin + Market (linux-x64)
+    name: NexaCL + Plugin + Market + MCP (linux-x64)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -37,7 +37,15 @@ jobs:
           component: market
           rid: linux-x64
           market-token: ${{ secrets.MARKET_SIDECAR_READ_TOKEN }}
-      - name: Verify both native images against the launcher run
+      - name: Verify all three native images against the launcher run
         run: |
+          python eng/release/sidecar_ci.py assistant --rid linux-x64 \
+            --output "$RUNNER_TEMP/sidecar-input" --provenance "$RUNNER_TEMP/sidecar-provenance"
           python eng/release/sidecar_ci.py verify --rid linux-x64 \
             --output "$RUNNER_TEMP/sidecar-input" --provenance "$RUNNER_TEMP/sidecar-provenance"
+      - name: Load the native assistant declarations with the desktop Host
+        run: |
+          dotnet build tests/app/Nexa.Desktop.Tests -c Release -m:2 -nr:false \
+            -p:XsrVersionChannel=ci -p:XsrCommitShort="${GITHUB_SHA:0:6}"
+          dotnet tests/app/Nexa.Desktop.Tests/bin/Release/net10.0/Nexa.Desktop.Tests.dll \
+            --sidecar-process-fixture "$RUNNER_TEMP/sidecar-input/Nexa.Mcp.Sidecar-linux-x64.nsc"

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <Description>Local, paired MCP adapter for NexaCL.</Description>
+    <IsAotCompatible>true</IsAotCompatible>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Nexa.Sidecar.Host.Contracts/Nexa.Sidecar.Host.Contracts.csproj" />
+    <ProjectReference Include="../Nexa.Sidecar.Protocol/Nexa.Sidecar.Protocol.csproj" />
+    <ProjectReference Include="../Nexa.Sidecar.Transport/Nexa.Sidecar.Transport.csproj" />
+    <EmbeddedResource Include="Ui/*.nxml" />
+    <InternalsVisibleTo Include="Nexa.Mcp.Sidecar.Tests" />
+  </ItemGroup>
+</Project>

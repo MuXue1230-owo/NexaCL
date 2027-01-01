@@ -1,0 +1,6 @@
+<nxml-dynamic>
+  <StackPanel Key="{data key}" IsVisible="{data IsVisible}" Orientation="Horizontal" Spacing="10">
+    <ProgressRing Width="20" Height="20" VerticalAlignment="Center" />
+    <Text Content="{data Content}" Weight="1" LiveSetting="Polite" MaxLines="0" Localize="false" Class="setup-base setup-description" />
+  </StackPanel>
+</nxml-dynamic>

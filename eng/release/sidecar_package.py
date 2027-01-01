@@ -6,10 +6,12 @@ import shutil
 import tarfile
 import tempfile
 import zipfile
-from sidecar_catalog import PACKAGES
+from sidecar_catalog import PACKAGES as UPDATE_PACKAGES
 from sign import FINGERPRINT, gpg, import_public, keyring, sign_files
 
 ROOT = Path(__file__).resolve().parents[2]
+MCP = 'Nexa.Mcp.Sidecar'
+PACKAGES = UPDATE_PACKAGES | {MCP}
 NAME = 'Nexa.Cloud.Market.Sidecar.nsc'
 INFO = 'Nexa.Cloud.Market.Sidecar.json'
 RIDS = ('win-x64', 'win-arm64', 'linux-x64', 'linux-arm64', 'osx-x64', 'osx-arm64')
@@ -59,6 +61,8 @@ def stage(source, payload, rid, lock, public, private, passphrase, fingerprint=F
 def verify_archives(directory, version, lock, public, fingerprint=FINGERPRINT, export=False, package_id="Nexa.Cloud.Market.Sidecar"):
     if package_id not in PACKAGES:
         raise ValueError('Unreviewed Sidecar identity')
+    if export and package_id not in UPDATE_PACKAGES:
+        raise ValueError('Host-bound components are distributed only in launcher archives')
     image_name, info_name = package_id + '.nsc', package_id + '.json'
     for rid in RIDS:
         extension = '.portable.zip' if rid.startswith('win-') else '.portable.tar.gz'

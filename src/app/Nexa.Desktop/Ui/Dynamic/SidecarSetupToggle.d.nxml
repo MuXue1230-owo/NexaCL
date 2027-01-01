@@ -1,0 +1,11 @@
+<nxml-dynamic>
+  <StackPanel Key="{data key}" IsVisible="{data IsVisible}" Class="setup-base setup-surface">
+    <StackPanel Orientation="Horizontal" Margin="16,12,16,12" Spacing="16">
+      <StackPanel Weight="1" Spacing="4">
+        <Text Content="{data Label}" MaxLines="0" Localize="false" FontSize="17" FontWeight="600" Class="setup-base" />
+        <Text Content="{data Detail}" IsVisible="{data hasDetail}" MaxLines="0" Localize="false" Class="setup-base setup-description" />
+      </StackPanel>
+      <Switch Label="{data Label}" Command="{data Command}" Argument="{data Argument}" Checked="{data Checked}" Enabled="{data Enabled}" VerticalAlignment="Center" />
+    </StackPanel>
+  </StackPanel>
+</nxml-dynamic>

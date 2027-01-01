@@ -77,6 +77,8 @@
   "Nexa.Services.Themes.Tests": "tests/modules/themes/Nexa.Services.Themes.Tests",
   "Nexa.Services.Updates": "src/modules/updates/Nexa.Services.Updates",
   "Nexa.Services.Updates.Contracts": "src/modules/updates/Nexa.Services.Updates.Contracts",
+  "Nexa.Mcp.Sidecar": "src/sidecar/Nexa.Mcp.Sidecar",
+  "Nexa.Mcp.Sidecar.Tests": "tests/sidecar/Nexa.Mcp.Sidecar.Tests",
   "Nexa.Sidecar.Host.Contracts": "src/sidecar/Nexa.Sidecar.Host.Contracts",
   "Nexa.Sidecar.Protocol": "src/sidecar/Nexa.Sidecar.Protocol",
   "Nexa.Sidecar.Tests": "tests/sidecar/Nexa.Sidecar.Tests",

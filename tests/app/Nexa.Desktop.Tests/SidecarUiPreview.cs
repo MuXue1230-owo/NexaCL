@@ -17,7 +17,7 @@ internal static partial class Program
 {
     private static readonly int[] SidecarPreviewWidths = [1040, 800];
     private static readonly string[] ClonePreviewOptions = ["Mods", "Config", "Resources", "Shaders", "Worlds"];
-    private static async Task SidecarUiPreview(string source, string output, bool roomsOnly = false, bool accountsOnly = false, bool storeOnly = false, bool chatOnly = false)
+    private static async Task SidecarUiPreview(string source, string output, bool roomsOnly = false, bool accountsOnly = false, bool storeOnly = false, bool chatOnly = false, bool setupOnly = false, bool assistantOnly = false)
     {
         var (declarations, states) = ReadSidecarFixture(source);
         Directory.CreateDirectory(output);
@@ -29,12 +29,17 @@ internal static partial class Program
             await using var previewTheme = await DefaultPreviewTheme.LoadAsync(fixture);
             var shell = fixture.Shell;
             shell.Renderer.ReducedMotion = true;
+            using var preferences = assistantOnly ? new Nexa.Desktop.Ui.SettingsPageController(shell, fixture.Intents,
+                fixture.Foundation.Queries, fixture.Foundation.Commands, fixture.Store, fixture.Feedback) : null;
+            if (preferences != null) fixture.Controller.SettingsPage = preferences.Page;
+            if (setupOnly || assistantOnly) fixture.Store.Publish(fixture.Store.Resolve(Nexa.Desktop.Ui.FirstRunState.NavigationVisible), false);
             var adapter = new DesktopSidecarNxml(fixture.Store);
             List<string> warnings = []; string? copied = null; Uri? opened = null;
             using var edge = adapter.Attach(shell, fixture.Intents, fixture.Store, warnings.Add, shell.Stage.Navigation.Current,
                 openLink: uri => opened = uri, copyText: text => { copied = text; return Task.CompletedTask; });
             var (session, peer) = await ActivateCaptionPatch(new(), "", declarations: declarations,
-                features: SidecarFeatures.All, initialState: states, nxml: adapter, packageName: "Nexa.Cloud.Market.Sidecar");
+                features: SidecarFeatures.All, initialState: states, nxml: adapter,
+                packageName: assistantOnly ? "Nexa.Mcp.Sidecar" : "Nexa.Cloud.Market.Sidecar");
             using (session) using (peer)
             {
                 var window = new Window
@@ -49,6 +54,34 @@ internal static partial class Program
                 window.Show();
                 try
                 {
+                    if (assistantOnly)
+                    {
+                        if (warnings.Count != 0) throw new InvalidOperationException(string.Join(Environment.NewLine, warnings));
+                        await Capture("assistant");
+                        Set("mcp.enabled", "true"); Set("mcp.next", "下一步");
+                        await Capture("assistant-enabled");
+                        Activate("ui.sidecar.onboarding.continue");
+                        fixture.Store.Publish(fixture.Store.Resolve(Nexa.Desktop.Ui.FirstRunState.NavigationVisible), true);
+                        Emit(fixture.Intents, "ui.navigation.settings");
+                        shell.Render(new(1040, 700));
+                        await Capture("assistant-entry");
+                        Activate("ui.sidecar.page.open", "#NexaMcpSettings");
+                        shell.Render(new(1040, 700));
+                        AssertEqual("NexaMcpSettings", shell.Tree.Name(shell.Stage.Navigation.Current));
+                        Set("mcp.clients", "本机助手"); Set("mcp.has.clients", "true");
+                        await Capture("assistant-settings");
+                        Set("mcp.manual.note", "使用本机配置连接，首次配对邀请 10 分钟内有效。");
+                        Set("mcp.manual.visible", "true"); Set("mcp.manual.label", "收起配置");
+                        Set("mcp.command", @"C:\Program Files\NexaCL\Nexa.Mcp.Sidecar.nsc");
+                        Set("mcp.arguments", "--stdio --channel 0123456789abcdef0123456789abcdef --profile " + new string('a', 64));
+                        await Capture("assistant-manual");
+                        Emit(fixture.Intents, "ui.page.back");
+                        shell.Render(new(1040, 700));
+                        AssertEqual("SettingsPage", shell.Tree.Name(shell.Stage.Navigation.Current));
+                        if (warnings.Count != 0) throw new InvalidOperationException(string.Join(Environment.NewLine, warnings));
+                        Console.WriteLine("PASS: Native assistant setup, settings entry and return at both widths and themes.");
+                        return;
+                    }
                     if (storeOnly)
                     {
                         await PreviewStoreWithoutPlugin(shell, adapter, Set, Activate, Capture, TapStoreTitle);
@@ -58,8 +91,25 @@ internal static partial class Program
                     }
                     await Capture("onboarding");
                     Set("nsc.device.code", "ABCD-EFGH"); Set("nsc.device.waiting", "true"); Set("nsc.device.idle", "false");
+                    if (setupOnly) Set("nsc.device.status", "等待浏览器授权…");
                     await Capture("onboarding-device-code");
                     Set("nsc.device.code", ""); Set("nsc.device.waiting", "false"); Set("nsc.device.idle", "true");
+                    if (setupOnly)
+                    {
+                        Set("nsc.account.signed_in", "true");
+                        Set("nsc.account.name", "云杉");
+                        Set("nsc.sync.prompt", "true");
+                        Set("nsc.sync.favorites", "true"); Set("nsc.sync.profiles", "true");
+                        Set("nsc.sync.status", "选择要在设备之间同步的内容。");
+                        await Capture("onboarding-sync");
+                        Set("nsc.sync.prompt", "false");
+                        Set("nsc.auth.continue.label", "下一步");
+                        await Capture("onboarding-ready");
+                        Activate("ui.sidecar.onboarding.continue");
+                        if (warnings.Count > 0) throw new InvalidOperationException(string.Join(Environment.NewLine, warnings));
+                        Console.WriteLine("PASS: Host setup, device login and explicit sync choice at both widths and themes.");
+                        return;
+                    }
                     await Task.Delay(350);
                     Activate("ui.sidecar.onboarding.continue");
                     if (accountsOnly)
@@ -760,7 +810,43 @@ internal static partial class Program
                                 AssertEqual("社区主题 1", heading.Text!);
                                 AssertTrue(surface.Scene.Nodes.Any(n => n.Text == "柔和的色彩，轻盈的玻璃质感。"));
                             }
-                            if (name is "onboarding" or "onboarding-device-code")
+                            if (assistantOnly)
+                            {
+                                var nodes = surface.Scene!.Nodes;
+                                string target = name switch
+                                {
+                                    "assistant-entry" => "AssistantSettingsEntry",
+                                    "assistant-settings" => "NexaMcpPrompt",
+                                    "assistant-manual" => "NexaMcpCopy",
+                                    _ => "NexaMcpContinue"
+                                };
+                                var rect = nodes.Single(n => shell.Tree.Name(n.Entity) == target).Rect;
+                                AssertTrue(rect.Width > 24 && rect.Height > 24 && rect.X >= 0 && rect.Y >= 0
+                                    && rect.X + rect.Width <= width + 1 && rect.Y + rect.Height <= 701);
+                                if (name is "assistant" or "assistant-enabled")
+                                {
+                                    AssertTrue(nodes.Any(n => n.Text == "让您的助手帮你管理"));
+                                    AssertTrue(nodes.Any(n => shell.Tree.Name(n.Entity) == "HostSetupFooter"));
+                                }
+                            }
+                            if (name.StartsWith("onboarding", StringComparison.Ordinal) &&
+                                surface.Scene!.Nodes.Any(n => shell.Tree.Name(n.Entity) == "HostSetupForm"))
+                            {
+                                var nodes = surface.Scene.Nodes;
+                                var frame = nodes.Single(n => shell.Tree.Name(n.Entity) == "HostSetupFrame").Rect;
+                                if (setupOnly)
+                                {
+                                    AssertTrue(frame.X >= 16 && frame.X + frame.Width <= width - 16);
+                                    AssertTrue(Math.Abs(width - 2 * frame.X - frame.Width) < 2);
+                                }
+                                AssertFalse(nodes.Any(n => shell.Tree.Name(n.Entity) == "NexaMcLoginCard"));
+                                var footer = nodes.Single(n => shell.Tree.Name(n.Entity) == "HostSetupFooter").Rect;
+                                var form = nodes.Single(n => shell.Tree.Name(n.Entity) == "HostSetupForm").Rect;
+                                AssertTrue(form.Y + form.Height <= footer.Y && footer.Y + footer.Height <= 701);
+                                AssertTrue(nodes.Any(n => shell.Tree.Name(n.Entity) == "HostSetupBack"));
+                                AssertEqual(name != "onboarding-sync", nodes.Any(n => shell.Tree.Name(n.Entity) == "NexaMcContinue"));
+                            }
+                            else if (name is "onboarding" or "onboarding-device-code")
                             {
                                 var card = surface.Scene!.Nodes.Single(n => shell.Tree.Name(n.Entity) == "NexaMcLoginCard").Rect;
                                 var content = surface.Scene.Nodes.Single(n => shell.Tree.Name(n.Entity) == "NexaMcLoginContent").Rect;

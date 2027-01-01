@@ -13,6 +13,7 @@ namespace Nexa.Desktop;
 internal sealed partial class DesktopSidecarNxml
 {
     private readonly ConditionalWeakTable<SidecarNxmlDocument, NxmlExtensionProgram> _programs = new();
+    private readonly ConditionalWeakTable<SidecarNxmlDocument, DesktopSetupStep> _steps = new();
     private readonly System.Collections.Concurrent.ConcurrentQueue<(string Page, string Argument, long Expires)> _external = new();
     internal void EnqueueExternal(string uri)
     {
@@ -27,8 +28,11 @@ internal sealed partial class DesktopSidecarNxml
         Runtime = new(store, State, (source, data) =>
         {
             NxmlPresentationCoordinator.ValidateTarget(source.Target);
-            var program = _programs.GetValue(source, item => new(item.EntryPoint, item.Files, styles: DesktopMarkup.SharedStyles));
-            var document = program.Compile(data);
+            bool step = source.Operation == SidecarNxmlOperation.OnboardingPage && source.Files.ContainsKey(DesktopSetupStep.FileName);
+            var program = step ? null : _programs.GetValue(source, item => new(item.EntryPoint, item.Files, styles: DesktopMarkup.SharedStyles));
+            var document = program is null
+                ? _steps.GetValue(source, static item => new(item)).Compile(data)
+                : program.Compile(data);
             if (source.Target is "#NavigationPages" or "#NavigationFooterPages")
             {
                 var item = document.Root.Root;
@@ -44,7 +48,7 @@ internal sealed partial class DesktopSidecarNxml
             NxmlUiLoader.ValidateBindings(document.Root, store);
             foreach (var fragment in document.Fragments) NxmlUiLoader.ValidateBindings(fragment.Content, store);
             if (source.Operation == SidecarNxmlOperation.Page && source.Target == DetailTarget)
-                _productTemplates.Add(document, new(program, data));
+                _productTemplates.Add(document, new(program!, data));
             return new(document, document.Commands);
         });
     }

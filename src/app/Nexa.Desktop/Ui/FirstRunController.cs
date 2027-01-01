@@ -40,9 +40,24 @@ internal sealed class FirstRunController : IDisposable
     internal bool ExtensionsReady => _extensionDiscovery?.IsCompleted == true;
     internal void ConfigureExtensions(Task discovery)
     { _extensionDiscovery = discovery; WakeWhenCompleted(discovery); }
-    internal void CompleteExtensions()
+    private bool _canRevisitExtension, _revisitExtension;
+    internal bool TakePreviousExtensionRequest()
+    {
+        bool requested = _revisitExtension;
+        _revisitExtension = false;
+        return requested;
+    }
+    internal void ReturnFromExtensions()
     {
         if (_disposed || !_extensionsRequested) return;
+        _extensionsRequested = _revisitExtension = _canRevisitExtension = false;
+        Step = 2; _viewEpoch++; Update();
+        _store.Publish(_store.Resolve(FirstRunState.Wake), Interlocked.Increment(ref _wake));
+    }
+    internal void CompleteExtensions(bool canRevisit = false)
+    {
+        if (_disposed || !_extensionsRequested) return;
+        _canRevisitExtension = canRevisit;
         _extensionsRequested = false; Step = 3; _viewEpoch++; Update();
         _store.Publish(_store.Resolve(FirstRunState.Wake), Interlocked.Increment(ref _wake));
     }
@@ -136,6 +151,8 @@ internal sealed class FirstRunController : IDisposable
             int previous = Step;
             switch (command)
             {
+                case "ui.setup.back" when Step == 3 && _canRevisitExtension && !_settingsSaved:
+                    _extensionsRequested = _revisitExtension = true; break;
                 case "ui.setup.back" when Step > 0 && !_settingsSaved: Step--; break;
                 case "ui.setup.next" when Step == 2 && _extensionDiscovery is not null:
                     try { OnboardingHistory.BeginBatch(); _extensionsRequested = true; }

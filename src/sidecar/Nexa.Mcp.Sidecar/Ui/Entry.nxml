@@ -1,0 +1,3 @@
+<nxml-page>
+  <Button Key="AssistantSettingsEntry" Command="ui.sidecar.page.open" Argument="#NexaMcpSettings" Label="管理助手连接" Icon="lucide/blocks" Content="助手" Height="42" Width="92" Class="setup-button" />
+</nxml-page>

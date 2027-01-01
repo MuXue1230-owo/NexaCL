@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <Description>Standalone pairing, stdio and launcher business integration tests.</Description>
+    <IsAotCompatible>true</IsAotCompatible>
+    <UseAppHost Condition="'$(PublishAot)' != 'true'">false</UseAppHost>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/sidecar/Nexa.Mcp.Sidecar/Nexa.Mcp.Sidecar.csproj" />
+    <ProjectReference Include="../../../src/app/Nexa.Services.Composition/Nexa.Services.Composition.csproj" />
+  </ItemGroup>
+</Project>
