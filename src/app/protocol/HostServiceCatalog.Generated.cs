@@ -5,13 +5,13 @@ internal readonly record struct HostServiceDescriptor(int Id, string Name, strin
 
 internal static class HostServiceCatalog
 {
-    internal const string Identity = "nexa-host-services/1/B91C74DBB948B509AEF0660C137DA0F012A5226E8F0AE82F728DF8C68D06D391";
-    internal const string UiIdentity = "nexa-ui/3/B91C74DBB948B509AEF0660C137DA0F012A5226E8F0AE82F728DF8C68D06D391";
+    internal const string Identity = "nexa-host-services/1/72ABEEC7275CB1D0055CD365198363A3514C88043B5B0E6DCB06D6F57E93B480";
+    internal const string UiIdentity = "nexa-ui/3/72ABEEC7275CB1D0055CD365198363A3514C88043B5B0E6DCB06D6F57E93B480";
     internal static HostServiceDescriptor Get(int id) => id switch
     {
         1 => new(1, "accounts", "nexa_accounts", "nexa-accounts/1/80EB80E743AF82AE73C87A0BD92EC9D0B9D7AB0DCC6ED332958F05D6D8A1B872/D96939D6AD2F246CE29D5C6D5C907318DDF0031048475043A985E6791675E591"),
         2 => new(2, "network", "nexa_network_service", "nexa-network-service/1/8FAAC6D99374002B1A861B2AC26DE6266D64934271D30D5C84C72D21A97509BB"),
-        3 => new(3, "minecraft", "nexa_minecraft_service", "nexa-minecraft-service/1/error-envelope-1/DEF6BC5AFE8BF911ED79C7F573B2E2904B984AF6D442B4776EEDC525104A3721"),
+        3 => new(3, "minecraft", "nexa_minecraft_service", "nexa-minecraft-service/1/error-envelope-1/59BF03C5F34E90B402D45B0EFCF0D49A3D269B96ED3A921D6685585F11D0FCAF"),
         4 => new(4, "updates", "nexa_updates_service", "nexa-updates-service/1/error-envelope-1/B0942EEE3ED6EE8F41B596D668A3D8474BC1C4CEEA0CA2D19611FBD375C5009A"),
         _ => throw new ArgumentOutOfRangeException(nameof(id)),
     };

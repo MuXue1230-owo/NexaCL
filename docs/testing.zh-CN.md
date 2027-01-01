@@ -25,10 +25,11 @@ Linux 的 X11 探针需要显示环境，可用 `xvfb-run -a python3 eng/test.py
 
 多数项目是可执行测试入口，不应以空的 `dotnet test` 结果代替执行。`eng/architecture/verify_layout.py` 检查项目位置、引用路径、依赖基线及文档链接。
 
-推送到 `main` 或提交 PR 时，`architecture.yml` 只启动一个 Linux 任务，检查项目布局、依赖边界、Sidecar 生成契约和 XSR 架构。解决方案筛选器只编译语义分析所需的项目及其依赖，同时覆盖托管和原生服务的引用。插桩验证保留在完整工作流中。全新检出后可直接运行以下命令。
+推送到 `main` 或提交 PR 时，`architecture.yml` 只启动一个 Linux 任务，检查项目布局、依赖边界、原生 Host 服务目录、Sidecar 生成契约和 XSR 架构。解决方案筛选器只编译语义分析所需的项目及其依赖，同时覆盖托管和原生服务的引用。插桩验证保留在完整工作流中。全新检出后可直接运行以下命令。
 
 ```sh
 python eng/architecture/verify_layout.py
+python eng/xsr/generate_host_service_catalog.py --check
 python eng/sidecar/generate_host_business.py --verify-all
 dotnet build eng/architecture/Nexa.Architecture.slnf -c Release -p:NexaAutomaticFunctionPatches=false
 dotnet run --no-build --project tests/architecture/Nexa.Xsr.ArchitectureTests -c Release -- --repo-root .
