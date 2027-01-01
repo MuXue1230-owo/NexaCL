@@ -18,8 +18,10 @@ The current launcher commit identifies the application under test.
 Check both Sidecar reference files and the launcher package manifest before
 changing either lock. Updating the ABI requires reviewing both Sidecars together.
 
-Market 1.3.1 requires NexaCL 2.0.0.alpha.38. Its store and product pages
-are available to signed-in users. Market also offers local plugin management
+Market 1.3.2 requires NexaCL 2.0.0.alpha.38. It restores access to local
+friend settings and screenshot previews. Sharing opens a Host dialog to
+choose and confirm an instance before packaging it without world saves.
+The store and product pages are available to signed-in users. Market also offers local plugin management
 on the account page while signed out. Missing or incompatible Plugin runtimes
 leave the store usable with installation unavailable. The Plugin
 0.2.0-alpha.15 lock still requires NexaCL 2.0.0.alpha.37. The Host ABI stays pinned.
