@@ -17,15 +17,25 @@ internal static partial class Program
         await using var fixture = new CompleteSupervisorFixture();
         await fixture.AddPackageAsync("provider");
         await fixture.AddPackageAsync("stopped");
-        await using var supervisor = new SidecarSupervisor(fixture.VerifyAsync);
+        await fixture.AddPackageAsync("interactive");
+        var states = new XsrStateStoreBuilder();
+        states.Cell<XsrNxmlModuleSnapshot>(NxmlModuleState, "Test");
+        var store = states.Build();
+        var state = store.Resolve(NxmlModuleState);
+        var pages = new XsrNxmlModuleRuntime(store, state, (document, _) => new(document.Target, []));
+        await using var supervisor = new SidecarSupervisor(fixture.VerifyAsync) { NxmlModules = pages };
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         await supervisor.StartAsync(fixture.DirectoryPath, deadline.Token);
         AssertTrue(supervisor.TryGetSession("provider", out var original));
         supervisor.ReportMemoryConstraint(true);
-        await CompleteWaitUntil(() => supervisor.PackageSnapshots.All(p => p.Status == SidecarPackageStatus.Quiescent), deadline.Token);
+        await CompleteWaitUntil(() => supervisor.PackageSnapshots.Where(p => p.PackageName != "interactive")
+            .All(p => p.Status == SidecarPackageStatus.Quiescent), deadline.Token);
+        AssertTrue(supervisor.TryGetSession("interactive", out var visible));
+        var exposure = visible!.CapturePresentation(0).Documents.Single().Exposure;
+        AssertTrue(pages.TryResolvePage(exposure, "#SessionPage", out _));
         AssertFalse(supervisor.TryGetSession("provider", out _));
         AssertEqual(SidecarSessionState.Ready, original!.State);
-        AssertEqual(0, supervisor.Sessions.Count);
+        AssertTrue(ReferenceEquals(visible, supervisor.Sessions.Single()));
         AssertTrue(await supervisor.StopAsync("stopped", deadline.Token));
         supervisor.ReportMemoryConstraint(false);
         await CompleteWaitUntil(() => supervisor.TryGetSession("provider", out _), deadline.Token);
@@ -38,6 +48,15 @@ internal static partial class Program
             new("provider", XsrSemanticId.Parse("fixture.status")))).Value);
         supervisor.ReportMemoryConstraint(true);
         await CompleteWaitUntil(() => original.State == SidecarSessionState.Ready, deadline.Token);
+        AssertTrue(pages.TryResolvePage(exposure, "#SessionPage", out _));
+        AssertEqual("ready", (await CompleteQuery<SidecarQueryCall, string>(api, SidecarHostRoutes.Query,
+            new("interactive", XsrSemanticId.Parse("fixture.status")))).Value);
+        AssertTrue(await supervisor.RestartAsync("interactive", deadline.Token));
+        AssertTrue(supervisor.TryGetSession("interactive", out var restarted));
+        AssertFalse(ReferenceEquals(visible, restarted));
+        AssertFalse(pages.TryResolvePage(exposure, "#SessionPage", out _));
+        var current = restarted!.CapturePresentation(0).Documents.Single().Exposure;
+        AssertTrue(pages.TryResolvePage(current, "#SessionPage", out _));
         AssertTrue(await supervisor.RestartAsync("provider", deadline.Token));
         AssertEqual(SidecarPackageStatus.Quiescent, supervisor.PackageSnapshots.Single(p => p.PackageName == "provider").Status);
         AssertFalse(supervisor.TryGetSession("provider", out _));
@@ -48,7 +67,9 @@ internal static partial class Program
         for (int i = 0; i < 100; i++) supervisor.ReportMemoryConstraint(i % 2 == 0);
         supervisor.ReportMemoryConstraint(true);
         await CompleteWaitUntil(() => supervisor.PackageSnapshots.Single(p => p.PackageName == "provider").Status == SidecarPackageStatus.Quiescent, deadline.Token);
+        AssertTrue(pages.TryResolvePage(current, "#SessionPage", out _));
         await supervisor.ShutdownAsync(deadline.Token);
+        AssertFalse(pages.TryResolvePage(current, "#SessionPage", out _));
         supervisor.ReportMemoryConstraint(false);
         AssertEqual(0, supervisor.Sessions.Count);
         AssertTrue(supervisor.PackageSnapshots.All(p => p.Status == SidecarPackageStatus.Stopped));
@@ -323,6 +344,12 @@ internal static partial class Program
         };
         // The lifecycle/recovery fixtures do not grant presentation execution; declarations
         // are still hashed and retained without accidentally granting plugin authority.
+        if (package == "interactive")
+        {
+            byte[] page = SidecarNxmlDocument.Encode(DynamicPage("SessionPage"));
+            declarations = [.. declarations,
+                new(SidecarRegistrationKind.UiModule, "fixture.session.page", 0, 0, page, SHA256.HashData(page))];
+        }
         if (package == "provider")
         {
             declarations = [.. declarations,

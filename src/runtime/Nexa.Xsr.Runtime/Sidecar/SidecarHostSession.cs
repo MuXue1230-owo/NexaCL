@@ -490,15 +490,30 @@ public sealed partial class SidecarHostSession : IDisposable
     /// </summary>
     public async ValueTask DeactivateAsync(CancellationToken cancellationToken = default)
     {
+        await TryDeactivateAsync(false, cancellationToken).ConfigureAwait(false);
+    }
+
+    // Checked before first activation, or under the same lifecycle gate as presentation replacement.
+    // An unadmitted declaration must never grant a memory-policy exemption.
+    internal bool HasAdmittedPresentation => _uiPatches.Length != 0 || _uiModules.Length != 0
+        || (NxmlModules is not null && _nxmlDocuments.Length != 0);
+
+    internal ValueTask<bool> TryQuiesceAsync(CancellationToken cancellationToken) =>
+        TryDeactivateAsync(true, cancellationToken);
+
+    private async ValueTask<bool> TryDeactivateAsync(bool memoryPressure, CancellationToken cancellationToken)
+    {
         await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowState(SidecarSessionState.Active);
+            if (memoryPressure && HasAdmittedPresentation) return false;
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _sessionEnded.Token);
             deadline.CancelAfter(_limits.RegistrationTimeout);
             try { await DeactivateCoreAsync(deadline.Token).ConfigureAwait(false); }
             catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
             { throw Fail("The Sidecar deactivation could not be transmitted."); }
+            return true;
         }
         finally { _lifecycleGate.Release(); }
     }

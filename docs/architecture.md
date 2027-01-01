@@ -1274,6 +1274,12 @@ round trip can advance the last common revision. Removing a cloud profile never 
 credentials of another device. A file-sync grant has an independent byte limit of zero unless
 explicitly provisioned. It cannot be consumed by the metadata API.
 
+Desktop memory pressure may reclaim caches and quiesce background Sidecar sessions.
+A session with admitted NXML, UI modules or caption patches stays active, including
+when it first starts or recovers under pressure. Suspension would retire the controls,
+their state and command routes. Declarations without Host admission grant no exemption.
+Explicit deactivation, disable, replacement, failure and shutdown still retire the session.
+
 Only publisher-signed policy on the selected channel can require an upgrade. Discovery,
 asset verification and rollback retain their existing trust roots. Retiring full downloads
 does not authorize rewriting tags, removing update deltas or replacing signed checksums.
