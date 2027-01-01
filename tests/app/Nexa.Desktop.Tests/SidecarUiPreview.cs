@@ -19,20 +19,7 @@ internal static partial class Program
     private static readonly string[] ClonePreviewOptions = ["Mods", "Config", "Resources", "Shaders", "Worlds"];
     private static async Task SidecarUiPreview(string source, string output, bool roomsOnly = false, bool accountsOnly = false, bool storeOnly = false, bool chatOnly = false)
     {
-        static byte[][] Read(string path)
-        {
-            using var reader = new BinaryReader(File.OpenRead(path));
-            List<byte[]> result = [];
-            while (reader.BaseStream.Position < reader.BaseStream.Length)
-            {
-                int length = reader.ReadInt32();
-                if (length is < 1 or > 1048576) throw new InvalidDataException();
-                result.Add(reader.ReadBytes(length));
-            }
-            return result.ToArray();
-        }
-        var declarations = Read(Path.Combine(source, "declarations.bin")).Select(bytes => SidecarRegistration.DecodeItem(bytes)).ToArray();
-        var states = Read(Path.Combine(source, "states.bin")).Select(bytes => SidecarStateSnapshot.DecodeItem(bytes)).ToArray();
+        var (declarations, states) = ReadSidecarFixture(source);
         Directory.CreateDirectory(output);
         await using var startup = await AvaloniaUiStartupSession.StartWithAppearanceAsync([], true,
             new AvaloniaUiStartupAppearance(XsrUiThemeMode.Light, ReducedMotion: true));
@@ -494,12 +481,19 @@ internal static partial class Program
                     using var surface = previewTheme.CreateSurface(800, 700);
                     window.Content = surface;
                     surface.Measure(new Size(800, 700)); surface.Arrange(new Rect(0, 0, 800, 700));
-                    surface.CommitScene(); window.UpdateLayout(); surface.UpdateLayout();
-                    await Task.Delay(100);
-                    var scene = surface.Scene!;
-                    var tile = scene.Nodes.Single(n => n.IsClickable && n.IsEnabled
+                    // A filtered preview can skip the previous capture while the new page is still projecting.
+                    using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                    bool IsTarget(XsrUiSceneNode n) => n.IsClickable && n.IsEnabled
                         && shell.Tree.GetComponent<XsrUiCommandBinding>(n.Entity)?.Command.Value == "ui.sidecar.page.open"
-                        && shell.Renderer.ReadIntentArgument(n.Entity) == argument);
+                        && shell.Renderer.ReadIntentArgument(n.Entity) == argument;
+                    do
+                    {
+                        surface.CommitScene(); window.UpdateLayout(); surface.UpdateLayout();
+                        // Allow the compositor to attach the current hit-test tree before the single raw tap.
+                        await Task.Delay(100, stop.Token);
+                    } while (!surface.Scene!.Nodes.Any(IsTarget));
+                    var scene = surface.Scene!;
+                    var tile = scene.Nodes.Single(IsTarget);
                     var caption = scene.Nodes.Single(n => n.Text == title && tile.Rect.Contains(new(n.Rect.X + 8, n.Rect.Y + 8)));
                     using var touch = new SidecarPreviewTouch(window, surface);
                     touch.Tap(new(caption.Rect.X + 8, caption.Rect.Y + caption.Rect.Height / 2));

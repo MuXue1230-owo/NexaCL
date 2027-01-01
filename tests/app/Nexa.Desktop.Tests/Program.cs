@@ -48,10 +48,15 @@ internal static partial class Program
             Environment.ExitCode = RunNativeSidecarPreview(previewSidecar).GetAwaiter().GetResult();
             return;
         }
-        if (args is ["--sidecar-process-fixture", var executable])
+        if (args is ["--sidecar-process-fixture", var executable, ..])
         {
-            SidecarProcessFixtureRegistersInertly(executable).GetAwaiter().GetResult();
-            Console.WriteLine("Renamed NSC executable completes the real Host bootstrap, handshake, registration and initial snapshot.");
+            if (args.Length != 2 && args is not [_, _, "--signed-out-exchange"])
+                throw new ArgumentException("Expected --sidecar-process-fixture <executable> [--signed-out-exchange].");
+            bool exchange = args.Length == 3;
+            SidecarProcessFixture(executable, exchange).GetAwaiter().GetResult();
+            Console.WriteLine(exchange
+                ? "Signed-out Sidecar activation and empty activity exchange completed."
+                : "Sidecar completed the Host bootstrap, handshake, registration and initial snapshot without activation.");
             return;
         }
         if (args is ["--sidecar-nxml-fixture", var fixtureDirectory])

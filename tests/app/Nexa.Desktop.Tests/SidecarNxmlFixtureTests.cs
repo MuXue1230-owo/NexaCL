@@ -10,7 +10,7 @@ namespace Nexa.Desktop.Tests;
 
 internal static partial class Program
 {
-    private static async Task SidecarProcessFixtureRegistersInertly(string executable)
+    private static async Task SidecarProcessFixture(string executable, bool signedOutExchange)
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using var fixture = new LaunchPageFixture(new ImmediateInstanceSource([]));
@@ -35,9 +35,15 @@ internal static partial class Program
             AssertTrue(session.NegotiatedFeatures.HasFlag(SidecarFeatures.Pages));
             AssertTrue(session.Registration!.Entries.Count(entry => entry.Kind == SidecarRegistrationKind.UiModule) >= 3);
             Task? receiving = null;
-            if (session.Registration.TryResolve(SidecarRegistrationKind.Query, Nexa.Services.Composition.SidecarAuthenticatedNetworkPump.Exchange) is { } exchange)
+            var query = session.Registration.TryResolve(SidecarRegistrationKind.Query, Nexa.Services.Composition.SidecarAuthenticatedNetworkPump.Exchange);
+            if (query is { } contract)
             {
-                AssertEqual(6u, exchange.CodecId); AssertEqual(6u, exchange.ResultCodecId);
+                AssertEqual(6u, contract.CodecId); AssertEqual(6u, contract.ResultCodecId);
+            }
+            if (signedOutExchange)
+            {
+                // Activation can restore a saved OS login. Only opt in under an isolated, signed-out profile.
+                var exchange = query ?? throw new InvalidOperationException("The Sidecar did not register its activity exchange.");
                 await session.ActivateAsync(stop.Token);
                 receiving = session.RunReceiveLoopAsync(stop.Token).AsTask();
                 using var facts = new SidecarPayloadWriter(); facts.WriteUInt32(1, 0); facts.WriteUInt32(2, 0);
@@ -55,24 +61,34 @@ internal static partial class Program
         finally { if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync().ConfigureAwait(false); } }
     }
 
-    private static void SidecarNxmlFixtureCompilesAndNavigates(string directory)
+    private static (SidecarRegistrationItem[] Declarations, (uint ContractId, byte[] EncodedValue)[] States) ReadSidecarFixture(string directory)
     {
-        static byte[][] Read(string path)
+        var limits = new SidecarSessionLimits();
+        byte[][] Read(string file, long budget)
         {
-            using var reader = new BinaryReader(File.OpenRead(path));
+            using var reader = new BinaryReader(File.OpenRead(Path.Combine(directory, file)));
             List<byte[]> records = [];
-            while (reader.BaseStream.Position != reader.BaseStream.Length)
+            while (reader.BaseStream.Position < reader.BaseStream.Length)
             {
+                if (records.Count >= limits.MaximumItems || reader.BaseStream.Length - reader.BaseStream.Position < sizeof(int))
+                    throw new InvalidDataException("Invalid Sidecar fixture count or header.");
                 int length = reader.ReadInt32();
-                if (length is < 1 or > 1024 * 1024 || length > reader.BaseStream.Length - reader.BaseStream.Position)
+                if (length is < 1 or > SidecarProtocol.MaxPayloadLength || length > budget ||
+                    length > reader.BaseStream.Length - reader.BaseStream.Position)
                     throw new InvalidDataException("Invalid Sidecar fixture record.");
+                budget -= length;
                 records.Add(reader.ReadBytes(length));
-                if (records.Count > 512) throw new InvalidDataException("Fixture exceeds declaration budget.");
             }
             return records.ToArray();
         }
-        var declarations = Read(Path.Combine(directory, "declarations.bin")).Select(bytes => SidecarRegistration.DecodeItem(bytes)).ToArray();
-        var states = Read(Path.Combine(directory, "states.bin")).Select(bytes => SidecarStateSnapshot.DecodeItem(bytes)).ToArray();
+        var declarations = Read("declarations.bin", limits.MaximumRegistrationBytes).Select(bytes => SidecarRegistration.DecodeItem(bytes)).ToArray();
+        var states = Read("states.bin", limits.MaximumSnapshotBytes).Select(bytes => SidecarStateSnapshot.DecodeItem(bytes)).ToArray();
+        return (declarations, states);
+    }
+
+    private static void SidecarNxmlFixtureCompilesAndNavigates(string directory)
+    {
+        var (declarations, states) = ReadSidecarFixture(directory);
         var stateValues = states.ToDictionary(item => item.ContractId, item => System.Text.Encoding.UTF8.GetString(item.EncodedValue));
         var names = declarations.Where(item => item.Kind == SidecarRegistrationKind.State).Select((item, index) =>
             new KeyValuePair<string, string>(item.SemanticId, stateValues[(uint)index + 1])).ToDictionary(StringComparer.Ordinal);
@@ -120,14 +136,15 @@ internal static partial class Program
             next = FindByKey(fixture.Shell, scene, "NexaMcContinue");
             AssertTrue(fixture.Shell.Renderer.Activate(next.Entity));
             scene = fixture.Shell.Render(new(1024, 760));
-            var open = scene.Nodes.Single(node => fixture.Shell.Tree.GetComponent<XsrUiCommandBinding>(node.Entity)?.Command.Value == "ui.sidecar.page.open");
+            var open = scene.Nodes.Single(node => fixture.Shell.Tree.GetComponent<XsrUiCommandBinding>(node.Entity)?.Command.Value == "ui.sidecar.page.open"
+                && fixture.Shell.Renderer.ReadIntentArgument(node.Entity) == "#NexaMcAccountPage");
             var toggle = scene.Nodes.Single(node => node.Entity == fixture.Shell.NavigationToggle);
             AssertTrue(open.Rect.Y + open.Rect.Height <= toggle.Rect.Y);
             AssertTrue(toggle.Rect.Y > 650);
             AssertTrue(fixture.Shell.Tree.GetComponent<XsrUiVisualStyle>(open.Entity)!.NavigationLayout);
             AssertEqual("lucide/user", fixture.Shell.Tree.GetComponent<XsrUiImage>(open.Entity)!.Source);
             AssertEqual("未登录", open.Text);
-            AssertFalse(scene.Nodes.Any(node => node.Text == "市场"));
+            AssertFalse(scene.Nodes.Any(node => fixture.Shell.Tree.Name(node.Entity) == "NexaMcMarketNavigation"));
             AssertTrue(fixture.Shell.Renderer.Activate(open.Entity));
             scene = fixture.Shell.Render(new(1024, 760));
             var root = fixture.Shell.Stage.Navigation.Current;
@@ -146,16 +163,17 @@ internal static partial class Program
             };
             var mirror = session.Mirror!.Store;
             mirror.Publish(mirror.Resolve(XsrSemanticId.Parse("nsc.account.name")), "Fixture User");
-            mirror.Publish(mirror.Resolve(XsrSemanticId.Parse("nsc.account.background")), "#FFFFFF");
+            AssertEqual("#00000000", names["nsc.account.background"]);
             mirror.Publish(mirror.Resolve(XsrSemanticId.Parse("nsc.account.signed_in")), "true");
             refreshed.Task.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
             scene = fixture.Shell.Render(new(1024, 760));
-            var market = scene.Nodes.Single(node => node.Text == "市场");
+            var market = FindByKey(fixture.Shell, scene, "NexaMcMarketNavigation");
+            AssertEqual("#NexaMcMarketPage", fixture.Shell.Renderer.ReadIntentArgument(market.Entity));
             var settings = scene.Nodes.Single(node => node.Entity == fixture.Shell.NavigationEntities[XsrSemanticId.Parse("navigation.settings")]);
             AssertTrue(market.Rect.Y + market.Rect.Height <= settings.Rect.Y);
             AssertTrue(scene.Nodes.Any(node => node.Text == "Fixture User"));
             AssertFalse(scene.Nodes.Any(node => fixture.Shell.Tree.Name(node.Entity) == "NexaMcLoginCard"));
-            AssertEqual(new XsrUiColor(255, 255, 255, 255), fixture.Shell.Tree.GetComponent<XsrUiVisualStyle>(root)!.Background);
+            AssertEqual((byte)0, fixture.Shell.Tree.GetComponent<XsrUiVisualStyle>(root)!.Background.Alpha);
             AssertTrue(fixture.Shell.Renderer.Activate(market.Entity));
             fixture.Shell.Render(new(1024, 760));
             AssertEqual("NexaMcMarketPage", fixture.Shell.Tree.Name(fixture.Shell.Stage.Navigation.Current));
