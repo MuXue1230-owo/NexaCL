@@ -212,6 +212,29 @@ internal static partial class Program
                         Friend("clone.config"); Friend("clone.resources"); Friend("clone.shaders");
                         await Capture("online-clone-restricted");
                         await CloneDialog(false);
+                        if ((await read).Dialogs.SingleOrDefault(d => d.Target == "#NscShareInstance") is { } share)
+                        {
+                            Friend("share.recipient", "分享给 星野");
+                            Friend("share.ticket", "share-dialog");
+                            Friend("share.confirmation", "row-1");
+                            Friend("share.ready");
+                            Friend("share.searchable");
+                            Friend("share.pager");
+                            Friend("share.next");
+                            Friend("share.position", "1 / 3");
+                            string[] samples = ["星野的生存服", "山谷铁路", "Better MC 26.1.2 · NeoForge", "红石实验室", "光影测试"];
+                            for (int i = 0; i < samples.Length; i++)
+                            {
+                                Friend($"share.{i}.visible");
+                                Friend($"share.{i}.title", samples[i]);
+                                Friend($"share.{i}.detail", i == 0 ? "1.20.1 · 当前版本" : i == 2 ? "26.1.2" : "1.21.1");
+                                Friend($"share.{i}.key", "row-" + i);
+                            }
+                            Friend("share.1.selected");
+                            await Present(adapter.ChangeDialogAsync(session, 0, share.Document, true, default).AsTask());
+                            await Capture("online-share");
+                            await Present(adapter.ChangeDialogAsync(session, 0, share.Document, false, default).AsTask());
+                        }
                         if (hasHostPages) Activate("ui.sidecar.page.open", "#NscFriendsAddPage");
                         Friend("friends.list", "false"); Friend("friends.add"); Friend("permission.visible");
                         Friend("permission.hint", "对方接受申请后生效。选择“需要申请”时，每次克隆只询问一次。");
@@ -555,7 +578,7 @@ internal static partial class Program
                     // Keep the same navigation and state transitions, but don't
                     // allocate bitmaps or synthesize touches for unrelated pages.
                     if (chatOnly && !name.StartsWith("online-chat", StringComparison.Ordinal) &&
-                        name is not ("online-group" or "online-permissions" or "online-clone-ask" or "online-temporary") ||
+                        name is not ("online-group" or "online-permissions" or "online-clone-ask" or "online-share" or "online-temporary") ||
                         accountsOnly && !name.StartsWith("account-", StringComparison.Ordinal) ||
                         roomsOnly && name is not ("online-guest" or "online-fast" or "online-fast-port" or
                         "online-temporary" or "online-direct" or "online-voice-listen" or "online-voice-speaking" or "online-voice-compact"))
@@ -678,6 +701,17 @@ internal static partial class Program
                                 AssertEqual(name != "online-voice-compact", actions.Contains("leave"));
                             }
                             if (storeOnly) AssertStorePreview(shell, surface.Scene, name);
+                            if (name == "online-share")
+                            {
+                                var item = FindByKey(shell, surface.Scene, "NscShareItem.1.Pick");
+                                var submit = FindByKey(shell, surface.Scene, "NscShareSubmit");
+                                var cancel = FindByKey(shell, surface.Scene, "NscShareCancel");
+                                AssertTrue(item.IsSelected && submit.IsEnabled && cancel.IsEnabled);
+                                AssertEqual("row-1", shell.Renderer.ReadIntentArgument(item.Entity));
+                                AssertEqual("row-1", shell.Renderer.ReadIntentArgument(submit.Entity));
+                                AssertEqual("share-dialog", shell.Renderer.ReadIntentArgument(cancel.Entity));
+                                AssertTrue(FindByKey(shell, surface.Scene, "NscShareItem.4.Pick").Rect.Y < submit.Rect.Y);
+                            }
                             if (name.StartsWith("online-clone", StringComparison.Ordinal))
                             {
                                 foreach (string option in ClonePreviewOptions)
