@@ -31,10 +31,11 @@ On Linux the X11 probe needs a display, for example `xvfb-run -a python3 eng/tes
 
 Most suites are executable programs; an empty `dotnet test` result is insufficient. `eng/architecture/verify_layout.py` checks project locations, references, dependency ownership, and documentation links.
 
-Pushes to `main` and pull requests run just one Linux job in `architecture.yml`. It checks project layout, allowed dependencies, generated Sidecar contracts and XSR boundaries. The solution filter builds the assemblies needed to resolve both managed and native service references. The full workflow still checks instrumentation. To reproduce the daily job from a clean checkout, run
+Pushes to `main` and pull requests run just one Linux job in `architecture.yml`. It checks project layout, allowed dependencies, the native Host service catalog, generated Sidecar contracts and XSR boundaries. The solution filter builds the assemblies needed to resolve both managed and native service references. The full workflow still checks instrumentation. To reproduce the daily job from a clean checkout, run
 
 ```sh
 python eng/architecture/verify_layout.py
+python eng/xsr/generate_host_service_catalog.py --check
 python eng/sidecar/generate_host_business.py --verify-all
 dotnet build eng/architecture/Nexa.Architecture.slnf -c Release -p:NexaAutomaticFunctionPatches=false
 dotnet run --no-build --project tests/architecture/Nexa.Xsr.ArchitectureTests -c Release -- --repo-root .

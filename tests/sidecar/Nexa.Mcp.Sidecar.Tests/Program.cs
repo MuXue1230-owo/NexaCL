@@ -20,7 +20,20 @@ internal static partial class Program
             Write(Path.Combine(folder, "states.bin"), AssistantUi.Project(false, false, []).Select((v, i) => AssistantUi.State(i, v)));
             return;
         }
-        var root = Path.Combine(Path.GetTempPath(), "nexa-mcp-test-" + Guid.NewGuid().ToString("N"));
+        // The installed NativeAOT process sees the physical app directory. Use the same
+        // path for the simulated Host so macOS /var and /private/var identify one test install.
+        string temporary = Path.GetTempPath();
+        if (OperatingSystem.IsMacOS())
+        {
+            string current = Path.GetPathRoot(temporary)!;
+            foreach (string segment in Path.GetRelativePath(current, temporary).Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var directory = new DirectoryInfo(Path.Combine(current, segment));
+                current = directory.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? directory.FullName;
+            }
+            temporary = current;
+        }
+        var root = Path.Combine(temporary, "nexa-mcp-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {

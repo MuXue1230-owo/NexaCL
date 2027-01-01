@@ -26,6 +26,8 @@ jobs:
           global-json-file: global.json
       - name: Verify project layout and dependencies
         run: python3 eng/architecture/verify_layout.py
+      - name: Verify native Host service catalog
+        run: python3 eng/xsr/generate_host_service_catalog.py --check
       - name: Verify Sidecar contracts
         run: python3 eng/sidecar/generate_host_business.py --verify-all
       - name: Build metadata for managed and native service references
