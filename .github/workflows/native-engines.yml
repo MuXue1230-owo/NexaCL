@@ -39,6 +39,12 @@ jobs:
           global-json-file: global.json
       - name: Verify generated account routes
         run: python eng/xsr/generate_account_routes.py --check
+      - name: Exercise installed MCP pairing on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          python eng/release/sidecar_ci.py assistant --rid '${{ matrix.rid }}' \
+            --output "$RUNNER_TEMP/assistant-check" --provenance "$RUNNER_TEMP/assistant-provenance"
       - name: Verify independent account runtimes and drained callbacks
         shell: bash
         run: python eng/release/verify_native_account_contracts.py --rid '${{ matrix.rid }}' --output "$RUNNER_TEMP/account-contracts"
