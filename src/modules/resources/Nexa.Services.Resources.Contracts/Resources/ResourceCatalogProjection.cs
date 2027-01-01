@@ -120,7 +120,8 @@ internal static class ResourceCatalogProjection
         bool More(ResourceSearchResult p) => p.HasMore ?? ((long)p.Page + 1) * ResourceCatalogContract.PageSize < p.Total;
         return new(rows, (int)Math.Clamp((long)mr.Total + cf.Total - raw.Count + rows.Count, rows.Count, int.MaxValue), mr.Page)
         {
-            HasMore = More(mr) || More(cf), IsStale = mr.IsStale || cf.IsStale,
+            HasMore = More(mr) || More(cf),
+            IsStale = mr.IsStale || cf.IsStale,
             Notice = notices.Length > 0 ? string.Join("；", notices) : null
         };
     }

@@ -119,7 +119,7 @@ internal static partial class Program
         var results = await catalog.SearchAsync(new(ResourceKind.Mod, "sodium", "1.21.1", "fabric"), stop.Token);
         var project = results.Projects.Single(row => row.Id == "AANobbMI");
         AssertTrue(project.Sources is [{ Provider: ResourceProvider.Modrinth, ProjectId: "AANobbMI" },
-            { Provider: ResourceProvider.CurseForge }]);
+        { Provider: ResourceProvider.CurseForge }]);
         var detail = await catalog.DetailAsync(new(project.Id, "1.21.1", "fabric") { Sources = project.Sources }, stop.Token);
         AssertTrue(project.Sources.SequenceEqual(detail.Project.Sources));
         AssertTrue(detail.Versions.Any(row => row.Provider == ResourceProvider.Modrinth && row.File is { Sha512.Length: 128 }));

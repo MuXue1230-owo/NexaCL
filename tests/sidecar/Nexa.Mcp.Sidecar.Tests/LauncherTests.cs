@@ -124,8 +124,11 @@ internal static partial class Program
             {
                 var start = new ProcessStartInfo(executable)
                 {
-                    UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true,
-                    RedirectStandardError = true, CreateNoWindow = true
+                    UseShellExecute = false,
+                    RedirectStandardInput = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
                 };
                 var config = new LocalConfiguration(executable, paired.Channel, Convert.ToHexStringLower(SHA256.HashData(paired.Key)));
                 foreach (var argument in config.Arguments) start.ArgumentList.Add(argument);
@@ -213,7 +216,9 @@ internal static partial class Program
         {
             var frame = new JsonObject
             {
-                ["jsonrpc"] = "2.0", ["id"] = ++id, ["method"] = "tools/call",
+                ["jsonrpc"] = "2.0",
+                ["id"] = ++id,
+                ["method"] = "tools/call",
                 ["params"] = new JsonObject { ["name"] = "nexa_" + name, ["arguments"] = args ?? new() }
             };
             await Send(frame.ToJsonString());
@@ -248,7 +253,10 @@ internal static partial class Program
         Check(versions.GetProperty("selectedInstanceId").GetString() == "1.20.1", "Selection not reflected in service.");
         await Call("minecraft_library_clone", new()
         {
-            ["sourceRoot"] = game, ["sourceId"] = "1.20.1", ["destinationRoot"] = game, ["name"] = "test-copy",
+            ["sourceRoot"] = game,
+            ["sourceId"] = "1.20.1",
+            ["destinationRoot"] = game,
+            ["name"] = "test-copy",
             ["expectedRevision"] = versions.GetProperty("revision").GetInt64()
         });
         var mod = new JsonObject

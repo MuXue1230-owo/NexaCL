@@ -16,8 +16,11 @@ internal static partial class Program
         var server = JsonElement.Parse(clipboard[clipboard.IndexOf('{')..]).GetProperty("mcpServers").GetProperty("nexacl");
         var info = new ProcessStartInfo(server.GetProperty("command").GetString()!)
         {
-            UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true,
-            RedirectStandardError = true, CreateNoWindow = true
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
         };
         foreach (var argument in server.GetProperty("args").EnumerateArray()) info.ArgumentList.Add(argument.GetString()!);
         using var process = Process.Start(info) ?? throw new IOException();

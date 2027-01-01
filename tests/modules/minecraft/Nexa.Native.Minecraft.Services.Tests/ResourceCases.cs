@@ -135,8 +135,12 @@ internal static class ResourceCases
         if (!inventory.IsSuccess || inventory.Value!.ModFiles.Single() != new ResourceModFileStamp(file.Name, file.Length, file.LastWriteTimeUtc.Ticks))
             throw new InvalidDataException("Native resource context did not preserve file stamps.");
         // A typed pack target may never redirect a JAR through the ordinary directory picker.
-        var wrongKind = command with { PackTarget = new(root, "native-fabric", "1.20.1", ResourceKind.ResourcePack),
-            ExpectedFile = plan.Value.Versions.Single().File, DestinationDirectory = "" };
+        var wrongKind = command with
+        {
+            PackTarget = new(root, "native-fabric", "1.20.1", ResourceKind.ResourcePack),
+            ExpectedFile = plan.Value.Versions.Single().File,
+            DestinationDirectory = ""
+        };
         if ((await client.DispatchResourceDownloadCommandAsync(wrongKind, token)).IsSuccess ||
             File.Exists(Path.Combine(context.Value.GameDirectory, "resourcepacks", file.Name)))
             throw new InvalidDataException("An invalid resource pack reached the game directory.");

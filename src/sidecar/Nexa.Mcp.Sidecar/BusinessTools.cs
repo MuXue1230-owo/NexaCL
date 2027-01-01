@@ -168,24 +168,47 @@ internal sealed partial class BusinessTools
                 var folders = new JsonArray();
                 foreach (var folder in library?.Directories ?? [])
                     folders.Add((JsonNode)new JsonObject { ["path"] = folder.Path, ["name"] = folder.Name, ["selectedInstanceId"] = folder.SelectedInstanceId });
-                return new() { ["revision"] = library?.Revision, ["rootDirectory"] = library?.RootDirectory,
-                    ["selectedInstanceId"] = library?.SelectedInstanceId, ["loading"] = library?.IsLoading,
-                    ["directories"] = folders, ["instances"] = instances };
+                return new()
+                {
+                    ["revision"] = library?.Revision,
+                    ["rootDirectory"] = library?.RootDirectory,
+                    ["selectedInstanceId"] = library?.SelectedInstanceId,
+                    ["loading"] = library?.IsLoading,
+                    ["directories"] = folders,
+                    ["instances"] = instances
+                };
             case "accounts":
                 var accounts = new JsonArray();
                 foreach (var account in state.Accounts ?? [])
-                    accounts.Add((JsonNode)new JsonObject { ["index"] = account.Index, ["username"] = account.Username,
-                        ["kind"] = account.Kind.ToString(), ["uuid"] = account.Uuid });
+                    accounts.Add((JsonNode)new JsonObject
+                    {
+                        ["index"] = account.Index,
+                        ["username"] = account.Username,
+                        ["kind"] = account.Kind.ToString(),
+                        ["uuid"] = account.Uuid
+                    });
                 var characters = new JsonArray();
                 foreach (var choice in state.Characters ?? [])
                     characters.Add((JsonNode)new JsonObject { ["username"] = choice.Username, ["uuid"] = choice.Uuid });
-                return new() { ["rosterRevision"] = state.AccountsRevision, ["profiles"] = accounts, ["characters"] = characters,
-                    ["generation"] = state.Login?.Generation, ["phase"] = state.Login?.Phase.ToString() };
+                return new()
+                {
+                    ["rosterRevision"] = state.AccountsRevision,
+                    ["profiles"] = accounts,
+                    ["characters"] = characters,
+                    ["generation"] = state.Login?.Generation,
+                    ["phase"] = state.Login?.Phase.ToString()
+                };
             case "processes":
                 var processes = new JsonArray();
                 foreach (var game in state.Processes ?? [])
-                    processes.Add((JsonNode)new JsonObject { ["sessionId"] = game.SessionId, ["instanceId"] = game.InstanceId,
-                        ["state"] = game.State.ToString(), ["startedAt"] = game.StartedAt, ["exitCode"] = game.ExitCode });
+                    processes.Add((JsonNode)new JsonObject
+                    {
+                        ["sessionId"] = game.SessionId,
+                        ["instanceId"] = game.InstanceId,
+                        ["state"] = game.State.ToString(),
+                        ["startedAt"] = game.StartedAt,
+                        ["exitCode"] = game.ExitCode
+                    });
                 return new() { ["revision"] = state.ProcessesRevision, ["processes"] = processes };
             case "install_catalog":
                 var version = args.TryGetProperty("gameVersion", out var v) ? v.GetString() : null;
@@ -200,17 +223,36 @@ internal sealed partial class BusinessTools
                     if (loader != null && !string.Equals(loader, catalog.Loader.ToString(), StringComparison.OrdinalIgnoreCase)) continue;
                     var builds = new JsonArray();
                     foreach (var build in catalog.Versions.Skip(start).Take(limit))
-                        builds.Add((JsonNode)new JsonObject { ["id"] = build.Id, ["detail"] = build.Detail, ["stable"] = build.Stable,
-                            ["warning"] = build.Warning, ["releasedAt"] = build.ReleasedAt });
-                    catalogs.Add((JsonNode)new JsonObject { ["gameVersion"] = catalog.GameVersion, ["loader"] = catalog.Loader?.ToString(),
-                        ["loading"] = catalog.Loading, ["stale"] = catalog.IsStale, ["failed"] = !string.IsNullOrEmpty(catalog.Error),
-                        ["total"] = catalog.Versions.Count, ["versions"] = builds });
+                        builds.Add((JsonNode)new JsonObject
+                        {
+                            ["id"] = build.Id,
+                            ["detail"] = build.Detail,
+                            ["stable"] = build.Stable,
+                            ["warning"] = build.Warning,
+                            ["releasedAt"] = build.ReleasedAt
+                        });
+                    catalogs.Add((JsonNode)new JsonObject
+                    {
+                        ["gameVersion"] = catalog.GameVersion,
+                        ["loader"] = catalog.Loader?.ToString(),
+                        ["loading"] = catalog.Loading,
+                        ["stale"] = catalog.IsStale,
+                        ["failed"] = !string.IsNullOrEmpty(catalog.Error),
+                        ["total"] = catalog.Versions.Count,
+                        ["versions"] = builds
+                    });
                 }
                 return new() { ["revision"] = state.InstallRevision, ["catalogs"] = catalogs };
             default:
-                return new() { ["libraryRevision"] = state.LibraryRevision, ["selectedInstanceId"] = state.Library?.SelectedInstanceId,
-                    ["accountRevision"] = state.AccountsRevision, ["processesRevision"] = state.ProcessesRevision,
-                    ["installRevision"] = state.InstallRevision, ["settingsRevision"] = state.SettingsRevision };
+                return new()
+                {
+                    ["libraryRevision"] = state.LibraryRevision,
+                    ["selectedInstanceId"] = state.Library?.SelectedInstanceId,
+                    ["accountRevision"] = state.AccountsRevision,
+                    ["processesRevision"] = state.ProcessesRevision,
+                    ["installRevision"] = state.InstallRevision,
+                    ["settingsRevision"] = state.SettingsRevision
+                };
         }
     }
 }

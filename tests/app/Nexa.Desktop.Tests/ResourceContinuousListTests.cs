@@ -24,7 +24,8 @@ internal static partial class Program
         AssertEqual(ResourceOrder.Downloads, f.Reads[2].Query.Order);
         var a = ContinuousProject("Iris", "Iris Shaders") with { Slug = "iris", Downloads = 58 };
         var b = ContinuousProject("455508", "Iris on CurseForge", ResourceProvider.CurseForge)
-            with { Slug = "irisshaders", Downloads = 44 };
+            with
+        { Slug = "irisshaders", Downloads = 44 };
         var c = ContinuousProject("Other", "Other") with { Slug = "other", Downloads = 95 };
         var d = ContinuousProject("Late", "Second pair") with { Slug = "sodium", Downloads = 41 };
         var e = ContinuousProject("109", "Late on CurseForge", ResourceProvider.CurseForge) with { Slug = "sodium", Downloads = 72 };
