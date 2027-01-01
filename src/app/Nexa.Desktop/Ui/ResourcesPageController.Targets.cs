@@ -103,8 +103,10 @@ internal sealed partial class ResourcesPageController
             bool selected = _pinnedTarget == pin && _downloadOnly == download;
             var row = AppendResource(_filterOptions, "ResourceTargetOption.d.nxml", new()
             {
-                ["key"] = "ResourceFilterOption." + key, ["title"] = label,
-                ["selected"] = Flag(selected), ["indicator"] = selected ? "lucide/check" : ""
+                ["key"] = "ResourceFilterOption." + key,
+                ["title"] = label,
+                ["selected"] = Flag(selected),
+                ["indicator"] = selected ? "lucide/check" : ""
             });
             _filterActions.Add(row);
             _actions[row] = () =>

@@ -82,15 +82,22 @@ internal sealed class DesktopSetupStep
     {
         var frame = Frame.Value.Compile(new Dictionary<string, string>
         {
-            ["page"] = _page, ["title"] = Read(_step, "Title"), ["icon"] = Read(_step, "Icon")
+            ["page"] = _page,
+            ["title"] = Read(_step, "Title"),
+            ["icon"] = Read(_step, "Icon")
         });
         List<NxmlPreparedFragment> fragments = [];
         foreach (var part in _parts)
         {
             var values = new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["key"] = part.Key, ["IsVisible"] = "true", ["Enabled"] = "true", ["Argument"] = "",
-                ["Label"] = "", ["Detail"] = "", ["Icon"] = ""
+                ["key"] = part.Key,
+                ["IsVisible"] = "true",
+                ["Enabled"] = "true",
+                ["Argument"] = "",
+                ["Label"] = "",
+                ["Detail"] = "",
+                ["Icon"] = ""
             };
             foreach (var prop in part.Source.Attributes)
                 if (prop.Name is not ("Key" or "Primary")) values[prop.Name] = Resolve(prop.Value, prop.Name);

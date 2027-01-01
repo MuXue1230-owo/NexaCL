@@ -37,7 +37,7 @@ public sealed class ResourceModInstallService(IResourceCatalogSource catalog, Re
             Directory.CreateDirectory(directory);
             Report(version.Name, 0, 0);
             await downloads.DownloadInTransactionAsync(new(version.Provider, version.ProjectId, version.Id, directory, command.Instance.MirrorFirst)
-                { ExpectedFile = command.ExpectedPlanFingerprint is null ? null : version.File },
+            { ExpectedFile = command.ExpectedPlanFingerprint is null ? null : version.File },
                 (_, detail, fraction, _, _, speed) => Report(detail, fraction, speed), ct).ConfigureAwait(false);
             files[index] = await MinecraftLocalJarService.InspectAsync(Path.Combine(directory, version.File!.Name), ct).ConfigureAwait(false);
             Report(version.Name, 1, 0, verified: true);

@@ -167,7 +167,8 @@ internal sealed class McpServer(Stream input, Stream output, AssistantLink link)
                 {
                     tools.Add((JsonNode)new JsonObject
                     {
-                        ["name"] = tool.Name, ["description"] = tool.Description,
+                        ["name"] = tool.Name,
+                        ["description"] = tool.Description,
                         ["inputSchema"] = JsonNode.Parse(tool.Schema.GetRawText()),
                         ["annotations"] = new JsonObject { ["readOnlyHint"] = tool.Query }
                     });
@@ -289,8 +290,12 @@ internal sealed class McpServer(Stream input, Stream output, AssistantLink link)
     {
         JsonObject error = new() { ["code"] = code, ["message"] = message };
         if (data != null) error["data"] = data;
-        return WriteAsync(new() { ["jsonrpc"] = "2.0", ["id"] = id.HasValue ? JsonNode.Parse(id.Value.GetRawText()) : null,
-            ["error"] = error }, ct);
+        return WriteAsync(new()
+        {
+            ["jsonrpc"] = "2.0",
+            ["id"] = id.HasValue ? JsonNode.Parse(id.Value.GetRawText()) : null,
+            ["error"] = error
+        }, ct);
     }
 
     private async Task WriteAsync(JsonObject value, CancellationToken ct)

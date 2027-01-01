@@ -344,11 +344,15 @@ internal static partial class Program
             // moves the second Modrinth row ahead of the first.
             var first = _projects["Preview00"] with
             {
-                Slug = "iris", Downloads = 460_000, Sources = [new(ResourceProvider.Modrinth, "Preview00")]
+                Slug = "iris",
+                Downloads = 460_000,
+                Sources = [new(ResourceProvider.Modrinth, "Preview00")]
             };
             var companion = first with
             {
-                Id = "455508", Slug = "irisshaders", Downloads = 390_000,
+                Id = "455508",
+                Slug = "irisshaders",
+                Downloads = 390_000,
                 Sources = [new(ResourceProvider.CurseForge, "455508")]
             };
             var single = _projects["Preview01"] with { Downloads = 650_000 };
@@ -371,7 +375,8 @@ internal static partial class Program
                     PreviewResourceDescriptions[index % PreviewResourceDescriptions.Length], "Nexa", 42000 + index * 1731, "https://example.invalid/resource-preview/" + id)
                 {
                     Sources = index % 3 == 0 ? [new(ResourceProvider.Modrinth, id), new(ResourceProvider.CurseForge, (1000 + index).ToString(CultureInfo.InvariantCulture))]
-                        : [new(ResourceProvider.Modrinth, id)], Kind = ResourceKind.Mod
+                        : [new(ResourceProvider.Modrinth, id)],
+                    Kind = ResourceKind.Mod
                 };
                 _projects[id] = project; return project;
             }).ToArray();
