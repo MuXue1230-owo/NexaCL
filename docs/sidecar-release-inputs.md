@@ -104,6 +104,12 @@ the complete source distribution and replaces only that Market update set
 
 ## Verification boundary
 
+Run the desktop test harness with `--sidecar-process-fixture <absolute .nsc path>`
+to check the real Host handshake, registration and initial snapshot. It shuts
+down at Ready. To also exercise activation and the first empty activity query,
+append `--signed-out-exchange` only in an isolated OS profile with no saved login.
+Activation can restore a session from the system credential store.
+
 The local release tests exercise real GPG signatures, archive export, altered
 hashes, mismatched runtime sets, duplicate identities and macOS sealing failure
 recovery. The non-publishing job covers one native target. A release requires successful
